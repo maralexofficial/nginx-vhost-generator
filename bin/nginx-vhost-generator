@@ -6,11 +6,7 @@ APP_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "${APP_ROOT}/src/core/bootstrap.sh"
 
 main() {
-    if [[ $# -eq 0 ]]; then
-        app_init true
-    else
-        app_init false
-    fi
+    app_init "$([[ $# -eq 0 ]] && printf true || printf false)"
     case "${1:-}" in
         --help|-h) app_print_help ;;
         --version|-V) printf '%s\n' "${APP_NAME} ${APP_VERSION}" ;;
