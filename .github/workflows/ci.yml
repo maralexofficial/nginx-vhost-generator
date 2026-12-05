@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,9 +30,9 @@ jobs:
         shell: bash
         run: |
           while IFS= read -r -d '' script; do
-            printf 'Checking %s\\n' "$script"
+            printf 'Checking %s\n' "$script"
             bash -n "$script"
-          done < <(find bin src tests -type f \\( -name '*.sh' -o -path 'bin/nginx-vhost-generator' \\) -print0)
+          done < <(find bin src tests -type f \( -name '*.sh' -o -path 'bin/nginx-vhost-generator' \) -print0)
 
       - name: Run unit tests
         run: |
@@ -45,9 +45,9 @@ jobs:
 
       - name: Run ShellCheck
         run: |
-          shellcheck --severity=warning \\
-            bin/nginx-vhost-generator \\
-            src/core/*.sh \\
-            src/modules/*.sh \\
-            tests/unit/*.sh \\
+          shellcheck --severity=warning \
+            bin/nginx-vhost-generator \
+            src/core/*.sh \
+            src/modules/*.sh \
+            tests/unit/*.sh \
             tests/integration/*.sh
