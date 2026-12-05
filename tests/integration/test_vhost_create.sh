@@ -44,7 +44,7 @@ fi
 vhost_create php.example.test php /run/php/php8.4-fpm.sock
 grep -q 'fastcgi_pass unix:/run/php/php8.4-fpm.sock;' "$TEST_ROOT/nginx/available/php.example.test.conf"
 vhost_create app.example.test laravel /run/php/php8.4-fpm.sock
-grep -q 'try_files \\$uri \\$uri/ /index.php?\\$query_string;' "$TEST_ROOT/nginx/available/app.example.test.conf"
+grep -q 'try_files \$uri \$uri/ /index.php?\$query_string;' "$TEST_ROOT/nginx/available/app.example.test.conf"
 
 if vhost_create bad.example.test php '$(touch /tmp/injected)'; then
     printf '%s\n' 'Unsafe PHP socket was accepted.' >&2
