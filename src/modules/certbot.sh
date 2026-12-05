@@ -9,7 +9,6 @@ certbot_is_available() {
 
 certbot_is_supported_system() {
     [[ -r "$CERTBOT_OS_RELEASE_FILE" ]] || return 1
-    local version_id=''
     # shellcheck disable=SC1090
     source "$CERTBOT_OS_RELEASE_FILE"
     [[ "${ID:-}" == debian && "${VERSION_ID:-}" == 13 ]]

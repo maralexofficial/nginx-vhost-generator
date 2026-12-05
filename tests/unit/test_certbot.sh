@@ -48,7 +48,6 @@ printf '%s\n' "$*" >> "$APT_LOG"
 EOF
 chmod +x "$TEST_ROOT/bin/apt-get"
 export APT_LOG="$TEST_ROOT/apt.log"
-CERTBOT_OS_RELEASE_FILE="$TEST_ROOT/debian-13"
 is_root() { return 0; }
 require_root() { is_root; }
 certbot_is_available() { [[ -x "$TEST_ROOT/bin/certbot.disabled" ]]; }
