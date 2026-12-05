@@ -33,7 +33,9 @@ jobs:
           bash tests/unit/test_certbot.sh
           bash tests/unit/test_certbot_issue.sh
       - name: Run isolated integration tests
-        run: sudo --preserve-env=PATH bash tests/integration/test_vhost_create.sh
+        run: |
+          sudo --preserve-env=PATH bash tests/integration/test_vhost_create.sh
+          sudo --preserve-env=PATH bash tests/integration/test_vhost_ssl.sh
       - name: Run ShellCheck
         run: |
           shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh
