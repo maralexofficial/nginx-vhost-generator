@@ -2,7 +2,6 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-APP_ROOT="$ROOT_DIR"
 TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf -- "$TEST_ROOT"' EXIT
 mkdir -p "$TEST_ROOT/bin"
@@ -23,9 +22,9 @@ cat > "$TEST_ROOT/debian-12" <<'EOF'
 ID=debian
 VERSION_ID=12
 EOF
-CERTBOT_OS_RELEASE_FILE="$TEST_ROOT/debian-13"
+export CERTBOT_OS_RELEASE_FILE="$TEST_ROOT/debian-13"
 certbot_is_supported_system || fail "Debian 13 should be supported"
-CERTBOT_OS_RELEASE_FILE="$TEST_ROOT/debian-12"
+export CERTBOT_OS_RELEASE_FILE="$TEST_ROOT/debian-12"
 ! certbot_is_supported_system || fail "Debian 12 must not be supported for automatic installation"
 
 cat > "$TEST_ROOT/bin/certbot" <<'EOF'
