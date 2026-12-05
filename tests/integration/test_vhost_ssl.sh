@@ -50,6 +50,7 @@ if vhost_enable_ssl example.test; then
     exit 1
 fi
 
+mkdir -p "$TEST_ROOT/certs/rollback.example.test"
 vhost_create rollback.example.test static
 vhost_enable rollback.example.test
 printf '%s\n' 'test certificate' > "$TEST_ROOT/certs/rollback.example.test/fullchain.pem"
