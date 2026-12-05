@@ -31,6 +31,7 @@ jobs:
           bash tests/unit/test_helpers.sh
           bash tests/unit/test_vhost_validation.sh
           bash tests/unit/test_certbot.sh
+          bash tests/unit/test_certbot_issue.sh
       - name: Run isolated integration tests
         run: sudo --preserve-env=PATH bash tests/integration/test_vhost_create.sh
       - name: Run ShellCheck
