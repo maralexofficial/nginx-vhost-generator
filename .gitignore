@@ -1,0 +1,4 @@
+# Local development
+*.log
+*.tmp
+.DS_Store

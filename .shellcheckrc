@@ -1,0 +1,2 @@
+# Keep ShellCheck output consistent across development environments.
+severity=style

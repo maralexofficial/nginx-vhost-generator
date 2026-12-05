@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+APP_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# shellcheck source=../src/core/bootstrap.sh
+source "${APP_ROOT}/src/core/bootstrap.sh"
+
+main() {
+    app_init
+    case "${1:-}" in
+        --help|-h) app_print_help ;;
+        --version|-V) printf '%s\n' "${APP_NAME} ${APP_VERSION}" ;;
+        "") app_show_dashboard ;;
+        *) ui_error "Unknown argument: $1"; app_print_help >&2; return 2 ;;
+    esac
+}
+
+main "$@"
