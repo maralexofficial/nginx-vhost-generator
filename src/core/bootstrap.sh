@@ -10,6 +10,8 @@ source "${CORE_DIR}/helpers.sh"
 source "${CORE_DIR}/ui.sh"
 # shellcheck source=../modules/certbot.sh
 source "${APP_ROOT}/src/modules/certbot.sh"
+# shellcheck source=../modules/certbot-issue.sh
+source "${APP_ROOT}/src/modules/certbot-issue.sh"
 # shellcheck source=../modules/vhost-create.sh
 source "${APP_ROOT}/src/modules/vhost-create.sh"
 # shellcheck source=../modules/vhost-enable.sh
@@ -25,10 +27,10 @@ app_print_help() {
         "  nginx-vhost-generator [--help|--version]" \
         "  nginx-vhost-generator --create DOMAIN TYPE [PHP_FPM_SOCKET]" \
         "  nginx-vhost-generator --enable DOMAIN" \
-        "  nginx-vhost-generator --disable DOMAIN" "" \
-        "Types: static, php, laravel" "" "Options:" \
-        "  -h, --help       Show this help" \
-        "  -V, --version    Show version"
+        "  nginx-vhost-generator --disable DOMAIN" \
+        "  nginx-vhost-generator --request-certificate DOMAIN METHOD EMAIL [--wildcard]" "" \
+        "Types: static, php, laravel" "Methods: http, cloudflare" "" \
+        "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"
 }
 
 app_prompt_domain() {

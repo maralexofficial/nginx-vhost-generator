@@ -1,11 +1,27 @@
 # Certbot integration
 
-The manager checks Certbot availability on every startup. A working installation must be discoverable in `PATH` and return successfully from `certbot --version`.
+The manager checks Certbot availability at startup. During an interactive dashboard launch on Debian 13, a root user can opt into installation through APT.
 
-When Certbot is missing or fails its version check, SSL features remain unavailable. The manager continues to support non-SSL virtual host operations.
+## HTTP-01
 
-During an interactive dashboard launch on Debian 13, a root user is offered an optional installation. Installation is never automatic: the user must explicitly confirm the prompt. The installer refreshes APT metadata and installs the `certbot` package from the system's configured Debian repositories, then verifies the executable again.
+HTTP-01 uses Certbot's webroot authenticator. The domain must resolve to this server, inbound TCP port 80 must be reachable, and the managed VHost must exist and be enabled. The webroot is `/var/www/<domain>/htmldocs`. Generated templates explicitly allow `/.well-known/acme-challenge/`.
 
-The installation offer is not shown for command-oriented invocations, non-interactive sessions, unsupported operating systems, or non-root users. In those cases the manager reports the missing dependency and continues without SSL functionality.
+## DNS-01 with Cloudflare
 
-The manager does not configure a Certbot authenticator, request certificates, modify Nginx TLS configuration, or schedule renewals in this phase. Those operations belong to subsequent SSL phases.
+DNS-01 uses the Debian package `python3-certbot-dns-cloudflare`. The API token should have only `Zone:DNS:Edit` permissions and be scoped to the zones you manage. Do not use the Global API Key.
+
+Copy `.env.example` to `/etc/nginx-vhost-generator/.env` and set `CLOUDFLARE_API_TOKEN`. The file must be root-owned with mode `0600`; its directory is root-owned with mode `0700`. The manager parses only the documented key and never sources the file as shell code. The token is not printed or passed as a command-line argument. A Certbot credentials file is generated with mode `0600`.
+
+DNS-01 supports wildcard certificates. The wildcard option requests both the apex and `*.<domain>` names.
+
+## Commands
+
+```bash
+sudo bash bin/nginx-vhost-generator --request-certificate example.com http admin@example.com
+sudo bash bin/nginx-vhost-generator --request-certificate example.com cloudflare admin@example.com
+sudo bash bin/nginx-vhost-generator --request-certificate example.com cloudflare admin@example.com --wildcard
+```
+
+HTTP-01 requires an enabled VHost. DNS-01 does not require an enabled web server or open port 80. The request operation only obtains certificates; it does not install TLS directives or configure redirects. Those belong to Phase 3.4.
+
+The manager never deletes existing certificates. Certbot remains responsible for certificate storage and renewal configuration.

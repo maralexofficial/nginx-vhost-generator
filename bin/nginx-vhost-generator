@@ -22,9 +22,12 @@ main() {
             [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }
             vhost_disable "$2"
             ;;
+        --request-certificate)
+            [[ $# -eq 4 || ( $# -eq 5 && "$5" == --wildcard ) ]] || { app_print_help >&2; return 2; }
+            certbot_request_certificate "$2" "$3" "$4" "$([[ ${5:-} == --wildcard ]] && printf true || printf false)"
+            ;;
         "") app_show_dashboard ;;
         *) ui_error "Unknown argument: $1"; app_print_help >&2; return 2 ;;
     esac
 }
-
 main "$@"
