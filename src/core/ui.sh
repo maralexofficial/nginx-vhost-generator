@@ -2,7 +2,6 @@
 
 UI_RESET=''
 UI_BOLD=''
-UI_DIM=''
 UI_BLUE=''
 UI_CYAN=''
 UI_GREEN=''
@@ -14,7 +13,6 @@ ui_init() {
     if [[ -t 1 && "${TERM:-}" != "dumb" && -z "${NO_COLOR:-}" ]]; then
         UI_RESET=$'\033[0m'
         UI_BOLD=$'\033[1m'
-        UI_DIM=$'\033[2m'
         UI_BLUE=$'\033[34m'
         UI_CYAN=$'\033[36m'
         UI_GREEN=$'\033[32m'

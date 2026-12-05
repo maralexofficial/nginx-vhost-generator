@@ -20,8 +20,10 @@ export PATH="$TEST_ROOT/bin:$PATH"
 export WEB_ROOT_BASE="$TEST_ROOT/www"
 export NGINX_SITES_AVAILABLE="$TEST_ROOT/nginx/available"
 export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
-export WEB_OWNER="$(id -un)"
-export WEB_GROUP="$(id -gn)"
+WEB_OWNER="$(id -un)"
+export WEB_OWNER
+WEB_GROUP="$(id -gn)"
+export WEB_GROUP
 APP_ROOT="$ROOT_DIR"
 source "$ROOT_DIR/src/core/bootstrap.sh"
 ui_init
@@ -42,7 +44,7 @@ fi
 vhost_create php.example.test php /run/php/php8.4-fpm.sock
 grep -q 'fastcgi_pass unix:/run/php/php8.4-fpm.sock;' "$TEST_ROOT/nginx/available/php.example.test.conf"
 vhost_create app.example.test laravel /run/php/php8.4-fpm.sock
-grep -q 'try_files \$uri \$uri/ /index.php?\$query_string;' "$TEST_ROOT/nginx/available/app.example.test.conf"
+grep -q 'try_files \\$uri \\$uri/ /index.php?\\$query_string;' "$TEST_ROOT/nginx/available/app.example.test.conf"
 
 if vhost_create bad.example.test php '$(touch /tmp/injected)'; then
     printf '%s\n' 'Unsafe PHP socket was accepted.' >&2

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Shared configuration constants are intentionally consumed by files that source this module.
+# shellcheck disable=SC2034
 
 readonly APP_NAME="Nginx VHost Manager"
 readonly APP_VERSION="0.2.0"
