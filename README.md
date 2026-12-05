@@ -4,7 +4,7 @@ A modular, English-only Bash CLI for managing Nginx virtual hosts on Debian 13.
 
 ## Current status
 
-Phase 2 provides creation, enable, and disable workflows for Static, PHP-FPM, and Laravel virtual hosts. SSL, deletion, listing, and diagnostics are scheduled for later phases.
+Phase 2 provides creation, enable, and disable workflows for Static, PHP-FPM, and Laravel virtual hosts. SSL certificate issuance and lifecycle management, deletion, listing, and diagnostics are scheduled for later phases. Certbot availability is checked at startup; an interactive Debian 13 root session can opt into its installation. See [Certbot integration](docs/certbot-integration.md).
 
 [![CI](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml)
 
@@ -15,6 +15,7 @@ Phase 2 provides creation, enable, and disable workflows for Static, PHP-FPM, an
 - Nginx
 - Root privileges for system changes
 - PHP-FPM and its Unix socket for PHP-FPM and Laravel virtual hosts
+- Optional: Certbot for SSL functionality (Debian 13 APT package integration)
 
 ## Run
 
@@ -63,6 +64,7 @@ Run the same checks locally:
 ```bash
 bash tests/unit/test_helpers.sh
 bash tests/unit/test_vhost_validation.sh
+bash tests/unit/test_certbot.sh
 sudo bash tests/integration/test_vhost_create.sh
 shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh
 ```

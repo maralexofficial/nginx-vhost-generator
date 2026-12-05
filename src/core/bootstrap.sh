@@ -8,6 +8,8 @@ source "${CORE_DIR}/config.sh"
 source "${CORE_DIR}/helpers.sh"
 # shellcheck source=ui.sh
 source "${CORE_DIR}/ui.sh"
+# shellcheck source=../modules/certbot.sh
+source "${APP_ROOT}/src/modules/certbot.sh"
 # shellcheck source=../modules/vhost-create.sh
 source "${APP_ROOT}/src/modules/vhost-create.sh"
 # shellcheck source=../modules/vhost-enable.sh
@@ -15,7 +17,7 @@ source "${APP_ROOT}/src/modules/vhost-enable.sh"
 # shellcheck source=../modules/vhost-disable.sh
 source "${APP_ROOT}/src/modules/vhost-disable.sh"
 
-app_init() { ui_init; }
+app_init() { ui_init; certbot_startup_check "${1:-false}"; }
 
 app_print_help() {
     printf '%s\n' "${APP_NAME} ${APP_VERSION}" "" "${APP_DESCRIPTION}" "" \
