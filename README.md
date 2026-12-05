@@ -6,6 +6,8 @@ A modular, English-only Bash CLI for managing Nginx virtual hosts on Debian 13.
 
 Phase 2 provides creation, enable, and disable workflows for Static, PHP-FPM, and Laravel virtual hosts. SSL, deletion, listing, and diagnostics are scheduled for later phases.
 
+[![CI](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml)
+
 ## Requirements
 
 - Debian 13 (target platform)
@@ -52,13 +54,17 @@ For Laravel, `htmldocs` is the public document root. The Laravel front controlle
 - Failed configuration tests roll back the filesystem change.
 - All CLI output and documentation are English-only.
 
-## Tests
+## Tests and CI
+
+GitHub Actions runs on every push to `main` and can also be started manually from the Actions tab. It checks Bash syntax, runs unit and isolated integration tests, and runs ShellCheck.
+
+Run the same checks locally:
 
 ```bash
 bash tests/unit/test_helpers.sh
 bash tests/unit/test_vhost_validation.sh
-bash tests/integration/test_vhost_create.sh
-shellcheck bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh
+sudo bash tests/integration/test_vhost_create.sh
+shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh
 ```
 
 The integration test uses isolated temporary directories and stub Nginx/systemctl commands. It does not modify the host's Nginx configuration.
