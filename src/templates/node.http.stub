@@ -1,0 +1,15 @@
+# Node.js application served through a reverse proxy.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name @@DOMAIN@@;
+    root @@WEB_ROOT@@;
+    access_log @@ACCESS_LOG@@;
+    error_log @@ERROR_LOG@@;
+    location ^~ /.well-known/acme-challenge/ {
+        root @@ACME_WEBROOT@@;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+@@MAIN_LOCATION@@
+}

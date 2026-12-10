@@ -1,0 +1,22 @@
+# PHP application served through PHP-FPM.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name @@DOMAIN@@;
+    root @@WEB_ROOT@@;
+    index index.php index.html;
+    access_log @@ACCESS_LOG@@;
+    error_log @@ERROR_LOG@@;
+    location ^~ /.well-known/acme-challenge/ {
+        root @@ACME_WEBROOT@@;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+@@MAIN_LOCATION@@
+    location ~ /\.(?!well-known).* { deny all; }
+    location ~ \.php$ {
+        try_files $uri =404;
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:@@PHP_FPM_SOCKET@@;
+    }
+}

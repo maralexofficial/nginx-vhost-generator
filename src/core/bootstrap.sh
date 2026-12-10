@@ -8,10 +8,14 @@ source "${CORE_DIR}/config.sh"
 source "${CORE_DIR}/helpers.sh"
 # shellcheck source=ui.sh
 source "${CORE_DIR}/ui.sh"
+# shellcheck source=stubs.sh
+source "${CORE_DIR}/stubs.sh"
 # shellcheck source=../modules/certbot.sh
 source "${APP_ROOT}/src/modules/certbot.sh"
 # shellcheck source=../modules/certbot-issue.sh
 source "${APP_ROOT}/src/modules/certbot-issue.sh"
+# shellcheck source=../modules/certbot-renewal.sh
+source "${APP_ROOT}/src/modules/certbot-renewal.sh"
 # shellcheck source=../modules/vhost-ssl.sh
 source "${APP_ROOT}/src/modules/vhost-ssl.sh"
 # shellcheck source=../modules/vhost-create.sh
@@ -20,6 +24,16 @@ source "${APP_ROOT}/src/modules/vhost-create.sh"
 source "${APP_ROOT}/src/modules/vhost-enable.sh"
 # shellcheck source=../modules/vhost-disable.sh
 source "${APP_ROOT}/src/modules/vhost-disable.sh"
+# shellcheck source=../modules/vhost-list.sh
+source "${APP_ROOT}/src/modules/vhost-list.sh"
+# shellcheck source=../modules/dependencies.sh
+source "${APP_ROOT}/src/modules/dependencies.sh"
+# shellcheck source=../modules/logrotate.sh
+source "${APP_ROOT}/src/modules/logrotate.sh"
+# shellcheck source=../modules/backup.sh
+source "${APP_ROOT}/src/modules/backup.sh"
+# shellcheck source=../modules/vhost-adopt.sh
+source "${APP_ROOT}/src/modules/vhost-adopt.sh"
 
 app_init() { ui_init; certbot_startup_check "${1:-false}"; }
 
@@ -27,12 +41,21 @@ app_print_help() {
     printf '%s\n' "${APP_NAME} ${APP_VERSION}" "" "${APP_DESCRIPTION}" "" \
         "Usage:" \
         "  nginx-vhost-generator [--help|--version]" \
-        "  nginx-vhost-generator --create DOMAIN TYPE [PHP_FPM_SOCKET]" \
+        "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
+        "  nginx-vhost-generator --list" \
+        "  nginx-vhost-generator --show DOMAIN" \
+        "  nginx-vhost-generator --ensure-logrotate" \
         "  nginx-vhost-generator --request-certificate DOMAIN METHOD EMAIL [--wildcard]" \
-        "  nginx-vhost-generator --enable-ssl DOMAIN" "" \
-        "Types: static, php, laravel" "Methods: http, cloudflare" "" \
+        "  nginx-vhost-generator --enable-ssl DOMAIN" \
+        "  nginx-vhost-generator --check-renewal" \
+        "  nginx-vhost-generator --adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes]" \
+        "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
+        "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
+        "Types: static, php, laravel, proxy, node, redirect" "Methods: http, cloudflare" "" \
+        "EXTRA: PHP-FPM socket (php/laravel), upstream host:port (proxy/node)," \
+        "       redirect target URL (redirect)" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"
 }
 
@@ -43,20 +66,85 @@ app_prompt_domain() {
 }
 
 app_prompt_create() {
-    local domain type socket=''
+    local domain type extra=''
     domain="$(app_prompt_domain)"
-    printf '\n%s\n' "Select VHost type:" "  1. Static" "  2. PHP-FPM" "  3. Laravel"
-    read -r -p "Selection [1-3]: " type
+    printf '\n%s\n' "Select VHost type:" "  1. Static" "  2. PHP-FPM" "  3. Laravel" "  4. Reverse proxy" "  5. Node.js (reverse proxy)" "  6. Redirect"
+    read -r -p "Selection [1-6]: " type
     case "$type" in
         1) type=static ;;
         2) type=php ;;
         3) type=laravel ;;
+        4) type=proxy ;;
+        5) type=node ;;
+        6) type=redirect ;;
         *) ui_error "Invalid VHost type selection."; return 1 ;;
     esac
     if [[ "$type" == php || "$type" == laravel ]]; then
-        read -r -p "PHP-FPM socket (e.g. /run/php/php8.4-fpm.sock): " socket
+        read -r -p "PHP-FPM socket (e.g. /run/php/php8.4-fpm.sock, empty for default): " extra
+    elif [[ "$type" == proxy || "$type" == node ]]; then
+        read -r -p "Upstream host:port (e.g. 127.0.0.1:9000): " extra
+    elif [[ "$type" == redirect ]]; then
+        read -r -p "Redirect target URL (e.g. https://example.org/): " extra
     fi
-    vhost_create "$domain" "$type" "$socket"
+    vhost_create "$domain" "$type" "$extra"
+}
+
+app_prompt_adopt() {
+    local domain type extra=''
+    domain="$(app_prompt_domain)"
+    printf '\n%s\n' "Select VHost type (0 = auto-detect from the existing config):" "  0. Auto-detect" "  1. Static" "  2. PHP-FPM" "  3. Laravel" "  4. Reverse proxy" "  5. Node.js (reverse proxy)" "  6. Redirect"
+    read -r -p "Selection [0-6]: " type
+    case "$type" in
+        0) type='' ;;
+        1) type=static ;;
+        2) type=php ;;
+        3) type=laravel ;;
+        4) type=proxy ;;
+        5) type=node ;;
+        6) type=redirect ;;
+        *) ui_error "Invalid VHost type selection."; return 1 ;;
+    esac
+    if [[ "$type" == php || "$type" == laravel ]]; then
+        read -r -p "PHP-FPM socket (empty = use the one from the config): " extra
+    elif [[ "$type" == proxy || "$type" == node ]]; then
+        read -r -p "Upstream host:port (empty = use the one from the config): " extra
+    elif [[ "$type" == redirect ]]; then
+        read -r -p "Redirect target URL (empty = use the one from the config): " extra
+    fi
+    vhost_adopt "$domain" "$type" "$extra"
+}
+
+app_prompt_regenerate() {
+    local target
+    read -r -p "Domain (or 'all' for every managed VHost): " target
+    target="$(trim_whitespace "$target")"
+    if [[ "$target" == all ]]; then
+        vhost_regenerate --all
+    else
+        vhost_regenerate "$target"
+    fi
+}
+
+app_prompt_certificate() {
+    local domain method email wildcard=''
+    domain="$(app_prompt_domain)"
+    printf '\n%s\n' "Select challenge method:" "  1. HTTP-01 (webroot)" "  2. Cloudflare DNS-01"
+    read -r -p "Selection [1-2]: " method
+    case "$method" in
+        1) method=http ;;
+        2) method=cloudflare ;;
+        *) ui_error "Invalid method selection."; return 1 ;;
+    esac
+    read -r -p "Email address: " email
+    if [[ "$method" == cloudflare ]]; then
+        read -r -p "Wildcard certificate? [y/N]: " wildcard
+        case "$wildcard" in
+            y|Y|yes|YES) certbot_request_certificate "$domain" "$method" "$email" true ;;
+            *) certbot_request_certificate "$domain" "$method" "$email" ;;
+        esac
+    else
+        certbot_request_certificate "$domain" "$method" "$email"
+    fi
 }
 
 app_show_dashboard() {
@@ -65,12 +153,25 @@ app_show_dashboard() {
         ui_header
         ui_section "Virtual Host Management"
         printf '%s\n' "  1. Create Virtual Host" "  2. Enable Virtual Host" \
-            "  3. Disable Virtual Host" "  0. Exit" ""
+            "  3. Disable Virtual Host" "  4. List Virtual Hosts" \
+            "  5. Show Virtual Host" "  6. Request Certificate" \
+            "  7. Enable HTTPS" "  8. Adopt Existing VHost" \
+            "  9. Regenerate VHost" " 10. Delete VHost" \
+            " 11. Ensure Log Rotation" " 12. Check Certificate Renewal (Dry Run)" "  0. Exit" ""
         read -r -p "Select an option: " choice || return 0
         case "$choice" in
             1) app_prompt_create || true ;;
             2) domain="$(app_prompt_domain)"; vhost_enable "$domain" || true ;;
             3) domain="$(app_prompt_domain)"; vhost_disable "$domain" || true ;;
+            4) vhost_list || true ;;
+            5) domain="$(app_prompt_domain)"; vhost_show "$domain" || true ;;
+            6) app_prompt_certificate || true ;;
+            7) domain="$(app_prompt_domain)"; vhost_enable_ssl "$domain" || true ;;
+            8) app_prompt_adopt || true ;;
+            9) app_prompt_regenerate || true ;;
+            10) domain="$(app_prompt_domain)"; vhost_delete "$domain" || true ;;
+            11) logrotate_ensure_rule || true ;;
+            12) certbot_check_renewal || true ;;
             0) return 0 ;;
             *) ui_warning "Invalid selection." ;;
         esac

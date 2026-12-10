@@ -1,42 +1,68 @@
 #!/usr/bin/env bash
 
-vhost_template_path() {
-    case "$1" in
-        static|php|laravel) printf '%s/src/templates/%s.conf' "$APP_ROOT" "$1" ;;
-        *) ui_error "Unsupported VHost type: $1"; return 1 ;;
+# Creates the document root path for a VHost type. Laravel serves from the
+# public directory, static/PHP from htmldocs directly; proxy, node and
+# redirect VHosts serve nothing, so their document root is the site
+# directory itself (it only holds logs/).
+vhost_docroot_for_type() {
+    local site_dir="$1" type="$2"
+    case "$type" in
+        laravel) printf '%s/htmldocs/public' "$site_dir" ;;
+        static|php) printf '%s/htmldocs' "$site_dir" ;;
+        proxy|node|redirect) printf '%s' "$site_dir" ;;
+        *) ui_error "Unsupported VHost type: $type"; return 1 ;;
     esac
 }
 
-vhost_cleanup_new_site() {
-    local site_dir="$1" docroot="$2" log_dir="$3" private_dir="$4"
-    rm -f -- "${log_dir}/access.log" "${log_dir}/error.log"
-    rmdir -- "$docroot" "$log_dir" "$private_dir" "$site_dir" 2>/dev/null || true
+# Reads the document root from a generated VHost configuration.
+vhost_document_root() {
+    local domain="$1"
+    config_directive_value "${DEFAULT_NGINX_AVAILABLE}/${domain}.conf" root
 }
 
-vhost_render_config() {
-    local template="$1" domain="$2" web_root="$3" log_dir="$4" socket="$5"
-    sed \
-        -e "s|@@DOMAIN@@|${domain}|g" \
-        -e "s|@@WEB_ROOT@@|${web_root}|g" \
-        -e "s|@@ACCESS_LOG@@|${log_dir}/access.log|g" \
-        -e "s|@@ERROR_LOG@@|${log_dir}/error.log|g" \
-        -e "s|@@PHP_FPM_SOCKET@@|${socket}|g" \
-        "$template"
+# Removes the directories and log files created for a failed VHost.
+# Only empty directories are removed, so unrelated content is never deleted.
+vhost_cleanup_new_site() {
+    local site_dir="$1"
+    rm -f -- "${site_dir}/logs/access.log" "${site_dir}/logs/error.log"
+    rmdir -- "${site_dir}/htmldocs/public" "${site_dir}/htmldocs" "${site_dir}/logs" "${site_dir}/files" "$site_dir" 2>/dev/null || true
 }
 
 vhost_create() {
-    local domain="$1" type="$2" php_socket="${3:-}"
-    local site_dir="${DEFAULT_WEB_ROOT}/${domain}"
-    local docroot="${site_dir}/htmldocs" log_dir="${site_dir}/logs"
-    local private_dir="${site_dir}/files"
+    local domain="$1" type="$2" type_arg="${3:-}"
+    local site_dir
+    site_dir="${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")"
+    local docroot log_dir="${site_dir}/logs" private_dir="${site_dir}/files"
     local config_file="${DEFAULT_NGINX_AVAILABLE}/${domain}.conf"
     local enabled_link="${DEFAULT_NGINX_ENABLED}/${domain}.conf"
-    local template temp_config
+    local template location_template temp_config
+    local main_location php_socket='' upstream='' redirect_target='' acme_webroot=''
+    local -a placeholders
 
     require_root || return 1
     validate_domain "$domain" || { ui_error "Invalid domain name: ${domain}"; return 1; }
     template="$(vhost_template_path "$type")" || return 1
+    location_template="$(vhost_location_template_path "$type")" || return 1
+    case "$type" in
+        static) ;;
+        php|laravel) php_socket="$type_arg" ;;
+        proxy|node)
+            upstream="$type_arg"
+            [[ -n "$upstream" ]] || { ui_error "Upstream host:port is required for ${type} VHosts."; return 1; }
+            validate_upstream "$upstream" || { ui_error "Upstream must be host:port (port 1-65535): ${upstream}"; return 1; }
+            ;;
+        redirect)
+            redirect_target="$type_arg"
+            [[ -n "$redirect_target" ]] || { ui_error "Redirect target URL is required for redirect VHosts."; return 1; }
+            validate_redirect_target "$redirect_target" || { ui_error "Redirect target must be an http(s) URL: ${redirect_target}"; return 1; }
+            ;;
+        *)
+            ui_error "Unsupported VHost type: $type"
+            return 1
+            ;;
+    esac
     [[ -f "$template" ]] || { ui_error "Template not found: ${template}"; return 1; }
+    [[ -f "$location_template" ]] || { ui_error "Template not found: ${location_template}"; return 1; }
     [[ ! -e "$site_dir" && ! -L "$site_dir" ]] || { ui_error "Web directory already exists: ${site_dir}"; return 1; }
     [[ ! -e "$config_file" && ! -L "$config_file" ]] || { ui_error "Nginx configuration already exists: ${config_file}"; return 1; }
     [[ ! -e "$enabled_link" && ! -L "$enabled_link" ]] || { ui_error "Enabled configuration already exists: ${enabled_link}"; return 1; }
@@ -56,6 +82,21 @@ vhost_create() {
         }
     fi
 
+    docroot="$(vhost_docroot_for_type "$site_dir" "$type")" || return 1
+
+    # The ACME challenge location serves from the shared Certbot
+    # webroot by default (node1 standard: /var/www/letsencrypt/);
+    # CERTBOT_WEBROOT overrides it per invocation. Existing VHosts are
+    # unaffected: --adopt and --regenerate keep the webroot read from
+    # the existing config, so only newly created VHosts get the new
+    # default.
+    if [[ -n "${CERTBOT_WEBROOT:-}" ]]; then
+        acme_webroot="$CERTBOT_WEBROOT"
+    else
+        acme_webroot="$DEFAULT_CERTBOT_WEBROOT"
+    fi
+    certbot_ensure_shared_webroot || true
+
     mkdir -p -- "$DEFAULT_WEB_ROOT" "$DEFAULT_NGINX_AVAILABLE" "$DEFAULT_NGINX_ENABLED" || return 1
     [[ -d "$DEFAULT_WEB_ROOT" && ! -L "$DEFAULT_WEB_ROOT" ]] || { ui_error "Web root must be a real directory, not a symlink."; return 1; }
     [[ -d "$DEFAULT_NGINX_AVAILABLE" && ! -L "$DEFAULT_NGINX_AVAILABLE" ]] || { ui_error "Nginx sites-available must be a real directory, not a symlink."; return 1; }
@@ -65,32 +106,69 @@ vhost_create() {
         ui_error "Unable to create web directory: ${site_dir}"
         return 1
     fi
-    if ! mkdir -m 0755 -- "$docroot" "$log_dir" "$private_dir"; then
-        ui_error "Unable to create the VHost directory structure."
-        vhost_cleanup_new_site "$site_dir" "$docroot" "$log_dir" "$private_dir"
-        return 1
-    fi
+    case "$type" in
+        proxy|node|redirect)
+            # Proxy-only VHosts have logs/ only (node1 standard).
+            if ! mkdir -m 0755 -- "$log_dir"; then
+                ui_error "Unable to create the VHost directory structure."
+                vhost_cleanup_new_site "$site_dir"
+                return 1
+            fi
+            ;;
+        *)
+            # Laravel serves from htmldocs/public, so htmldocs itself is created first.
+            if [[ "$docroot" != "${site_dir}/htmldocs" ]] && ! mkdir -m 0755 -- "${site_dir}/htmldocs"; then
+                ui_error "Unable to create the VHost directory structure."
+                vhost_cleanup_new_site "$site_dir"
+                return 1
+            fi
+            if ! mkdir -m 0755 -- "$docroot" "$log_dir" "$private_dir"; then
+                ui_error "Unable to create the VHost directory structure."
+                vhost_cleanup_new_site "$site_dir"
+                return 1
+            fi
+            chmod 0750 "$private_dir"
+            ;;
+    esac
 
     : > "${log_dir}/access.log"
     : > "${log_dir}/error.log"
     chmod 0640 "${log_dir}/access.log" "${log_dir}/error.log"
-    chmod 0750 "$private_dir"
 
     if command_exists chown; then
         chown -R "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "$site_dir" || {
             ui_error "Unable to set ownership on ${site_dir}"
-            vhost_cleanup_new_site "$site_dir" "$docroot" "$log_dir" "$private_dir"
+            vhost_cleanup_new_site "$site_dir"
             return 1
         }
     fi
 
+    placeholders=(
+        "DOMAIN=${domain}"
+        "WEB_ROOT=${docroot}"
+        "ACCESS_LOG=${log_dir}/access.log"
+        "ERROR_LOG=${log_dir}/error.log"
+        "ACME_WEBROOT=${acme_webroot}"
+        "PHP_FPM_SOCKET=${php_socket}"
+        "UPSTREAM=${upstream}"
+        "REDIRECT_TARGET=${redirect_target}"
+    )
+    main_location="$(stub_render "$location_template" "${placeholders[@]}")" || {
+        vhost_cleanup_new_site "$site_dir"
+        return 1
+    }
+    placeholders+=("MAIN_LOCATION=${main_location}")
+
     if ! temp_config="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.XXXXXX")"; then
-        vhost_cleanup_new_site "$site_dir" "$docroot" "$log_dir" "$private_dir"
+        vhost_cleanup_new_site "$site_dir"
         return 1
     fi
-    if ! vhost_render_config "$template" "$domain" "$docroot" "$log_dir" "$php_socket" > "$temp_config"; then
+    if ! {
+        printf '# NVM type: %s\n' "$type"
+        stub_render "$template" "${placeholders[@]}"
+    } > "$temp_config"; then
         rm -f -- "$temp_config"
-        vhost_cleanup_new_site "$site_dir" "$docroot" "$log_dir" "$private_dir"
+        vhost_cleanup_new_site "$site_dir"
         return 1
     fi
     chmod 0644 "$temp_config"
@@ -98,7 +176,7 @@ vhost_create() {
     # A hard link makes the final config creation atomic and refuses to overwrite.
     if ! ln -- "$temp_config" "$config_file"; then
         rm -f -- "$temp_config"
-        vhost_cleanup_new_site "$site_dir" "$docroot" "$log_dir" "$private_dir"
+        vhost_cleanup_new_site "$site_dir"
         ui_error "Configuration path appeared during creation; refusing to overwrite it."
         return 1
     fi
@@ -107,19 +185,30 @@ vhost_create() {
     # Validate the new configuration while temporarily including it in Nginx.
     if ! ln -s -- "$config_file" "$enabled_link"; then
         rm -f -- "$config_file"
-        vhost_cleanup_new_site "$site_dir" "$docroot" "$log_dir" "$private_dir"
+        vhost_cleanup_new_site "$site_dir"
         return 1
     fi
     if ! nginx_test; then
         rm -f -- "$enabled_link" "$config_file"
-        vhost_cleanup_new_site "$site_dir" "$docroot" "$log_dir" "$private_dir"
+        vhost_cleanup_new_site "$site_dir"
         ui_error "Nginx rejected the generated configuration. Changes were rolled back."
         return 1
     fi
     rm -f -- "$enabled_link"
 
+    # Log rotation for the new VHost's logs. Best effort only: creating
+    # the VHost must not fail because rotation is not (yet) configured
+    # (e.g. logrotate is not installed on this host).
+    if logrotate_write_rule; then
+        logrotate_binary_available || ui_warning "logrotate is not installed: logs for ${domain} will not be rotated until logrotate is installed."
+    else
+        ui_warning "Could not configure log rotation for ${domain}; the VHost was still created."
+    fi
+
     ui_success "Created ${type} VHost for ${domain}."
     ui_info "Document root: ${docroot}"
-    ui_info "Private files: ${private_dir} (not exposed by the generated configuration)"
+    case "$type" in
+        static|php|laravel) ui_info "Private files: ${private_dir} (not exposed by the generated configuration)" ;;
+    esac
     ui_info "Configuration: ${config_file} (created disabled)"
 }

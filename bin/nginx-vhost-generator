@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-APP_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+APP_ROOT="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 # shellcheck source=../src/core/bootstrap.sh
 source "${APP_ROOT}/src/core/bootstrap.sh"
 
@@ -22,6 +22,18 @@ main() {
             [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }
             vhost_disable "$2"
             ;;
+        --list)
+            [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
+            vhost_list
+            ;;
+        --show)
+            [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }
+            vhost_show "$2"
+            ;;
+        --ensure-logrotate)
+            [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
+            logrotate_ensure_rule
+            ;;
         --request-certificate)
             [[ $# -eq 4 || ( $# -eq 5 && "$5" == --wildcard ) ]] || { app_print_help >&2; return 2; }
             certbot_request_certificate "$2" "$3" "$4" "$([[ ${5:-} == --wildcard ]] && printf true || printf false)"
@@ -29,6 +41,25 @@ main() {
         --enable-ssl)
             [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }
             vhost_enable_ssl "$2"
+            ;;
+        --check-renewal)
+            [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
+            certbot_check_renewal
+            ;;
+        --adopt)
+            [[ $# -ge 2 && $# -le 5 ]] || { app_print_help >&2; return 2; }
+            shift
+            vhost_adopt "$@"
+            ;;
+        --regenerate)
+            [[ $# -ge 1 && $# -le 3 ]] || { app_print_help >&2; return 2; }
+            shift
+            vhost_regenerate "$@"
+            ;;
+        --delete)
+            [[ $# -ge 2 && $# -le 3 ]] || { app_print_help >&2; return 2; }
+            shift
+            vhost_delete "$@"
             ;;
         "") app_show_dashboard ;;
         *) ui_error "Unknown argument: $1"; app_print_help >&2; return 2 ;;

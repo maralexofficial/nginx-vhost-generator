@@ -1,73 +1,405 @@
 # Nginx VHost Manager
 
 A modular, English-only Bash CLI for managing Nginx virtual hosts on Debian 13.
-
-## Current status
-
-Phase 3.4 adds Nginx TLS configuration for existing Certbot certificates, TLS 1.2/1.3, and HTTP-to-HTTPS redirects while preserving the HTTP-01 challenge location. Certificate issuance, HTTPS activation, deletion, listing, diagnostics, and renewal lifecycle are managed by separate commands/phases.
+VHosts are generated from user-editable stub templates: the generator only
+replaces placeholders such as the domain, so every user can adapt the
+generated VHosts to their own needs before generating.
 
 [![CI](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml)
 
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Canonical paths](#canonical-paths)
+- [Configuration](#configuration)
+- [VHost types and stubs](#vhost-types-and-stubs)
+- [CLI reference](#cli-reference)
+- [TLS behaviour](#tls-behaviour)
+- [Safety](#safety)
+- [Tests and CI](#tests-and-ci)
+- [Development and releases](#development-and-releases)
+- [Documentation](#documentation)
+- [License](#license)
+
+## Features
+
+- Stub-based VHost generation: one user-editable stub per VHost type and
+  protocol block (HTTP stub + HTTPS stub); only placeholders are replaced.
+- VHost types `static`, `php`, `laravel`, `proxy`, `node` and `redirect`
+  (Laravel document root is `htmldocs/public`; proxy/node take a required
+  upstream `host:port`; redirect takes a required target URL).
+- Per-VHost directories use underscored names (`/var/www/<domain_underscored>/`);
+  proxy-only VHosts have `logs/` only.
+- Log directives in every stub: `access_log` and `error_log` point into
+  the VHost's own `logs/` directory.
+- HTTPS blocks use `http2` and include the central error pages
+  (`/etc/nginx/snippets/global-error-location.conf`).
+- HTTPS activation renders the HTTPS block from the stub — no regular
+  expression rewriting of generated configs; TLS 1.2/1.3, session cache,
+  no HSTS, HTTP-01 challenge location preserved.
+- Certificate requests via Certbot HTTP-01 (webroot) or Cloudflare DNS-01,
+  including wildcard certificates. Certbot only fetches certificates
+  (`certonly`); it never edits Nginx configuration — only this tool does.
+- Atomic config writes, `nginx -t` validation before every reload, rollback
+  on failure, per-VHost locking.
+- `--adopt` takes over an existing hand-written VHost: aligns the site
+  directory to the underscored standard, re-renders the config from the
+  stub, backs up first, shows the diff and replaces only after explicit
+  confirmation. Certbot-edited configs are normalized to the stub
+  standard; directives the stubs cannot represent are refused unless
+  `--force` is given. `--regenerate` re-renders managed VHosts from the
+  stubs (diff first, confirm, backup); `--delete` removes a managed VHost
+  with confirmation and a backup of config and site directory.
+- Installer, updater, migrator and uninstaller in the docker-watchdog
+  pattern: canonical install under `/opt/nginx-vhost-generator` with CLI
+  symlink `/usr/local/bin/nginx-vhost-generator` and configuration in
+  `/etc/nginx-vhost-generator`.
+- Domain and PHP-FPM socket validation; `.env` parsed as data, never sourced.
+
 ## Requirements
 
-- Debian 13, Bash 5+, Nginx, and root privileges for system changes
+- Debian 13, Bash 5+, root privileges for system changes
+- Nginx is a hard requirement: without it this tool cannot do
+  anything, so `install.sh`, `update.sh` and `migrate.sh` abort
+  before writing anything when nginx is missing and not installed
+  on request — install nginx first and re-run the script, or answer
+  yes, or set `NVM_AUTO_INSTALL_DEPS=true` to install it without
+  asking.
+- Certbot (certificate issuance) and logrotate (rotating the
+  per-VHost logs) are optional: the installer asks interactively
+  before installing any missing one from APT (default answer: No;
+  declining only warns). Set `NVM_AUTO_INSTALL_DEPS=true` to
+  install them without asking, for example for automation.
 - PHP-FPM and its Unix socket for PHP-FPM and Laravel virtual hosts
-- Certbot for certificate issuance; the Cloudflare DNS authenticator is installed from APT when required
+- Certbot for certificate issuance; the Cloudflare DNS authenticator
+  is installed from APT when required
 
-## Run
+## Installation
+
+Install from a checked-out clone, or directly from GitHub:
+
+```bash
+# From a clone
+git clone https://github.com/maralexofficial/nginx-vhost-generator.git
+cd nginx-vhost-generator
+sudo bash install.sh
+
+# Or directly from the repository (downloads the main branch)
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash
+```
+
+The installer copies the tool to `/opt/nginx-vhost-generator`, creates
+the CLI symlink `/usr/local/bin/nginx-vhost-generator`, creates
+`/etc/nginx-vhost-generator/.env` from the template when missing, and
+ensures the logrotate rule. nginx is a hard requirement and is
+checked first, before anything is written: if nginx is missing,
+the installer asks once whether to install it from APT (explicit
+yes only, default No). Declining, or no terminal, aborts the
+installation with a clear error and nothing is written, so
+install.sh can simply be re-run after nginx is installed manually.
+The remaining missing dependencies (certbot, logrotate) are never
+installed silently: for each missing one the installer asks first
+(one prompt per dependency, default No) and installs it from APT
+only on an explicit yes. Declining one of those only warns about
+what will not work; the tool is installed either way. The nginx
+prompt additionally warns that installing nginx from APT
+starts the nginx service immediately and binds ports 80/443 — on a
+host where nginx is deliberately absent or another web server runs,
+that changes the running system, it is not just a package install.
+Without
+a terminal (non-interactive run, CI) the installer warns instead of
+asking about the optional dependencies and aborts when nginx is
+missing; `NVM_AUTO_INSTALL_DEPS=true` installs missing dependencies
+without asking. See [logrotate](#listing-inspecting-and-log-rotation)
+for what the logrotate rule covers.
+
+`install.sh` refuses an existing installation; use `update.sh` instead
+(it shows old → new version, backs up the previous installation under
+`/opt/nginx-vhost-generator/backup/<timestamp>/`, preserves `.env` and
+keeps user-edited stubs, installing the new version as `<name>.stub.new`).
+`migrate.sh` moves an existing clone checkout into the canonical layout
+without touching VHosts; `uninstall.sh` removes the tool (VHost
+configurations, site directories, certificates and the logrotate rule are
+never removed; `--purge` also removes `/etc/nginx-vhost-generator`).
+Edit the stubs under `/opt/nginx-vhost-generator/src/templates/` to match
+your own VHost standard before generating.
+
+## Canonical paths
+
+Target layout (the Phase 4 installer creates it; the paths the tool uses
+today are the same defaults):
+
+| Path | Purpose |
+|---|---|
+| `/opt/nginx-vhost-generator` | Program files |
+| `/usr/local/bin/nginx-vhost-generator` | CLI symlink |
+| `/etc/nginx-vhost-generator/` | Configuration (`.env` with the Cloudflare token) |
+| `/etc/nginx-vhost-generator/cloudflare.ini` | Generated Cloudflare credentials (`0600`) |
+| `/var/www/<domain_underscored>/` | Per-VHost `htmldocs/`, `logs/`, `files/` (proxy-only VHosts: `logs/` only) |
+| `/etc/nginx/sites-available/<domain>.conf` | Generated VHost configuration |
+| `/etc/nginx/sites-enabled/<domain>.conf` | Enable symlink |
+| `/etc/letsencrypt/live/<domain>/` | Certbot certificate files |
+
+## Configuration
+
+Environment variables (all optional, shown with defaults):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `WEB_ROOT_BASE` | `/var/www` | Base directory for VHost directories |
+| `NGINX_SITES_AVAILABLE` | `/etc/nginx/sites-available` | Generated configs |
+| `NGINX_SITES_ENABLED` | `/etc/nginx/sites-enabled` | Enable symlinks |
+| `WEB_OWNER` / `WEB_GROUP` | `www-data` / `www-data` | Ownership of VHost directories |
+| `PHP_FPM_SOCKET` | `/run/php/php8.4-fpm.sock` | Default PHP-FPM socket for PHP/Laravel |
+| `CERTBOT_WEBROOT` | (shared `/var/www/letsencrypt/`) | HTTP-01 webroot override (wins over the shared default) |
+| `CERTBOT_LIVE_DIR` | `/etc/letsencrypt/live` | Certbot live directory |
+| `CERTBOT_CONFIG_DIR` | `/etc/nginx-vhost-generator` | Manager config directory |
+| `NVM_AUTO_INSTALL_DEPS` | (unset) | `true` installs missing dependencies (nginx, certbot, logrotate) from APT without asking; used by `install.sh`/`update.sh`/`migrate.sh` for automation |
+
+Cloudflare DNS-01 needs an API token with `Zone:DNS:Edit` permissions,
+scoped to the zones you manage (never the Global API Key). Copy
+`.env.example` to `/etc/nginx-vhost-generator/.env` and set
+`CLOUDFLARE_API_TOKEN`. The file must be root-owned with mode `0600`; its
+directory is root-owned with mode `0700`. See
+[Certbot integration](docs/certbot-integration.md).
+
+## VHost types and stubs
+
+Stubs live in `src/templates/`. Each type has an HTTP stub and an HTTPS
+stub; the `location /` block of each type lives in
+`src/templates/locations/`. Edit a stub to change what the generator
+produces — the generator only replaces the placeholders:
+
+| Placeholder | Replaced with |
+|---|---|
+| `@@DOMAIN@@` | The domain (`example.com`) |
+| `@@WEB_ROOT@@` | The document root (`/var/www/example_com/htmldocs`, Laravel: `.../public`; proxy/node/redirect: the site directory itself) |
+| `@@ACCESS_LOG@@` | `/var/www/<domain_underscored>/logs/access.log` |
+| `@@ERROR_LOG@@` | `/var/www/<domain_underscored>/logs/error.log` |
+| `@@ACME_WEBROOT@@` | Webroot of the `/.well-known/acme-challenge/` location (shared `/var/www/letsencrypt/` by default, `CERTBOT_WEBROOT` if set; `--adopt`/`--regenerate` keep the value stored in the config) |
+| `@@PHP_FPM_SOCKET@@` | The PHP-FPM socket (PHP/Laravel only) |
+| `@@MAIN_LOCATION@@` | The type's `location /` block (or the HTTPS redirect during `--enable-ssl`) |
+| `@@SSL_CERTIFICATE@@` | `/etc/letsencrypt/live/<domain>/fullchain.pem` (HTTPS stub) |
+| `@@SSL_CERTIFICATE_KEY@@` | `/etc/letsencrypt/live/<domain>/privkey.pem` (HTTPS stub) |
+| `@@UPSTREAM@@` | Upstream `host:port` (proxy/node stubs) |
+| `@@REDIRECT_TARGET@@` | Redirect target URL (redirect stub) |
+
+After rendering, the generator verifies that no `@@...@@` placeholder
+remains; a leftover placeholder fails loudly instead of producing a broken
+config. `$` variables (`$host`, `$uri`, `$query_string`, ...) pass through
+byte-identical — a regression test guards the 2026-12-08 incident where a
+config rewrite lost `$` variables.
+
+Generated configurations start with a `# NVM type: <type>` marker so later
+commands know which stub rendered them. Configs without the marker (created
+before the stub rework) cannot be TLS-enabled; recreate them instead.
+
+## CLI reference
 
 ```bash
 sudo bash bin/nginx-vhost-generator
 sudo bash bin/nginx-vhost-generator --create example.com static
 sudo bash bin/nginx-vhost-generator --create example.com php /run/php/php8.4-fpm.sock
 sudo bash bin/nginx-vhost-generator --create example.com laravel /run/php/php8.4-fpm.sock
+sudo bash bin/nginx-vhost-generator --create example.com proxy 127.0.0.1:9000
+sudo bash bin/nginx-vhost-generator --create example.com node 127.0.0.1:3000
+sudo bash bin/nginx-vhost-generator --create example.com redirect https://example.org/
 sudo bash bin/nginx-vhost-generator --enable example.com
 sudo bash bin/nginx-vhost-generator --disable example.com
+sudo bash bin/nginx-vhost-generator --list
+sudo bash bin/nginx-vhost-generator --show example.com
+sudo bash bin/nginx-vhost-generator --ensure-logrotate
 sudo bash bin/nginx-vhost-generator --request-certificate example.com http admin@example.com
 sudo bash bin/nginx-vhost-generator --request-certificate example.com cloudflare admin@example.com
 sudo bash bin/nginx-vhost-generator --request-certificate example.com cloudflare admin@example.com --wildcard
 sudo bash bin/nginx-vhost-generator --enable-ssl example.com
+sudo bash bin/nginx-vhost-generator --check-renewal
+sudo bash bin/nginx-vhost-generator --adopt example.com
+sudo bash bin/nginx-vhost-generator --adopt example.com proxy 127.0.0.1:9000
+sudo bash bin/nginx-vhost-generator --regenerate example.com
+sudo bash bin/nginx-vhost-generator --regenerate --all
+sudo bash bin/nginx-vhost-generator --delete example.com
 ```
 
-See [Certbot integration](docs/certbot-integration.md) for Cloudflare token setup and challenge requirements.
+Run without arguments to open the interactive dashboard (create, enable,
+disable, list, show, request certificate, enable HTTPS, check certificate
+renewal, adopt, regenerate, delete, ensure log rotation). New VHosts are created disabled; enable them with `--enable`
+after checking the generated config.
 
-## Generated layout
+### Generated layout
 
 ```text
-/var/www/example.com/
-├── htmldocs/
+/var/www/example_com/
+├── htmldocs/            # document root (laravel: htmldocs/public)
 ├── logs/
 │   ├── access.log
 │   └── error.log
-└── files/
+└── files/               # private, never referenced by the config
 ```
 
-Nginx configuration is stored in `/etc/nginx/sites-available/<domain>.conf` and enabled through a symlink in `sites-enabled`. New VHosts are created disabled.
+Proxy-only VHosts have `logs/` only (no `htmldocs/`, no `files/`).
 
-## TLS behavior
+## Listing, inspecting and log rotation
 
-The `--enable-ssl` command requires an enabled managed VHost and existing Certbot files under `/etc/letsencrypt/live/<domain>/`. It adds a TLS server block, changes the ordinary HTTP location to a 301 HTTPS redirect, and keeps `/.well-known/acme-challenge/` reachable over HTTP. TLS 1.2 and 1.3 are enabled; HSTS is intentionally not enabled automatically.
+`--list` prints every VHost the tool manages (domain, type, enabled
+state, SSL state). Configurations in `sites-available` without the
+`# NVM type:` marker were not created by this tool and are only counted,
+not listed. `--show DOMAIN` prints one VHost's details: config path,
+type, document root (or upstream / redirect target / PHP-FPM socket),
+log paths, SSL certificate state and enabled state. Both commands are
+read-only and do not require root.
 
-The command uses an atomic replacement, validates with `nginx -t`, reloads Nginx, and restores the original file if validation or reload fails. It refuses to modify a configuration that already contains the manager's TLS marker.
+```text
+$ bin/nginx-vhost-generator --list
+DOMAIN                           TYPE       ENABLED   SSL
+example.com                      static     yes       yes
+portainer.example.com            proxy      yes       yes
+```
+
+Per-VHost logs live in `/var/www/<domain_underscored>/logs/` and are
+rotated by the managed logrotate rule `/etc/logrotate.d/nginx-vhosts`
+(daily, 14 rotations, `create 0640 www-data adm`, `invoke-rc.d nginx
+rotate` after rotation). `--ensure-logrotate` creates or checks the
+rule; `--create` does the same best-effort for every new VHost. The
+rule file is written even when the `logrotate` binary is not installed
+on the host — but then nothing is actually rotated: the tool warns
+loudly and `--ensure-logrotate` reports failure until logrotate is
+installed. The installer, updater and migrator ask interactively
+before installing `logrotate` from APT (default No); until it is
+installed, the rule file waits for the binary.
+
+## Adopting, regenerating and deleting VHosts
+
+`--adopt DOMAIN [TYPE [EXTRA]]` takes over an existing VHost that was
+not created by this tool. It detects the type (proxy by `proxy_pass`,
+PHP/Laravel by `fastcgi_pass`, redirect by a non-HTTPS `return 301`,
+otherwise static), reads the document root, log paths, upstream and
+certificate paths from the current config, and then:
+
+1. Backs up the config and the site directory under
+   `/var/backups/nginx-vhost-generator/<domain>-<timestamp>/` (backups
+   are never deleted by the tool).
+2. Moves the site directory to the underscored standard name when it
+   differs (`/var/www/example.com/` → `/var/www/example_com/`), creating
+   the `files/`/`htmldocs/`/`logs/` structure (proxy-only VHosts get
+   `logs/` only); content and existing log files are preserved.
+3. Re-renders the config from the stub and shows the full diff.
+4. Replaces the config only after explicit confirmation (`yes` — `--yes`
+   skips the prompt).
+
+Configs with `# managed by Certbot` markers are normalized: the Certbot
+redirect block and Certbot comments are dropped, certificate lines move
+to the standard position after the log lines, and the HTTPS redirect becomes a plain
+`return 301`. If the existing config contains directives the stubs
+cannot represent (for example an extra `location /api/` block), adopt
+refuses and lists the lost directives — pass `--force` to adopt anyway
+(the directives are dropped and the warning is printed). `--enable-ssl`
+still refuses Certbot-managed configs; `--adopt` is the only path that
+normalizes them.
+
+`--regenerate DOMAIN` re-renders one managed VHost from the stubs; a
+VHost that is already up to date is reported as such without a backup or
+a prompt. `--regenerate --all` re-renders every managed VHost, confirming
+each changed one unless `--yes` is given. `--delete DOMAIN` removes a
+managed VHost only: it prints a plan, backs up the config and the site
+directory, disables the VHost, then removes the config and the site
+directory. Unmanaged configurations are refused. Deleting never touches
+unrelated data; the site directory must be under the web root and not a
+symlink.
+
+## TLS behaviour
+
+The `--enable-ssl` command requires an enabled managed VHost and existing
+Certbot files under `/etc/letsencrypt/live/<domain>/` — or under the
+highest-numbered `<domain>-NNNN/` directory when only a suffixed one
+exists (for example `mail.maralexno.de-0001`); the rendered certificate
+lines point at the directory actually found. It renders the
+HTTPS server block from the type's HTTPS stub and re-renders the HTTP block
+from the type's HTTP stub with the `location /` block replaced by a 301
+redirect to HTTPS. The dedicated `/.well-known/acme-challenge/` location is
+kept before the redirect so HTTP-01 renewals remain possible. TLS 1.2 and
+1.3 are enabled; HSTS is intentionally not enabled automatically. HTTPS
+blocks listen with `http2` and include the central error pages
+(`include /etc/nginx/snippets/global-error-location.conf;`).
+
+The command uses an atomic replacement, validates with `nginx -t`, reloads
+Nginx, and restores the original file if validation or reload fails. It
+refuses to modify a configuration that already contains the manager's TLS
+marker. It also refuses configurations containing `managed by Certbot`
+markers: Certbot must never edit VHost configurations — only this tool
+does; remove the Certbot-managed lines (or recreate the VHost) and retry.
+See [TLS activation](docs/tls-activation.md).
 
 ## Safety
 
-- Domain and PHP-FPM socket validation; no overwrite of existing site directories or configurations
+- Domain and PHP-FPM socket validation; no overwrite of existing site
+  directories or configurations
 - Private files stay outside the document root
-- Nginx configuration is tested before reload; failed TLS changes are rolled back
-- Cloudflare credentials are not committed, sourced as shell code, logged, or passed as command-line arguments
+- Nginx configuration is tested before reload; failed TLS changes are
+  rolled back
+- Cloudflare credentials are not committed, sourced as shell code, logged,
+  or passed as command-line arguments
+- Certbot only fetches certificates (`certbot certonly`); it never edits
+  Nginx configuration — `certbot --nginx` is forbidden and guarded by a
+  test (`tests/unit/test_certbot_rule.sh`). The only other Certbot
+  invocation is the read-only renewal diagnosis `--check-renewal`
+  (exactly `certbot renew --dry-run`, never a real renewal).
+- The logrotate rule `/etc/logrotate.d/nginx-vhosts` is managed by the
+  tool; a foreign rule file is refused unchanged, a changed managed rule
+  is backed up before replacement; a missing `logrotate` binary is
+  warned about loudly instead of silently pretending rotation works —
+  the installer, updater and migrator ask before installing logrotate
+  from APT (default No) and never install packages silently
+- `--adopt` backs up before changing anything and replaces a config only
+  after confirmation; directives the stubs cannot represent are refused
+  unless `--force` is given; `--delete` only removes managed VHosts and
+  backs up first; uninstalling the tool never removes VHosts,
+  certificates or the logrotate rule
 - All CLI output and documentation are English-only
 
 ## Tests and CI
 
-GitHub Actions checks Bash syntax, unit tests, isolated integration tests, and ShellCheck. Run locally:
+GitHub Actions checks Bash syntax, unit tests, isolated integration tests,
+and ShellCheck. Run locally:
 
 ```bash
 bash tests/unit/test_helpers.sh
 bash tests/unit/test_vhost_validation.sh
 bash tests/unit/test_certbot.sh
 bash tests/unit/test_certbot_issue.sh
+bash tests/unit/test_certbot_rule.sh
+bash tests/unit/test_stubs.sh
+bash tests/unit/test_vhost_list.sh
+bash tests/unit/test_vhost_adopt.sh
 sudo bash tests/integration/test_vhost_create.sh
 sudo bash tests/integration/test_vhost_ssl.sh
-shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh
+sudo bash tests/integration/test_vhost_list.sh
+sudo bash tests/integration/test_vhost_adopt.sh
+sudo bash tests/integration/test_install.sh
+shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
 ```
+
+## Development and releases
+
+- Work directly on `main` (no branches, no pull requests unless requested).
+- Versioning is Semantic Versioning; the version lives in `VERSION`
+  (`0.3.0`) and `APP_VERSION` is read from it.
+- Changes are documented in `CHANGELOG.md` (Keep a Changelog format).
+- Never commit, push, tag or publish without explicit approval.
+- Architecture notes live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Certbot integration](docs/certbot-integration.md)
+- [TLS activation](docs/tls-activation.md)
+- [Live test checklist](docs/LIVE-TEST.md) — first real `nginx -t` on node1 (needs Alex's separate go-ahead in daylight, one SSH session)
+- [Changelog](CHANGELOG.md)
+
+## License
+
+MIT — see [LICENSE](LICENSE). Confirmed by Alex (2026-12-10); it matches
+his other tools (docker-watchdog, ntfy-send). It was not present in
+the repository before this rework.

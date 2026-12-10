@@ -20,19 +20,21 @@ export PATH="$TEST_ROOT/bin:$PATH"
 export WEB_ROOT_BASE="$TEST_ROOT/www"
 export NGINX_SITES_AVAILABLE="$TEST_ROOT/nginx/available"
 export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
+export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
 WEB_OWNER="$(id -un)"
 export WEB_OWNER
 WEB_GROUP="$(id -gn)"
 export WEB_GROUP
-APP_ROOT="$ROOT_DIR"
+export APP_ROOT="$ROOT_DIR"
 source "$ROOT_DIR/src/core/bootstrap.sh"
 ui_init
 
+# Static: underscored directory, htmldocs + logs + files.
 vhost_create example.test static
-[[ -d "$TEST_ROOT/www/example.test/htmldocs" ]]
-[[ -d "$TEST_ROOT/www/example.test/logs" ]]
-[[ -d "$TEST_ROOT/www/example.test/files" ]]
-[[ -f "$TEST_ROOT/www/example.test/logs/access.log" ]]
+[[ -d "$TEST_ROOT/www/example_test/htmldocs" ]]
+[[ -d "$TEST_ROOT/www/example_test/logs" ]]
+[[ -d "$TEST_ROOT/www/example_test/files" ]]
+[[ -f "$TEST_ROOT/www/example_test/logs/access.log" ]]
 [[ -f "$TEST_ROOT/nginx/available/example.test.conf" ]]
 [[ ! -e "$TEST_ROOT/nginx/enabled/example.test.conf" && ! -L "$TEST_ROOT/nginx/enabled/example.test.conf" ]]
 grep -q 'root .*htmldocs;' "$TEST_ROOT/nginx/available/example.test.conf"
@@ -41,10 +43,70 @@ if grep -q '/files' "$TEST_ROOT/nginx/available/example.test.conf"; then
     exit 1
 fi
 
+# PHP with an explicit socket; Laravel with the default socket
+# (/run/php/php8.4-fpm.sock).
 vhost_create php.example.test php /run/php/php8.4-fpm.sock
 grep -q 'fastcgi_pass unix:/run/php/php8.4-fpm.sock;' "$TEST_ROOT/nginx/available/php.example.test.conf"
-vhost_create app.example.test laravel /run/php/php8.4-fpm.sock
+vhost_create app.example.test laravel
+grep -q 'fastcgi_pass unix:/run/php/php8.4-fpm.sock;' "$TEST_ROOT/nginx/available/app.example.test.conf"
 grep -q 'try_files \$uri \$uri/ /index.php?\$query_string;' "$TEST_ROOT/nginx/available/app.example.test.conf"
+[[ -d "$TEST_ROOT/www/app_example_test/htmldocs/public" ]]
+grep -q 'root .*/htmldocs/public;' "$TEST_ROOT/nginx/available/app.example.test.conf"
+head -n 1 "$TEST_ROOT/nginx/available/example.test.conf" | grep -q '^# NVM type: static$'
+head -n 1 "$TEST_ROOT/nginx/available/app.example.test.conf" | grep -q '^# NVM type: laravel$'
+
+# Proxy: logs/ only (no htmldocs, no files), upstream required.
+vhost_create proxy.example.test proxy 127.0.0.1:9000
+[[ -d "$TEST_ROOT/www/proxy_example_test/logs" ]]
+[[ ! -e "$TEST_ROOT/www/proxy_example_test/htmldocs" ]]
+[[ ! -e "$TEST_ROOT/www/proxy_example_test/files" ]]
+grep -q 'proxy_pass http://127.0.0.1:9000;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
+grep -q 'proxy_buffering off;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
+grep -q 'client_max_body_size 0;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
+grep -q 'proxy_read_timeout 3600s;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
+grep -q 'proxy_intercept_errors on;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
+head -n 1 "$TEST_ROOT/nginx/available/proxy.example.test.conf" | grep -q '^# NVM type: proxy$'
+
+# Node: same proxy mechanics, own type marker.
+vhost_create node.example.test node 127.0.0.1:3000
+[[ -d "$TEST_ROOT/www/node_example_test/logs" ]]
+[[ ! -e "$TEST_ROOT/www/node_example_test/htmldocs" ]]
+grep -q 'proxy_pass http://127.0.0.1:3000;' "$TEST_ROOT/nginx/available/node.example.test.conf"
+head -n 1 "$TEST_ROOT/nginx/available/node.example.test.conf" | grep -q '^# NVM type: node$'
+
+# Redirect: logs/ only, target required.
+vhost_create go.example.test redirect https://example.org/
+[[ -d "$TEST_ROOT/www/go_example_test/logs" ]]
+[[ ! -e "$TEST_ROOT/www/go_example_test/htmldocs" ]]
+[[ ! -e "$TEST_ROOT/www/go_example_test/files" ]]
+grep -q 'return 301 https://example.org/;' "$TEST_ROOT/nginx/available/go.example.test.conf"
+head -n 1 "$TEST_ROOT/nginx/available/go.example.test.conf" | grep -q '^# NVM type: redirect$'
+
+# Invalid upstreams and redirect targets are rejected.
+if vhost_create bad1.example.test proxy 127.0.0.1; then
+    printf '%s\n' 'Upstream without a port was accepted.' >&2
+    exit 1
+fi
+if vhost_create bad2.example.test proxy 127.0.0.1:99999; then
+    printf '%s\n' 'Upstream with an out-of-range port was accepted.' >&2
+    exit 1
+fi
+if vhost_create bad3.example.test proxy; then
+    printf '%s\n' 'Proxy without an upstream was accepted.' >&2
+    exit 1
+fi
+if vhost_create bad4.example.test redirect example.org; then
+    printf '%s\n' 'Redirect target without a scheme was accepted.' >&2
+    exit 1
+fi
+if vhost_create bad5.example.test redirect 'https://example.org/; id'; then
+    printf '%s\n' 'Redirect target with a semicolon was accepted.' >&2
+    exit 1
+fi
+if vhost_create bad6.example.test redirect; then
+    printf '%s\n' 'Redirect without a target was accepted.' >&2
+    exit 1
+fi
 
 if vhost_create bad.example.test php '$(touch /tmp/injected)'; then
     printf '%s\n' 'Unsafe PHP socket was accepted.' >&2
@@ -63,5 +125,5 @@ if vhost_create rejected.example.test static; then
     exit 1
 fi
 [[ ! -e "$TEST_ROOT/nginx/available/rejected.example.test.conf" ]]
-[[ ! -e "$TEST_ROOT/www/rejected.example.test" ]]
+[[ ! -e "$TEST_ROOT/www/rejected_example_test" ]]
 printf '%s\n' 'VHost creation, templates, enable/disable, and rollback integration tests passed.'

@@ -54,6 +54,15 @@ ui_success() { printf '%s[ OK ]%s %s\n' "$UI_GREEN" "$UI_RESET" "$*"; }
 ui_warning() { printf '%s[WARN]%s %s\n' "$UI_YELLOW" "$UI_RESET" "$*"; }
 ui_error() { printf '%s[FAIL]%s %s\n' "$UI_RED" "$UI_RESET" "$*" >&2; }
 
+# Asks for explicit confirmation. Prints the prompt and reads one line
+# from stdin; only an exact `yes` confirms. Returns 1 otherwise.
+# Usage: ui_confirm "Delete VHost example.com?"
+ui_confirm() {
+    local answer
+    read -r -p "$1 [type 'yes' to confirm]: " answer || return 1
+    [[ "$answer" == yes ]]
+}
+
 ui_section() {
     printf '\n%s%s%s\n' "$UI_BOLD$UI_WHITE" "$1" "$UI_RESET"
     printf '%s\n' '------------------------------------------------------------'

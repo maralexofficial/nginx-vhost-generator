@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+TEST_ROOT="$(mktemp -d)"
+trap 'rm -rf -- "$TEST_ROOT"' EXIT
+mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/certs/certbot.example.test"
+
+cat > "$TEST_ROOT/bin/nginx" <<'SH'
+#!/usr/bin/env bash
+[[ "${1:-}" == -t ]] || exit 2
+[[ "${FAKE_NGINX_FAIL:-0}" != 1 ]]
+SH
+cat > "$TEST_ROOT/bin/systemctl" <<'SH'
+#!/usr/bin/env bash
+[[ "$*" == 'reload nginx' ]]
+SH
+chmod +x "$TEST_ROOT/bin/nginx" "$TEST_ROOT/bin/systemctl"
+
+export PATH="$TEST_ROOT/bin:$PATH"
+export WEB_ROOT_BASE="$TEST_ROOT/www"
+export NGINX_SITES_AVAILABLE="$TEST_ROOT/nginx/available"
+export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
+export CERTBOT_LIVE_DIR="$TEST_ROOT/certs"
+export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
+export BACKUP_ROOT="$TEST_ROOT/backups"
+WEB_OWNER="$(id -un)"
+export WEB_OWNER
+WEB_GROUP="$(id -gn)"
+export WEB_GROUP
+export APP_ROOT="$ROOT_DIR"
+# shellcheck source=../../src/core/bootstrap.sh
+source "$ROOT_DIR/src/core/bootstrap.sh"
+ui_init
+
+fail() {
+    printf 'FAIL: %s\n' "$*" >&2
+    exit 1
+}
+
+backup_count() {
+    if [[ -d "$BACKUP_ROOT" ]]; then
+        find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d | wc -l
+    else
+        printf '0'
+    fi
+}
+
+# --- 1. Adopt a hand-written static VHost (dotted site dir) ---------
+mkdir -p "$TEST_ROOT/www/old.example.test/htmldocs" "$TEST_ROOT/www/old.example.test/logs" "$TEST_ROOT/www/old.example.test/files"
+printf 'hello from the old site\n' > "$TEST_ROOT/www/old.example.test/htmldocs/index.html"
+printf 'old log line\n' > "$TEST_ROOT/www/old.example.test/logs/access.log"
+mkdir -p "$NGINX_SITES_AVAILABLE"
+cat > "$NGINX_SITES_AVAILABLE/old.example.test.conf" <<'EOF'
+server {
+    listen 80;
+    listen [::]:80;
+    server_name old.example.test;
+    root /var/www/old.example.test/htmldocs;
+    index index.html;
+    access_log /var/www/old.example.test/logs/access.log;
+    error_log /var/www/old.example.test/logs/error.log;
+    location / { try_files $uri $uri/ =404; }
+}
+EOF
+# The fixture uses real /var/www paths; rewrite them to the test root.
+sed -i "s#/var/www/#$TEST_ROOT/www/#g" "$NGINX_SITES_AVAILABLE/old.example.test.conf"
+
+before="$(backup_count)"
+printf 'yes\n' | vhost_adopt old.example.test || fail "adopt of the hand-written static VHost should succeed"
+[[ "$(backup_count)" -gt "$before" ]] || fail "adopt should create a backup"
+[[ -d "$TEST_ROOT/www/old_example_test/htmldocs" ]] || fail "site directory should move to the underscored name"
+[[ ! -e "$TEST_ROOT/www/old.example.test" ]] || fail "the dotted site directory should be gone"
+[[ "$(<"$TEST_ROOT/www/old_example_test/htmldocs/index.html")" == 'hello from the old site' ]] || fail "site content must survive the move"
+[[ "$(<"$TEST_ROOT/www/old_example_test/logs/access.log")" == 'old log line' ]] || fail "log files inside the site directory must move with it"
+head -n 1 "$NGINX_SITES_AVAILABLE/old.example.test.conf" | grep -q '^# NVM type: static$' || fail "adopted config should carry the type marker"
+grep -q "root $TEST_ROOT/www/old_example_test/htmldocs;" "$NGINX_SITES_AVAILABLE/old.example.test.conf" || fail "adopted config should use the underscored document root"
+backup_dir="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)"
+[[ -f "$backup_dir/old.example.test.conf" ]] || fail "backup should contain the old config"
+[[ -f "$backup_dir/site.tar.gz" ]] || fail "backup should contain the site archive"
+tar -tzf "$backup_dir/site.tar.gz" | grep -q 'old.example.test/htmldocs/index.html' || fail "site archive should contain the old content"
+
+# Adopting an already managed VHost must be refused.
+if printf 'yes\n' | vhost_adopt old.example.test >/dev/null 2>&1; then
+    fail "adopt must refuse an already managed VHost"
+fi
+
+# --- 2. Adopt a Certbot-touched proxy VHost ---------------------------
+mkdir -p "$TEST_ROOT/www/wg.example.test" "$TEST_ROOT/www/wg.example.test/logs"
+printf 'test certificate' > "$TEST_ROOT/certs/certbot.example.test/fullchain.pem"
+printf 'test private key' > "$TEST_ROOT/certs/certbot.example.test/privkey.pem"
+mkdir -p "$TEST_ROOT/certs/wg.example.test"
+printf 'test certificate' > "$TEST_ROOT/certs/wg.example.test/fullchain.pem"
+printf 'test private key' > "$TEST_ROOT/certs/wg.example.test/privkey.pem"
+cat > "$NGINX_SITES_AVAILABLE/wg.example.test.conf" <<EOF
+server {
+    if (\$host = wg.example.test) {
+        return 301 https://\$host\$request_uri;
+    } # managed by Certbot
+    listen 80;
+    listen [::]:80;
+    server_name wg.example.test;
+    root $TEST_ROOT/www/wg.example.test;
+    access_log $TEST_ROOT/www/wg.example.test/logs/access.log;
+    error_log $TEST_ROOT/www/wg.example.test/logs/error.log;
+    location / {
+        proxy_pass http://127.0.0.1:9000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host \$host;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_connect_timeout 3600s;
+        proxy_buffering off;
+        client_max_body_size 0;
+        proxy_intercept_errors on;
+    }
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    # ssl_certificate $TEST_ROOT/certs/wg.example.test/fullchain.pem;
+    # ssl_certificate_key $TEST_ROOT/certs/wg.example.test/privkey.pem;
+    ssl_certificate $TEST_ROOT/certs/wg.example.test/fullchain.pem; # managed by Certbot
+    ssl_certificate_key $TEST_ROOT/certs/wg.example.test/privkey.pem; # managed by Certbot
+}
+EOF
+printf 'yes\n' | vhost_adopt wg.example.test || fail "adopt of the Certbot-touched proxy VHost should succeed"
+grep -q 'managed by Certbot' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" && fail "adopted config must not contain Certbot markers"
+grep -q 'if (\$host' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" && fail "adopted config must not contain the Certbot redirect block"
+grep -q "proxy_pass http://127.0.0.1:9000;" "$NGINX_SITES_AVAILABLE/wg.example.test.conf" || fail "adopted config should keep the upstream"
+grep -q 'listen 443 ssl http2;' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" || fail "adopted config should use http2"
+grep -q "ssl_certificate $TEST_ROOT/certs/wg.example.test/fullchain.pem;" "$NGINX_SITES_AVAILABLE/wg.example.test.conf" || fail "adopted config should keep the certificate path"
+head -n 1 "$NGINX_SITES_AVAILABLE/wg.example.test.conf" | grep -q '^# NVM type: proxy$' || fail "adopted proxy config should carry the type marker"
+
+# --- 3. Unrepresentable directives: refuse, then --force --------------
+mkdir -p "$TEST_ROOT/www/extra.example.test/htmldocs" "$TEST_ROOT/www/extra.example.test/logs"
+cat > "$NGINX_SITES_AVAILABLE/extra.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name extra.example.test;
+    root $TEST_ROOT/www/extra.example.test/htmldocs;
+    access_log $TEST_ROOT/www/extra.example.test/logs/access.log;
+    error_log $TEST_ROOT/www/extra.example.test/logs/error.log;
+    location / { try_files \$uri \$uri/ =404; }
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+    }
+}
+EOF
+if printf 'yes\n' | vhost_adopt extra.example.test >/dev/null 2>&1; then
+    fail "adopt must refuse a config with directives the stubs cannot represent"
+fi
+grep -q 'location /api/' "$NGINX_SITES_AVAILABLE/extra.example.test.conf" || fail "refused adopt must leave the config unchanged"
+if printf 'yes\n' | vhost_adopt extra.example.test --force >/dev/null 2>&1; then
+    :
+else
+    fail "adopt with --force should succeed after the warning"
+fi
+grep -q 'location /api/' "$NGINX_SITES_AVAILABLE/extra.example.test.conf" && fail "adopt with --force should drop the unrepresentable location"
+
+# --- 4. Regenerate ------------------------------------------------------
+vhost_create regen.example.test static
+before="$(backup_count)"
+regen_output="$(vhost_regenerate regen.example.test)" || fail "regenerate of an unchanged VHost should succeed"
+printf '%s\n' "$regen_output" | grep -q 'already up to date' || fail "regenerate should report an unchanged VHost as up to date, got: $regen_output"
+[[ "$(backup_count)" == "$before" ]] || fail "regenerate without changes must not create a backup"
+
+# A hand edit is reverted by regenerate (diff first, confirm, backup).
+printf '%s\n' '    # hand-written tweak' >> "$NGINX_SITES_AVAILABLE/regen.example.test.conf"
+before="$(backup_count)"
+printf 'yes\n' | vhost_regenerate regen.example.test || fail "regenerate of a changed VHost should succeed"
+[[ "$(backup_count)" -gt "$before" ]] || fail "regenerate with changes should create a backup"
+if grep -q 'hand-written tweak' "$NGINX_SITES_AVAILABLE/regen.example.test.conf"; then
+    fail "regenerate should restore the stub version"
+fi
+
+# Regenerate --all: one changed, one unchanged.
+vhost_create other.example.test static
+printf '%s\n' '    # hand-written tweak' >> "$NGINX_SITES_AVAILABLE/other.example.test.conf"
+all_output="$(printf 'yes\n' | vhost_regenerate --all)" || fail "regenerate --all should succeed"
+printf '%s\n' "$all_output" | grep -q 'already up to date' || fail "regenerate --all should report unchanged VHosts, got: $all_output"
+if grep -q 'hand-written tweak' "$NGINX_SITES_AVAILABLE/other.example.test.conf"; then
+    fail "regenerate --all should restore the changed VHost"
+fi
+
+# --- 5. Delete ----------------------------------------------------------
+vhost_create gone.example.test static
+[[ -d "$TEST_ROOT/www/gone_example_test" ]] || fail "test VHost directory should exist before delete"
+before="$(backup_count)"
+delete_output="$(printf 'yes\n' | vhost_delete gone.example.test)" || fail "delete should succeed"
+[[ "$(backup_count)" -gt "$before" ]] || fail "delete should create a backup"
+[[ ! -e "$NGINX_SITES_AVAILABLE/gone.example.test.conf" ]] || fail "delete should remove the config"
+[[ ! -e "$TEST_ROOT/www/gone_example_test" ]] || fail "delete should remove the site directory"
+backup_dir="$(printf '%s\n' "$delete_output" | grep -o "$BACKUP_ROOT/gone.example.test-[0-9-]*" | head -n 1)"
+[[ -n "$backup_dir" ]] || fail "delete should print its backup directory"
+[[ -f "$backup_dir/gone.example.test.conf" ]] || fail "delete backup should contain the config"
+[[ -f "$backup_dir/site.tar.gz" ]] || fail "delete backup should contain the site archive"
+
+# Delete refuses unmanaged configs and cancelled deletes change nothing.
+printf '%s\n' 'server { listen 80; server_name foreign.example.test; }' > "$NGINX_SITES_AVAILABLE/foreign.example.test.conf"
+if printf 'yes\n' | vhost_delete foreign.example.test >/dev/null 2>&1; then
+    fail "delete must refuse an unmanaged configuration"
+fi
+vhost_create keep.example.test static
+if printf 'no\n' | vhost_delete keep.example.test >/dev/null 2>&1; then
+    fail "a cancelled delete must not succeed"
+fi
+[[ -f "$NGINX_SITES_AVAILABLE/keep.example.test.conf" ]] || fail "a cancelled delete must leave the config"
+[[ -d "$TEST_ROOT/www/keep_example_test" ]] || fail "a cancelled delete must leave the site directory"
+
+# --- 6. CLI smoke test through the real entry point --------------------
+# Symlink invocation must work (installer creates a CLI symlink).
+ln -sf -- "$ROOT_DIR/bin/nginx-vhost-generator" "$TEST_ROOT/bin/nginx-vhost-generator"
+cli_version="$("$TEST_ROOT/bin/nginx-vhost-generator" --version)" || fail "CLI --version via symlink should work"
+printf '%s\n' "$cli_version" | grep -q 'Nginx VHost Manager 0.3.0' || fail "CLI --version via symlink should print the version, got: $cli_version"
+
+# Adopt via the CLI (piped confirmation).
+mkdir -p "$TEST_ROOT/www/cli.example.test/htmldocs" "$TEST_ROOT/www/cli.example.test/logs"
+cat > "$NGINX_SITES_AVAILABLE/cli.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name cli.example.test;
+    root $TEST_ROOT/www/cli.example.test/htmldocs;
+    access_log $TEST_ROOT/www/cli.example.test/logs/access.log;
+    error_log $TEST_ROOT/www/cli.example.test/logs/error.log;
+    location / { try_files \$uri \$uri/ =404; }
+}
+EOF
+printf 'yes\n' | "$ROOT_DIR/bin/nginx-vhost-generator" --adopt cli.example.test || fail "CLI --adopt should succeed"
+head -n 1 "$NGINX_SITES_AVAILABLE/cli.example.test.conf" | grep -q '^# NVM type: static$' || fail "CLI --adopt should mark the config"
+
+# Regenerate and delete via the CLI.
+cli_regen="$("$ROOT_DIR/bin/nginx-vhost-generator" --regenerate cli.example.test)" || fail "CLI --regenerate should succeed"
+printf '%s\n' "$cli_regen" | grep -q 'already up to date' || fail "CLI --regenerate should report up to date, got: $cli_regen"
+printf 'yes\n' | "$ROOT_DIR/bin/nginx-vhost-generator" --delete cli.example.test || fail "CLI --delete should succeed"
+[[ ! -e "$NGINX_SITES_AVAILABLE/cli.example.test.conf" ]] || fail "CLI --delete should remove the config"
+
+printf '%s\n' 'VHost adopt/regenerate/delete integration tests passed.'

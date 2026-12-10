@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-APP_ROOT="$ROOT_DIR"
+export APP_ROOT="$ROOT_DIR"
 source "${ROOT_DIR}/src/core/bootstrap.sh"
 
 assert_valid() {

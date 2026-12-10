@@ -61,10 +61,75 @@ certbot_install_cloudflare_plugin() {
     }
 }
 
+# Hard rule: Certbot only fetches certificates (certonly) or simulates
+# renewal (exactly `renew --dry-run`, read-only diagnosis via
+# --check-renewal). It must never edit Nginx configuration — only this
+# tool renders and edits VHost configurations. Never run Certbot with
+# the nginx installer or any Certbot mode that installs into Nginx.
+# This is the single place that decides which Certbot invocations are
+# allowed; every call site checks its arguments here before invoking
+# certbot. A `renew --dry-run` may only be constructed by
+# certbot_check_renewal; certbot_request_certificate builds certonly
+# commands and nothing else.
+certbot_assert_allowed_args() {
+    local -a args=("$@")
+    local arg prev=''
+    # No installer/authenticator mode that edits Nginx (or Apache)
+    # configuration may ever be passed, not even with certonly: the
+    # nginx authenticator temporarily rewrites VHost configs.
+    for arg in "${args[@]}"; do
+        case "$arg" in
+            --nginx|--apache)
+                ui_error "Refusing to run Certbot with unsupported arguments."
+                return 1
+                ;;
+            nginx|apache)
+                if [[ "$prev" == --installer || "$prev" == --authenticator ]]; then
+                    ui_error "Refusing to run Certbot with unsupported arguments."
+                    return 1
+                fi
+                ;;
+        esac
+        prev="$arg"
+    done
+    if [[ "${args[0]:-}" == certonly ]]; then
+        return 0
+    fi
+    if [[ "${#args[@]}" -eq 2 && "${args[0]}" == renew && "${args[1]}" == --dry-run ]]; then
+        return 0
+    fi
+    ui_error "Refusing to run Certbot with unsupported arguments."
+    return 1
+}
+
+# Resolves the HTTP-01 webroot for a domain. CERTBOT_WEBROOT overrides
+# it (read per invocation so one command can use a different webroot
+# without re-sourcing configuration); otherwise the shared webroot
+# (node1 standard: /var/www/letsencrypt/) is used. There is no config
+# file value for the webroot: the manager reads no general config file,
+# only the Cloudflare token file, so the environment override is the
+# only override besides the default.
+certbot_webroot_for_domain() {
+    printf '%s' "${CERTBOT_WEBROOT:-$DEFAULT_CERTBOT_WEBROOT}"
+}
+
+# Creates the shared HTTP-01 webroot when it is the effective webroot
+# (no CERTBOT_WEBROOT override). Best effort only: the caller still
+# fails loudly when the directory does not exist afterwards.
+certbot_ensure_shared_webroot() {
+    [[ -n "${CERTBOT_WEBROOT:-}" ]] && return 0
+    if [[ ! -d "$DEFAULT_CERTBOT_WEBROOT" ]]; then
+        mkdir -p -- "$DEFAULT_CERTBOT_WEBROOT" 2>/dev/null || {
+            ui_warning "Could not create the shared HTTP-01 webroot: ${DEFAULT_CERTBOT_WEBROOT}"
+            return 1
+        }
+    fi
+}
+
 certbot_request_certificate() {
     local domain="$1" method="$2" email="$3" wildcard="${4:-false}"
-    local webroot="${DEFAULT_WEB_ROOT}/${domain}/htmldocs"
     local -a certbot_args domain_args
+    local webroot
     require_root || return 1
     require_command certbot || return 1
     validate_domain "$domain" || { ui_error "Invalid certificate domain."; return 1; }
@@ -82,7 +147,21 @@ certbot_request_certificate() {
     case "$method" in
         http)
             [[ "$wildcard" == false ]] || return 1
-            [[ -d "$webroot" && -L "${DEFAULT_NGINX_ENABLED}/${domain}.conf" ]] || {
+            # The webroot is the shared directory (node1 standard) or
+            # the CERTBOT_WEBROOT override. The document root is no
+            # longer the default: one shared directory answers the
+            # challenge for every domain, and per-VHost document roots
+            # (Laravel: htmldocs/public) stay out of the challenge path.
+            webroot="$(certbot_webroot_for_domain)" || {
+                ui_error "HTTP-01 requires a configured webroot."
+                return 1
+            }
+            certbot_ensure_shared_webroot || true
+            [[ -d "$webroot" ]] || {
+                ui_error "HTTP-01 webroot directory does not exist: ${webroot}"
+                return 1
+            }
+            [[ -L "${DEFAULT_NGINX_ENABLED}/${domain}.conf" ]] || {
                 ui_error "HTTP-01 requires an existing enabled VHost."
                 return 1
             }
@@ -98,6 +177,11 @@ certbot_request_certificate() {
         *) ui_error "Unsupported challenge method."; return 2 ;;
     esac
     ui_info "Requesting a Let's Encrypt certificate for ${domain} using ${method}."
+    # Hard rule: Certbot only fetches certificates (certonly). It must
+    # never edit Nginx configuration — only this tool renders and edits
+    # VHost configurations. Never run Certbot with the nginx installer
+    # or any Certbot mode that installs into Nginx.
+    certbot_assert_allowed_args "${certbot_args[@]}" || return 1
     certbot "${certbot_args[@]}" || { ui_error "Certificate request failed; Nginx configuration was not changed."; return 1; }
     ui_success "Certificate request completed for ${domain}."
 }

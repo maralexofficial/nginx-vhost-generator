@@ -1,0 +1,1 @@
+    location / { return 301 @@REDIRECT_TARGET@@; }

@@ -32,6 +32,37 @@ validate_domain() {
     done
 }
 
+# Maps a domain to its per-VHost directory name: dots become underscores
+# (example.com -> example_com), following the node1 directory standard.
+vhost_site_dir_name() {
+    printf '%s' "${1//./_}"
+}
+
+# Validates a reverse-proxy upstream (host:port, port 1-65535).
+validate_upstream() {
+    local upstream="$1" host port
+    [[ "$upstream" =~ ^([A-Za-z0-9._-]+):([0-9]{1,5})$ ]] || return 1
+    host="${BASH_REMATCH[1]}"
+    port="${BASH_REMATCH[2]}"
+    [[ "$host" != *..* && "$host" != .* && "$host" != *. ]] || return 1
+    [[ $((10#$port)) -ge 1 && $((10#$port)) -le 65535 ]] || return 1
+}
+
+# Validates a redirect target URL. Rejects anything that could break out
+# of the generated `return 301 <target>;` directive (whitespace, `;`, `$`,
+# braces, quotes, backticks) and out-of-range ports.
+validate_redirect_target() {
+    local target="$1" port
+    case "$target" in
+        *'`'*|*'"'*|*"'"*) return 1 ;;
+    esac
+    [[ "$target" =~ ^https?://[A-Za-z0-9.-]+(:([0-9]{1,5}))?(/[^[:space:]$;{}]*)?$ ]] || return 1
+    port="${BASH_REMATCH[2]}"
+    if [[ -n "$port" ]]; then
+        [[ $((10#$port)) -ge 1 && $((10#$port)) -le 65535 ]] || return 1
+    fi
+}
+
 require_root() {
     if ! is_root; then
         ui_error "This operation requires root privileges. Run with sudo."
@@ -42,6 +73,32 @@ require_root() {
 nginx_test() {
     require_command nginx || return 1
     nginx -t
+}
+
+# Reads the value of a single-line "directive value;" from a generated
+# Nginx config. Prints the value without the trailing semicolon.
+# Fails when the directive is not found.
+config_directive_value() {
+    local config_file="$1" directive="$2" value
+    [[ -f "$config_file" && ! -L "$config_file" ]] || return 1
+    value="$(grep -m1 -E "^[[:space:]]*${directive}[[:space:]]+[^;]+;" "$config_file" | sed -E "s/^[[:space:]]*${directive}[[:space:]]+//; s/;[[:space:]]*$//")" || return 1
+    [[ -n "$value" ]] || return 1
+    printf '%s' "$value"
+}
+
+# Reads the document root of the ACME challenge location from a generated
+# config (the `root` inside `location ^~ /.well-known/acme-challenge/`).
+# Falls back to the server-level document root for configs rendered before
+# the ACME webroot placeholder existed.
+config_acme_webroot() {
+    local config_file="$1" acme_root
+    [[ -f "$config_file" && ! -L "$config_file" ]] || return 1
+    acme_root="$(awk '/location \^~ \/\.well-known\/acme-challenge\/ \{/,/\}/ { if ($1 == "root") { sub(/;$/, "", $2); print $2; exit } }' "$config_file")"
+    if [[ -n "$acme_root" ]]; then
+        printf '%s' "$acme_root"
+    else
+        config_directive_value "$config_file" root
+    fi
 }
 
 nginx_reload() {

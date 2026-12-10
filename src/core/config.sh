@@ -3,11 +3,26 @@
 # shellcheck disable=SC2034
 
 readonly APP_NAME="Nginx VHost Manager"
-readonly APP_VERSION="0.2.0"
+# The version lives in the VERSION file at the repository root; fall back to
+# the last released version when the file is unavailable (e.g. config.sh is
+# sourced outside the repository layout).
+if [[ -n "${APP_ROOT:-}" && -s "${APP_ROOT}/VERSION" ]]; then
+    APP_VERSION="$(<"${APP_ROOT}/VERSION")"
+else
+    APP_VERSION="0.3.0"
+fi
+readonly APP_VERSION
 readonly APP_DESCRIPTION="A modular, safe Nginx virtual host management CLI."
 readonly DEFAULT_WEB_ROOT="${WEB_ROOT_BASE:-/var/www}"
 readonly DEFAULT_NGINX_AVAILABLE="${NGINX_SITES_AVAILABLE:-/etc/nginx/sites-available}"
 readonly DEFAULT_NGINX_ENABLED="${NGINX_SITES_ENABLED:-/etc/nginx/sites-enabled}"
 readonly DEFAULT_WEB_OWNER="${WEB_OWNER:-www-data}"
 readonly DEFAULT_WEB_GROUP="${WEB_GROUP:-www-data}"
-readonly DEFAULT_PHP_FPM_SOCKET="${PHP_FPM_SOCKET:-}"
+readonly DEFAULT_PHP_FPM_SOCKET="${PHP_FPM_SOCKET:-/run/php/php8.4-fpm.sock}"
+# Shared HTTP-01 webroot (node1 standard): the challenge location of
+# every VHost serves from here, so one directory answers for all
+# domains. Derived from the web root base so test environments stay
+# inside their own tree. CERTBOT_WEBROOT overrides it per invocation.
+readonly DEFAULT_CERTBOT_WEBROOT="${DEFAULT_WEB_ROOT}/letsencrypt"
+readonly DEFAULT_LOGROTATE_CONFIG="${LOGROTATE_CONFIG:-/etc/logrotate.d/nginx-vhosts}"
+readonly DEFAULT_BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/nginx-vhost-generator}"

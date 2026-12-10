@@ -1,0 +1,25 @@
+# Reverse proxy to an upstream application server.
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name @@DOMAIN@@;
+    root @@WEB_ROOT@@;
+    access_log @@ACCESS_LOG@@;
+    error_log @@ERROR_LOG@@;
+    # BEGIN NVM MANAGED TLS
+    ssl_certificate @@SSL_CERTIFICATE@@;
+    ssl_certificate_key @@SSL_CERTIFICATE_KEY@@;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:NVM_TLS_CACHE:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    # END NVM MANAGED TLS
+    # Central error pages (managed on the host in /var/www/nginx-errors/).
+    include /etc/nginx/snippets/global-error-location.conf;
+    location ^~ /.well-known/acme-challenge/ {
+        root @@ACME_WEBROOT@@;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+@@MAIN_LOCATION@@
+}
