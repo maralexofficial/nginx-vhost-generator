@@ -32,8 +32,16 @@ source "${APP_ROOT}/src/modules/dependencies.sh"
 source "${APP_ROOT}/src/modules/logrotate.sh"
 # shellcheck source=../modules/backup.sh
 source "${APP_ROOT}/src/modules/backup.sh"
+# shellcheck source=../modules/vhost-adopt-inspect.sh
+source "${APP_ROOT}/src/modules/vhost-adopt-inspect.sh"
+# shellcheck source=../modules/vhost-adopt-render.sh
+source "${APP_ROOT}/src/modules/vhost-adopt-render.sh"
 # shellcheck source=../modules/vhost-adopt.sh
 source "${APP_ROOT}/src/modules/vhost-adopt.sh"
+# shellcheck source=../modules/vhost-regenerate.sh
+source "${APP_ROOT}/src/modules/vhost-regenerate.sh"
+# shellcheck source=../modules/vhost-delete.sh
+source "${APP_ROOT}/src/modules/vhost-delete.sh"
 
 app_init() { ui_init; certbot_startup_check "${1:-false}"; }
 

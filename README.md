@@ -78,16 +78,36 @@ generated VHosts to their own needs before generating.
 
 ## Installation
 
-Install from a checked-out clone, or directly from GitHub:
+Install the latest stable GitHub Release directly:
 
 ```bash
-# From a clone
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash
+```
+
+The one-liner downloads the installer bootstrap from `main`, verifies
+the shared bootstrap helpers against hashes embedded in the installer,
+and then installs the latest stable release asset after SHA256
+verification. If no stable release, asset or checksum can be verified,
+it fails closed and never falls back to `main`. The first stable
+release is 0.4.0; until it is published, the stable
+one-liner therefore aborts instead of installing a development state.
+
+Pin an exact stable release, or explicitly follow the development
+branch:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash -s -- --version v0.4.0
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash -s -- --channel dev
+```
+
+From a checked-out clone, `sudo bash install.sh` without a
+channel/version selection installs from that clone and downloads
+nothing:
+
+```bash
 git clone https://github.com/maralexofficial/nginx-vhost-generator.git
 cd nginx-vhost-generator
 sudo bash install.sh
-
-# Or directly from the repository (downloads the main branch)
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash
 ```
 
 The installer copies the tool to `/opt/nginx-vhost-generator`, creates
@@ -115,12 +135,19 @@ missing; `NVM_AUTO_INSTALL_DEPS=true` installs missing dependencies
 without asking. See [logrotate](#listing-inspecting-and-log-rotation)
 for what the logrotate rule covers.
 
-`install.sh` refuses an existing installation; use `update.sh` instead
-(it shows old → new version, backs up the previous installation under
-`/opt/nginx-vhost-generator/backup/<timestamp>/`, preserves `.env` and
-keeps user-edited stubs, installing the new version as `<name>.stub.new`).
-`migrate.sh` moves an existing clone checkout into the canonical layout
-without touching VHosts; `uninstall.sh` removes the tool (VHost
+`install.sh` refuses an existing installation; use `update.sh` instead.
+By default it updates to the latest stable release (downloaded and
+SHA256-verified even when already current, before reporting a no-op);
+`--version vX.Y.Z` pins a release or rollback target (a downgrade also
+needs `--allow-downgrade`), and `--channel dev` explicitly follows
+`main`. It shows old → new version, backs up the previous installation
+under `/opt/nginx-vhost-generator/backup/<timestamp>/`, preserves
+`.env` and keeps user-edited stubs, installing the new version as
+`<name>.stub.new`. The ownership marker records channel, version and
+tag/ref. `migrate.sh` moves an existing clone checkout into the
+canonical layout without touching VHosts; it is local-only, downloads
+nothing, and `update.sh` moves the migrated installation to Stable
+afterwards; `uninstall.sh` removes the tool (VHost
 configurations, site directories, certificates and the logrotate rule are
 never removed; `--purge` also removes `/etc/nginx-vhost-generator`).
 Edit the stubs under `/opt/nginx-vhost-generator/src/templates/` to match
@@ -157,6 +184,11 @@ Environment variables (all optional, shown with defaults):
 | `CERTBOT_LIVE_DIR` | `/etc/letsencrypt/live` | Certbot live directory |
 | `CERTBOT_CONFIG_DIR` | `/etc/nginx-vhost-generator` | Manager config directory |
 | `NVM_AUTO_INSTALL_DEPS` | (unset) | `true` installs missing dependencies (nginx, certbot, logrotate) from APT without asking; used by `install.sh`/`update.sh`/`migrate.sh` for automation |
+| `NVM_CHANNEL` | (unset = stable online, local from a clone) | `stable` or `dev` for `install.sh`/`update.sh`; CLI `--channel` wins |
+| `NVM_VERSION` | (unset) | Stable release pin `vX.Y.Z` for `install.sh`/`update.sh`; CLI `--version` wins |
+| `NVM_REPO` | `maralexofficial/nginx-vhost-generator` | GitHub `owner/repo` used for release/bootstrap downloads |
+| `NVM_BOOTSTRAP_REF` | `main` | Ref for the hash-verified bootstrap helpers in the piped one-liner; set to a release tag to pin the bootstrap too |
+| `NVM_REF` | (unset) | Legacy dev/test hook: selects the dev channel with this ref; refused with Stable/`--version` |
 
 Cloudflare DNS-01 needs an API token with `Zone:DNS:Edit` permissions,
 scoped to the zones you manage (never the Global API Key). Copy
@@ -362,7 +394,7 @@ See [TLS activation](docs/tls-activation.md).
 ## Tests and CI
 
 GitHub Actions checks Bash syntax, unit tests, isolated integration tests,
-and ShellCheck. Run locally:
+ShellCheck and the code-structure guard. Run locally:
 
 ```bash
 bash tests/unit/test_helpers.sh
@@ -370,24 +402,38 @@ bash tests/unit/test_vhost_validation.sh
 bash tests/unit/test_certbot.sh
 bash tests/unit/test_certbot_issue.sh
 bash tests/unit/test_certbot_rule.sh
+bash tests/unit/test_certbot_renewal.sh
+bash tests/unit/test_dependencies.sh
 bash tests/unit/test_stubs.sh
 bash tests/unit/test_vhost_list.sh
 bash tests/unit/test_vhost_adopt.sh
+bash tests/unit/test_release_channel.sh
+bash tests/unit/test_release_build.sh
 sudo bash tests/integration/test_vhost_create.sh
 sudo bash tests/integration/test_vhost_ssl.sh
 sudo bash tests/integration/test_vhost_list.sh
 sudo bash tests/integration/test_vhost_adopt.sh
+sudo bash tests/integration/test_certbot_renewal.sh
 sudo bash tests/integration/test_install.sh
-shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
+sudo bash tests/integration/test_release_install.sh
+python3 scripts/guard.py .
+shellcheck --severity=warning bin/nginx-vhost-generator bootstrap/*.sh scripts/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
 ```
 
 ## Development and releases
 
 - Work directly on `main` (no branches, no pull requests unless requested).
 - Versioning is Semantic Versioning; the version lives in `VERSION`
-  (`0.3.0`) and `APP_VERSION` is read from it.
+  (`0.4.0`, first stable release candidate) and `APP_VERSION` is read from it.
 - Changes are documented in `CHANGELOG.md` (Keep a Changelog format).
 - Never commit, push, tag or publish without explicit approval.
+- Stable releases are tag-driven (`vX.Y.Z` matching `VERSION` and
+  `CHANGELOG.md`); `scripts/build-release.sh` builds the reproducible
+  runtime-allowlist tarball plus `SHA256SUMS`, and
+  `.github/workflows/release.yml` publishes it after the full test
+  suite. A push to `main` never releases or deploys. See
+  [docs/RELEASING.md](docs/RELEASING.md), including the manual
+  fallback while GitHub Actions jobs are blocked.
 - Architecture notes live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentation
@@ -395,6 +441,7 @@ shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/module
 - [Architecture](docs/ARCHITECTURE.md)
 - [Certbot integration](docs/certbot-integration.md)
 - [TLS activation](docs/tls-activation.md)
+- [Releasing](docs/RELEASING.md) — stable release contract, checklist and manual fallback
 - [Live test checklist](docs/LIVE-TEST.md) — first real `nginx -t` on node1 (needs Alex's separate go-ahead in daylight, one SSH session)
 - [Changelog](CHANGELOG.md)
 

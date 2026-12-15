@@ -4,10 +4,9 @@ set -Eeuo pipefail
 # --check-renewal through the real CLI: exactly `certbot renew
 # --dry-run`, per-certificate reporting, no config touched.
 
-ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-TEST_ROOT="$(mktemp -d)"
-trap 'rm -rf -- "$TEST_ROOT"' EXIT
-mkdir -p "$TEST_ROOT/bin"
+# shellcheck source=helper.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/helper.sh"
+test_init_root
 
 cat > "$TEST_ROOT/bin/certbot" <<'SH'
 #!/usr/bin/env bash

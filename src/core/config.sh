@@ -9,7 +9,7 @@ readonly APP_NAME="Nginx VHost Manager"
 if [[ -n "${APP_ROOT:-}" && -s "${APP_ROOT}/VERSION" ]]; then
     APP_VERSION="$(<"${APP_ROOT}/VERSION")"
 else
-    APP_VERSION="0.3.0"
+    APP_VERSION="0.4.0"
 fi
 readonly APP_VERSION
 readonly APP_DESCRIPTION="A modular, safe Nginx virtual host management CLI."

@@ -1,12 +1,14 @@
-# Live test on node1 (Phase 4 acceptance)
+# Live test on node1 (release-candidate acceptance)
 
 > **Not part of the automated test suite.** Run this by hand, in
-> daylight, after Phases 0–4 are pushed to `main`. Everything happens
+> daylight, with the 0.4.0 release candidate before tagging.
+> Everything happens
 > in **one single SSH session** — Alex gets an ntfy push for every SSH
 > login/logout, so batch all steps into one session and do not open a
 > second one.
 >
-> Preconditions: the Phase 0–4 code is pushed to `main`; you have the
+> Preconditions: the release candidate is pushed to `main` and
+> `VERSION` reads 0.4.0; you have the
 > node1 SSH access (WireGuard, then SSH as `eduardo`, `sudo` for root
 > commands). Nothing below touches a live VHost until the adopt step,
 > and every destructive step has a backup first.
@@ -34,14 +36,17 @@ the open question from 2026-12-08.
 
 ## 2. Install the tool
 
+The stable release does not exist yet at this point, so install the
+candidate explicitly through the dev channel (never the default):
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash -s -- --channel dev
 ```
 
 Expected output ends with:
 
 ```text
-[ OK ] Nginx VHost Manager 0.3.0 installed at /opt/nginx-vhost-generator.
+[ OK ] Nginx VHost Manager 0.4.0 installed at /opt/nginx-vhost-generator.
 ```
 
 During the install the installer asks about any missing dependency
@@ -60,8 +65,9 @@ cat /etc/logrotate.d/nginx-vhosts
 ```
 
 `--list` prints `No managed VHosts found.` (the live VHosts are not
-managed yet — that is correct). The logrotate rule must exist and
-cover `/var/www/*/logs/*.log`.
+managed yet — that is correct). The marker must record
+`channel=dev` and `ref=main` for the candidate install. The
+logrotate rule must exist and cover `/var/www/*/logs/*.log`.
 
 ## 3. Create a test VHost (no DNS needed)
 

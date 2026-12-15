@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+
+# Rendering and safely replacing VHost configurations from the stubs.
+# Shared by --adopt and --regenerate: render the full HTTP/HTTPS
+# config byte-identically to --create plus --enable-ssl, validate it
+# with nginx -t, replace the live config atomically with rollback to
+# the caller's backup, and align the site directory structure.
+
+# Renders a full config (HTTP block + optional HTTPS block) from the
+# stubs into OUTPUT, byte-identical to what --create followed by
+# --enable-ssl produces. Arguments: DOMAIN TYPE HAS_TLS(true/false)
+# OUTPUT, then placeholder assignments as KEY=value pairs.
+vhost_render_full_config() {
+    local domain="$1" type="$2" has_tls="$3" output="$4"
+    shift 4
+    local http_block https_block main_location redirect_location
+    local -a placeholders=("$@")
+    http_block="$(mktemp)" || return 1
+    https_block="$(mktemp)" || return 1
+    if [[ "$has_tls" == true ]]; then
+        redirect_location="$(stub_render "$(vhost_https_redirect_location_path)" "${placeholders[@]}")" || {
+            rm -f -- "$http_block" "$https_block"
+            return 1
+        }
+        if ! stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${redirect_location}" > "$http_block"; then
+            rm -f -- "$http_block" "$https_block"
+            ui_error "Could not render the HTTP block from the stub."
+            return 1
+        fi
+        main_location="$(stub_render "$(vhost_location_template_path "$type")" "${placeholders[@]}")" || {
+            rm -f -- "$http_block" "$https_block"
+            return 1
+        }
+        if ! stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}" > "$https_block"; then
+            rm -f -- "$http_block" "$https_block"
+            ui_error "Could not render the HTTPS block from the stub."
+            return 1
+        fi
+        {
+            printf '# NVM type: %s\n' "$type"
+            cat "$http_block"
+            printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
+            cat "$https_block"
+            printf '\n# END NVM MANAGED HTTPS SERVER\n'
+        } > "$output" || {
+            rm -f -- "$http_block" "$https_block"
+            return 1
+        }
+    else
+        main_location="$(stub_render "$(vhost_location_template_path "$type")" "${placeholders[@]}")" || {
+            rm -f -- "$http_block" "$https_block"
+            return 1
+        }
+        {
+            printf '# NVM type: %s\n' "$type"
+            stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}"
+        } > "$output" || {
+            rm -f -- "$http_block" "$https_block"
+            return 1
+        }
+    fi
+    rm -f -- "$http_block" "$https_block"
+}
+
+# Validates a VHost config with nginx -t, temporarily enabling it when
+# it is disabled (like --create does). Restores the disabled state.
+# Usage: vhost_validate_config DOMAIN
+vhost_validate_config() {
+    local domain="$1"
+    local config_file="${DEFAULT_NGINX_AVAILABLE}/${domain}.conf"
+    local enabled_link="${DEFAULT_NGINX_ENABLED}/${domain}.conf"
+    if [[ -L "$enabled_link" && "$(readlink -f -- "$enabled_link")" == "$(readlink -f -- "$config_file")" ]]; then
+        nginx_test
+        return $?
+    fi
+    mkdir -p -- "$DEFAULT_NGINX_ENABLED" || {
+        ui_error "Unable to create ${DEFAULT_NGINX_ENABLED}."
+        return 1
+    }
+    ln -s -- "$config_file" "$enabled_link" || {
+        ui_error "Unable to enable ${domain} for validation."
+        return 1
+    }
+    if nginx_test; then
+        rm -f -- "$enabled_link"
+        return 0
+    fi
+    rm -f -- "$enabled_link"
+    return 1
+}
+
+# Atomically replaces a VHost config with a rendered candidate,
+# preserving mode/owner, validating with nginx -t and reloading when
+# the VHost is enabled. On failure the BACKUP_FILE is restored.
+# BACKUP_FILE must be a copy of the current config made by the caller.
+# Usage: vhost_replace_config DOMAIN CANDIDATE BACKUP_FILE
+vhost_replace_config() {
+    local domain="$1" candidate="$2" backup_file="$3"
+    local config_file="${DEFAULT_NGINX_AVAILABLE}/${domain}.conf"
+    local enabled_link="${DEFAULT_NGINX_ENABLED}/${domain}.conf"
+    local config_mode config_owner config_group was_enabled=false
+    config_mode="$(stat -c '%a' "$config_file")"
+    config_owner="$(stat -c '%u' "$config_file")"
+    config_group="$(stat -c '%g' "$config_file")"
+    if [[ -L "$enabled_link" && "$(readlink -f -- "$enabled_link")" == "$(readlink -f -- "$config_file")" ]]; then
+        was_enabled=true
+    fi
+    chown "$config_owner:$config_group" "$candidate"
+    chmod "$config_mode" "$candidate"
+    mv -- "$candidate" "$config_file" || {
+        ui_error "Unable to replace ${config_file}."
+        return 1
+    }
+    if [[ "$was_enabled" == false ]]; then
+        if ! vhost_validate_config "$domain"; then
+            cp -p -- "$backup_file" "$config_file"
+            nginx_test >/dev/null 2>&1 || true
+            ui_error "Nginx rejected the new configuration. The previous VHost was restored."
+            return 1
+        fi
+    else
+        if ! nginx_test; then
+            cp -p -- "$backup_file" "$config_file"
+            nginx_test >/dev/null 2>&1 || true
+            ui_error "Nginx rejected the new configuration. The previous VHost was restored."
+            return 1
+        fi
+        if ! nginx_reload; then
+            cp -p -- "$backup_file" "$config_file"
+            nginx_test >/dev/null 2>&1 && nginx_reload >/dev/null 2>&1 || true
+            ui_error "Nginx reload failed. The previous VHost was restored."
+            return 1
+        fi
+    fi
+}
+
+# Derives the site directory from a document root: strips a trailing
+# /htmldocs or /htmldocs/public; anything else is the site directory
+# itself (proxy-style configs use the site directory as document root).
+vhost_site_dir_from_root() {
+    local root="$1"
+    if [[ "$root" == */htmldocs/public ]]; then
+        printf '%s' "${root%/htmldocs/public}"
+    elif [[ "$root" == */htmldocs ]]; then
+        printf '%s' "${root%/htmldocs}"
+    else
+        printf '%s' "$root"
+    fi
+}
+
+# Refuses site directories that must never be moved or deleted: system
+# paths and the web root itself.
+vhost_site_dir_is_safe() {
+    local site_dir="$1"
+    case "$site_dir" in
+        /|/var|/var/www|/etc|/usr|/srv|/home|/root|/tmp|/var/log|/var/lib|"$DEFAULT_WEB_ROOT")
+            return 1
+            ;;
+    esac
+    [[ -n "$site_dir" ]]
+}
+
+# Creates the standard directory structure of a site directory for a
+# type: logs/ always; htmldocs/ (+ public/ for Laravel) and files/ for
+# serving types. Proxy-only VHosts keep logs/ only. Creates empty log
+# files when missing and sets ownership like --create does.
+vhost_ensure_site_structure() {
+    local site_dir="$1" type="$2"
+    local log_dir="${site_dir}/logs"
+    mkdir -p -- "$log_dir" || {
+        ui_error "Unable to create ${log_dir}."
+        return 1
+    }
+    case "$type" in
+        proxy|node|redirect) ;;
+        laravel)
+            mkdir -p -- "${site_dir}/htmldocs/public" "${site_dir}/files" || {
+                ui_error "Unable to create the VHost directory structure."
+                return 1
+            }
+            chmod 0750 "${site_dir}/files"
+            ;;
+        *)
+            mkdir -p -- "${site_dir}/htmldocs" "${site_dir}/files" || {
+                ui_error "Unable to create the VHost directory structure."
+                return 1
+            }
+            chmod 0750 "${site_dir}/files"
+            ;;
+    esac
+    # Existing log files are kept (they may have moved here with the
+    # site directory); only missing ones are created.
+    [[ -f "${log_dir}/access.log" ]] || : > "${log_dir}/access.log" 2>/dev/null || true
+    [[ -f "${log_dir}/error.log" ]] || : > "${log_dir}/error.log" 2>/dev/null || true
+    chmod 0640 "${log_dir}/access.log" "${log_dir}/error.log" 2>/dev/null || true
+    if command_exists chown; then
+        chown -R "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "$site_dir" 2>/dev/null || true
+    fi
+}

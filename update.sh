@@ -9,40 +9,73 @@ set -Eeuo pipefail
 # an installer cannot tell a fresh install from an update and would
 # silently re-ask configuration questions.
 #
+# Source selection (development vs. production):
+#   default / --channel stable
+#       Latest stable GitHub Release, SHA256-verified, fail-closed
+#       when no release/asset/checksum can be verified. There is no
+#       silent fallback to main. The release is downloaded and
+#       verified even when the installed version is already current;
+#       only then is the no-op reported.
+#   --version vX.Y.Z
+#       Exactly that stable GitHub Release (pin or rollback target;
+#       a downgrade also needs --allow-downgrade).
+#   --channel dev
+#       The mutable main branch (development only, warned about).
+#   local checkout without a selection
+#       Updates from that checkout and downloads nothing. The
+#       installed tree itself never counts as an update source.
+# A positional ref is no longer accepted; use --channel dev or the
+# legacy NVM_REF dev/test hook.
+#
 # What update.sh does, in order:
 #   1. Refuses when no installation (ownership marker) exists.
-#   2. Shows installed version -> new version; already up to date exits 0.
-#   3. Refuses a downgrade unless --allow-downgrade is given explicitly.
-#   4. Checks that nginx is installed (hard requirement) — before
+#   2. Obtains and validates the selected source tree.
+#   3. Shows installed version -> new version; already up to date
+#      exits 0 without changing the installation.
+#   4. Refuses a downgrade unless --allow-downgrade is given.
+#   5. Checks that nginx is installed (hard requirement) — before
 #      the backup and before any write: if nginx is missing, the
 #      updater asks once whether to install it from APT (explicit
 #      yes only, default No; the prompt reads from /dev/tty).
-#      Declining, or no terminal, aborts the update with a clear
-#      error and nothing is changed, so update.sh can simply be
-#      re-run after nginx is installed manually.
-#      NVM_AUTO_INSTALL_DEPS=true installs nginx without asking.
-#      Without nginx the tool cannot do anything, so updating it
-#      would only hide the real error.
-#   5. Backs up the previous program files (tarball), .env, VERSION and
-#      the ownership marker under backup/<timestamp>/.
-#   6. Replaces the program files, preserving .env and user-edited
-#      stubs (a modified stub is kept and the new version is installed
-#      as <name>.stub.new, with a warning).
-#   7. Asks about the remaining (optional) missing dependencies
-#      (certbot, logrotate) and installs the chosen ones from APT —
-#      only after an explicit yes from the user (or
-#      NVM_AUTO_INSTALL_DEPS=true). Declining only warns. Then
-#      ensures the managed logrotate rule.
-#   8. Verifies the update with a real `nginx -t` and a `--list`
+#      Declining, or no terminal, aborts with a clear error and
+#      nothing is changed. NVM_AUTO_INSTALL_DEPS=true installs nginx
+#      without asking.
+#   6. Backs up the previous program files (tarball), .env, VERSION
+#      and the ownership marker under backup/<timestamp>/.
+#   7. Replaces the program files, preserving .env and user-edited
+#      stubs (a modified stub is kept and the new version is
+#      installed as <name>.stub.new, with a warning). The ownership
+#      marker records the new channel/version/tag/ref.
+#   8. Asks about the remaining (optional) missing dependencies
+#      (certbot, logrotate), installs chosen ones from APT only on
+#      an explicit yes, then ensures the managed logrotate rule.
+#   9. Verifies the update with a real `nginx -t` and a `--list`
 #      smoke check; on failure the previous installation is restored.
 # No VHost configuration is created, changed or deleted. No user data
 # is deleted and no secret is written to any log.
 
-REPOSITORY="https://github.com/maralexofficial/nginx-vhost-generator"
+# Shared bootstrap loader (deliberately minimal inline code): source
+# bootstrap/release-channel.sh from the local tree next to this script
+# when there is one (clone, downloaded copy or installed copy -- same
+# provenance as the script itself). Piped in via curl|bash there is
+# no local tree, so download the helper from the same repository
+# (NVM_BOOTSTRAP_REF, default main) and source it only after
+# verifying its SHA256 against the hash embedded below; any failure
+# is fail-closed and unverified code is never sourced. To pin the
+# bootstrap as well as the payload, fetch this script from a release
+# tag and set NVM_BOOTSTRAP_REF to the same tag.
+NVM_RELEASE_CHANNEL_SHA256="5c296e72414523b0e05d33a157cc76960c6b1421f4b58ac9bfbb6d65790d1442"; NVM_INSTALLER_COMMON_SHA256="b630fd9b45559739c6d4daca1f5ab7c6c5feac47de2b845c2252ebe1a58fa176"
+nvm_script="${BASH_SOURCE[0]:-}"; nvm_dir=""; [[ -f "$nvm_script" ]] && nvm_dir="$(cd -- "$(dirname -- "$nvm_script")" && pwd -P)"
+for nvm_helper in release-channel installer-common; do
+    nvm_expected="$NVM_RELEASE_CHANNEL_SHA256"; [[ "$nvm_helper" == installer-common ]] && nvm_expected="$NVM_INSTALLER_COMMON_SHA256"
+    # shellcheck disable=SC1090
+    if [[ -n "$nvm_dir" && -f "$nvm_dir/bootstrap/$nvm_helper.sh" && ! -L "$nvm_dir/bootstrap/$nvm_helper.sh" ]]; then source "$nvm_dir/bootstrap/$nvm_helper.sh"; else nvm_tmp="$(mktemp -d)" && curl --fail --silent --show-error --location "https://raw.githubusercontent.com/${NVM_REPO:-maralexofficial/nginx-vhost-generator}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/$nvm_helper.sh" -o "$nvm_tmp/$nvm_helper.sh" && [[ "$(sha256sum "$nvm_tmp/$nvm_helper.sh" 2>/dev/null | awk '{print $1}')" == "$nvm_expected" ]] && source "$nvm_tmp/$nvm_helper.sh" && rm -rf -- "$nvm_tmp" || { rm -rf -- "${nvm_tmp:-/nonexistent}"; printf '[FAIL] Could not load verified bootstrap/%s.sh (fail-closed).
+' "$nvm_helper" >&2; exit 1; }; fi
+done
+
 INSTALL_DIR="${NVM_INSTALL_DIR:-/opt/nginx-vhost-generator}"
 BIN_DIR="${NVM_BIN_DIR:-/usr/local/bin}"
 CONFIG_DIR="${NVM_CONFIG_DIR:-/etc/nginx-vhost-generator}"
-REF="${NVM_REF:-main}"
 TARGET="$BIN_DIR/nginx-vhost-generator"
 UNINSTALL_TARGET="$BIN_DIR/nginx-vhost-generator-uninstall"
 ALLOW_DOWNGRADE="${NVM_ALLOW_DOWNGRADE:-false}"
@@ -50,50 +83,32 @@ TEST_UPDATE="${NVM_TEST_UPDATE:-false}"
 UPDATE_SOURCE_DIR="${NVM_UPDATE_SOURCE_DIR:-}"
 TEMP_DIR=""
 BACKUP_DIR=""
+nvm_installer_traps "Update"
 
-info() { printf '[INFO] %s\n' "$*"; }
-success() { printf '[ OK ] %s\n' "$*"; }
-warn() { printf '[WARN] %s\n' "$*"; }
-fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
-
-updater_error_trap() {
-    local exit_code=$?
-    trap - ERR
-    fail "Update stopped after an unexpected command failure (exit code $exit_code). Review the preceding output."
-}
-updater_signal_trap() {
-    local signal="$1" exit_code="$2"
-    trap - "$signal"
-    warn "Update aborted by $signal."
-    exit "$exit_code"
-}
-trap updater_error_trap ERR
-trap 'updater_signal_trap INT 130' INT
-trap 'updater_signal_trap TERM 143' TERM
-
-cleanup() {
-    if [[ -n "$TEMP_DIR" && -d "$TEMP_DIR" ]]; then rm -rf -- "$TEMP_DIR"; fi
-}
-trap cleanup EXIT
 
 usage() {
-    printf 'Usage: update.sh [ref] [--allow-downgrade]\n'
-    printf '  ref               Git ref to update from (default: main, or $NVM_REF).\n'
+    printf 'Usage: bash update.sh [--channel stable|dev] [--version vX.Y.Z] [--allow-downgrade]\n'
+    printf '  --channel stable  Update to the latest stable GitHub Release (default).\n'
+    printf '  --channel dev     Update to the mutable main branch (development only).\n'
+    printf '  --version vX.Y.Z  Update to exactly this stable release (pin/rollback;\n'
+    printf '                    a downgrade also needs --allow-downgrade).\n'
     printf '  --allow-downgrade Allow updating to an older version than the installed one.\n'
+    printf 'Environment: NVM_CHANNEL, NVM_VERSION, NVM_REPO, NVM_BOOTSTRAP_REF.\n'
+    printf 'Running from a local clone without a channel/version selection\n'
+    printf 'updates from that clone (development checkout) and downloads nothing.\n'
 }
 
-# Parse a small, fixed argument list. Anything else is rejected so a
-# typo cannot silently change what is updated.
-REF_FROM_ARG=""
-while [[ $# -gt 0 ]]; do
-    case "$1" in
+nvm_channel_init
+nvm_channel_parse_args "$@"
+for arg in "${NVM_CHANNEL_REMAINING_ARGS[@]}"; do
+    case "$arg" in
         -h|--help) usage; exit 0 ;;
-        --allow-downgrade) ALLOW_DOWNGRADE=true; shift ;;
-        --*) fail "Unknown option: $1. See update.sh --help." ;;
-        *) [[ -z "$REF_FROM_ARG" ]] || fail "Only one ref may be given: $1"; REF_FROM_ARG="$1"; shift ;;
+        --allow-downgrade) ALLOW_DOWNGRADE=true ;;
+        --*) fail "Unknown option: $arg. See update.sh --help." ;;
+        *) fail "Positional refs are no longer accepted: $arg. Use --channel dev for main, --version vX.Y.Z for a release, or NVM_REF as the legacy dev/test hook." ;;
     esac
 done
-[[ -n "$REF_FROM_ARG" ]] && REF="$REF_FROM_ARG"
+nvm_channel_normalize
 
 # compare_versions A B: prints -1 if A < B, 0 if equal, 1 if A > B.
 # Only plain MAJOR.MINOR.PATCH is accepted; anything else fails.
@@ -112,48 +127,21 @@ compare_versions() {
     printf '%s' '0'
 }
 
-if [[ "$(uname -s)" != "Linux" ]]; then fail "Nginx VHost Manager currently supports Linux only."; fi
-if [[ "$(id -u)" -ne 0 && ( "$INSTALL_DIR" == "/opt/nginx-vhost-generator" || "$BIN_DIR" == "/usr/local/bin" || "$CONFIG_DIR" == "/etc/nginx-vhost-generator" ) ]]; then
-    fail "Run the updater as root: curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/update.sh | sudo bash"
-fi
-for command_name in bash tar install ln readlink; do
-    command -v "$command_name" >/dev/null 2>&1 || fail "Required command not found: $command_name"
-done
-if [[ "$TEST_UPDATE" != "true" ]]; then
-    [[ "$INSTALL_DIR" == "/opt/nginx-vhost-generator" ]] || fail "Refusing a non-standard installation directory outside test mode: $INSTALL_DIR"
-    [[ "$BIN_DIR" == "/usr/local/bin" && "$CONFIG_DIR" == "/etc/nginx-vhost-generator" ]] || fail "Refusing overridden system paths outside test mode."
-fi
+nvm_installer_require_linux_root "updater" "update.sh" "$INSTALL_DIR" "$BIN_DIR" "$CONFIG_DIR"
+nvm_installer_require_commands
+nvm_installer_validate_paths "$INSTALL_DIR" "$BIN_DIR" "$CONFIG_DIR" "$TEST_UPDATE"
 
 marker="$INSTALL_DIR/.nvm-install"
 if [[ ! -f "$marker" || -L "$marker" || "$(head -n 1 "$marker")" != "nginx-vhost-generator:system:v1" ]]; then
     fail "Nginx VHost Manager is not installed at $INSTALL_DIR (no ownership marker). Run install.sh first."
 fi
 [[ -f "$INSTALL_DIR/VERSION" ]] || fail "Installed VERSION file is missing: $INSTALL_DIR/VERSION"
-INSTALLED_VERSION="$(<"$INSTALL_DIR/VERSION")"
+INSTALLED_VERSION="$(tr -d '[:space:]' < "$INSTALL_DIR/VERSION")"
 [[ "$INSTALLED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Installed version is not a plain MAJOR.MINOR.PATCH version: $INSTALLED_VERSION"
-MARKER_SOURCE="$(sed -n 's/^source=//p' "$marker")"
-[[ -n "$MARKER_SOURCE" ]] || MARKER_SOURCE="system"
 
-SOURCE_ROOT=""
-if [[ -n "$UPDATE_SOURCE_DIR" ]]; then
-    [[ -d "$UPDATE_SOURCE_DIR" ]] || fail "Update source directory does not exist: $UPDATE_SOURCE_DIR"
-    SOURCE_ROOT="$(cd -- "$UPDATE_SOURCE_DIR" && pwd -P)"
-else
-    command -v curl >/dev/null 2>&1 || fail "curl is required for online updates."
-    info "Downloading Nginx VHost Manager from GitHub ($REF)..."
-    TEMP_DIR="$(mktemp -d)"
-    mkdir -p "$TEMP_DIR/source"
-    ARCHIVE="$TEMP_DIR/nginx-vhost-generator.tar.gz"
-    [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ && "$REF" != *".."* ]] || fail "Invalid source ref: $REF"
-    curl --fail --silent --show-error --location "$REPOSITORY/archive/$REF.tar.gz" -o "$ARCHIVE" || fail "Could not download the repository archive from GitHub."
-    tar -xzf "$ARCHIVE" --strip-components=1 -C "$TEMP_DIR/source" || fail "Could not extract the downloaded repository archive."
-    SOURCE_ROOT="$TEMP_DIR/source"
-fi
-[[ -x "$SOURCE_ROOT/bin/nginx-vhost-generator" ]] || fail "The CLI is missing or not executable in the update source."
-[[ -f "$SOURCE_ROOT/VERSION" ]] || fail "The VERSION file is missing in the update source."
-[[ -f "$SOURCE_ROOT/uninstall.sh" ]] || fail "The uninstaller is missing in the update source."
-NEW_VERSION="$(<"$SOURCE_ROOT/VERSION")"
-[[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "New version is not a plain MAJOR.MINOR.PATCH version: $NEW_VERSION"
+nvm_installer_resolve_source "${BASH_SOURCE[0]:-}" "$INSTALL_DIR" "Updating" "$UPDATE_SOURCE_DIR"
+nvm_installer_load_validated_source "$SOURCE_ROOT" "$SOURCE_CHANNEL"
+NEW_VERSION="$NVM_INSTALLER_SOURCE_VERSION"
 
 comparison="$(compare_versions "$INSTALLED_VERSION" "$NEW_VERSION")"
 if [[ "$comparison" == "0" ]]; then
@@ -166,26 +154,10 @@ fi
 info "Updating Nginx VHost Manager: ${INSTALLED_VERSION} -> ${NEW_VERSION}"
 
 # nginx is a hard requirement: without it this tool cannot do
-# anything, so the gate runs here — after the version checks,
-# before the backup and before any write. A failed gate leaves the
-# installed version untouched, so update.sh can simply be re-run
-# after nginx is installed manually. The modules are sourced from
-# the update source tree (the new version, which always carries
-# the gate); they are sourced exactly once — config.sh declares
-# readonly variables, so sourcing it a second time below would
-# fail.
-# shellcheck disable=SC1091
-APP_ROOT="$SOURCE_ROOT"
-export APP_ROOT
-source "$SOURCE_ROOT/src/core/config.sh"
-# shellcheck disable=SC1091
-source "$SOURCE_ROOT/src/core/helpers.sh"
-# shellcheck disable=SC1091
-source "$SOURCE_ROOT/src/core/ui.sh"
-# shellcheck disable=SC1091
-source "$SOURCE_ROOT/src/modules/dependencies.sh"
-# shellcheck disable=SC1091
-source "$SOURCE_ROOT/src/modules/logrotate.sh"
+# anything, so the gate runs here — after the version checks, before
+# the backup and before any write. A failed gate leaves the installed
+# version untouched. The modules are sourced exactly once.
+nvm_installer_source_modules "$SOURCE_ROOT"
 # The gate prints the abort reason itself; nothing is changed yet.
 dependencies_require_nginx || exit 1
 
@@ -221,7 +193,7 @@ fi
 
 # Replace the program files, keeping backup/ in place.
 find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name backup -exec rm -rf -- {} +
-tar -C "$SOURCE_ROOT" --exclude=.git --exclude=.env --exclude=REPORT.md --exclude=tests -cf - . | tar -C "$INSTALL_DIR" -xf -
+nvm_installer_copy_source "$SOURCE_ROOT" "$INSTALL_DIR"
 
 # Preserve user-edited stubs: a stub whose installed content differs
 # from the old manifest entry was edited by the user — keep it and
@@ -247,33 +219,13 @@ if [[ -n "$OLD_MANIFEST" ]]; then
     )
 fi
 
-chmod 0755 "$INSTALL_DIR/bin/nginx-vhost-generator" "$INSTALL_DIR/install.sh" "$INSTALL_DIR/update.sh" "$INSTALL_DIR/migrate.sh" "$INSTALL_DIR/uninstall.sh"
-printf 'nginx-vhost-generator:system:v1\nsource=%s\n' "$MARKER_SOURCE" > "$marker"
-chmod 0600 "$marker"
-# Regenerate the stub manifest from the installed stubs.
-(
-    cd -- "$INSTALL_DIR/src/templates" || fail "Installed templates directory is missing."
-    find . -name '*.stub' -type f | sort | xargs sha256sum > "$INSTALL_DIR/.stub-manifest"
-)
-install -d -m 0755 "$BIN_DIR"
-ln -sf -- "$INSTALL_DIR/bin/nginx-vhost-generator" "$TARGET"
-ln -sf -- "$INSTALL_DIR/uninstall.sh" "$UNINSTALL_TARGET"
+nvm_installer_chmod_entrypoints "$INSTALL_DIR"
+nvm_installer_write_marker "$INSTALL_DIR" "system" "$SOURCE_CHANNEL" "$NEW_VERSION" "$SOURCE_TAG" "$SOURCE_REF"
+nvm_installer_write_stub_manifest "$INSTALL_DIR"
+nvm_installer_install_links "$INSTALL_DIR" "$BIN_DIR"
 install -d -o root -g root -m 0700 "$CONFIG_DIR"
 
-# Optional dependencies (certbot, logrotate) are never installed
-# silently: for each missing one the updater asks first and installs
-# from APT only on an explicit yes (default: No; the prompt reads
-# from /dev/tty, and NVM_AUTO_INSTALL_DEPS=true installs without
-# asking). Declining only warns — the update continues either way.
-# nginx was already settled by the gate above and is not asked
-# about again. The logrotate rule is still ensured below, even when
-# the binary was declined or is unavailable. (The modules were
-# sourced once from the update source at the gate; APP_ROOT now
-# points at the installation.)
-APP_ROOT="$INSTALL_DIR"
-export APP_ROOT
-dependencies_ensure_optional
-logrotate_ensure_rule >/dev/null 2>&1 || warn "Continuing without a logrotate rule: run '$TARGET --ensure-logrotate' later."
+nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"
 
 # Verify the update; restore the backup on failure.
 rollback_update() {

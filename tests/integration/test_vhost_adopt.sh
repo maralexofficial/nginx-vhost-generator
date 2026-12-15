@@ -1,42 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-TEST_ROOT="$(mktemp -d)"
-trap 'rm -rf -- "$TEST_ROOT"' EXIT
-mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/certs/certbot.example.test"
-
-cat > "$TEST_ROOT/bin/nginx" <<'SH'
-#!/usr/bin/env bash
-[[ "${1:-}" == -t ]] || exit 2
-[[ "${FAKE_NGINX_FAIL:-0}" != 1 ]]
-SH
-cat > "$TEST_ROOT/bin/systemctl" <<'SH'
-#!/usr/bin/env bash
-[[ "$*" == 'reload nginx' ]]
-SH
-chmod +x "$TEST_ROOT/bin/nginx" "$TEST_ROOT/bin/systemctl"
-
-export PATH="$TEST_ROOT/bin:$PATH"
-export WEB_ROOT_BASE="$TEST_ROOT/www"
-export NGINX_SITES_AVAILABLE="$TEST_ROOT/nginx/available"
-export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
-export CERTBOT_LIVE_DIR="$TEST_ROOT/certs"
-export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
-export BACKUP_ROOT="$TEST_ROOT/backups"
-WEB_OWNER="$(id -un)"
-export WEB_OWNER
-WEB_GROUP="$(id -gn)"
-export WEB_GROUP
-export APP_ROOT="$ROOT_DIR"
-# shellcheck source=../../src/core/bootstrap.sh
-source "$ROOT_DIR/src/core/bootstrap.sh"
-ui_init
-
-fail() {
-    printf 'FAIL: %s\n' "$*" >&2
-    exit 1
-}
+# shellcheck source=helper.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/helper.sh"
+test_init_root
+mkdir -p "$TEST_ROOT/certs/certbot.example.test"
+test_fake_nginx_systemctl
+test_export_sandbox_env
+test_source_bootstrap
 
 backup_count() {
     if [[ -d "$BACKUP_ROOT" ]]; then
@@ -212,7 +183,7 @@ fi
 # Symlink invocation must work (installer creates a CLI symlink).
 ln -sf -- "$ROOT_DIR/bin/nginx-vhost-generator" "$TEST_ROOT/bin/nginx-vhost-generator"
 cli_version="$("$TEST_ROOT/bin/nginx-vhost-generator" --version)" || fail "CLI --version via symlink should work"
-printf '%s\n' "$cli_version" | grep -q 'Nginx VHost Manager 0.3.0' || fail "CLI --version via symlink should print the version, got: $cli_version"
+printf '%s\n' "$cli_version" | grep -q "Nginx VHost Manager $(tr -d '[:space:]' < "$ROOT_DIR/VERSION")" || fail "CLI --version via symlink should print the version, got: $cli_version"
 
 # Adopt via the CLI (piped confirmation).
 mkdir -p "$TEST_ROOT/www/cli.example.test/htmldocs" "$TEST_ROOT/www/cli.example.test/logs"

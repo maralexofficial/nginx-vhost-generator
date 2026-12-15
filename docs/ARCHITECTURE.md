@@ -11,13 +11,18 @@
   user-editable stub templates. The generator only replaces placeholders;
   everything else in a stub stays exactly as the user wrote it, so every
   user can adapt the generated VHosts to their own needs before generating.
-- **Current version:** 0.3.0 (`VERSION` file; `APP_VERSION` is read from it)
+- **Current version:** 0.4.0 (release candidate, not yet tagged) (`VERSION` file; `APP_VERSION` is read from it)
 - **Status:** Rework Phases 0–5 complete (foundations, stubs as the
   single source of truth, node1 standard, `--list`/`--show`/logrotate,
   `--adopt`/`--regenerate`/`--delete` + docker-watchdog-style packaging,
   Certbot alignment, interactive dependency prompts, nginx
-  hard-requirement gate). The first real `nginx -t` on node1 is still
-  open — see `docs/LIVE-TEST.md`.
+  hard-requirement gate). Release conversion Phases 0–4 (code guard,
+  adopt-module split, integration-test helper, shared
+  release-channel core, installer/updater wiring, release workflow,
+  reproducible artifact build and 0.4.0 release candidate) are complete
+  locally; the first stable release is 0.4.0 and does not
+  exist yet, so the stable one-liner currently fails closed. The first real
+  `nginx -t` on node1 is still open — see `docs/LIVE-TEST.md`.
 - **Primary users / use cases:** Server administrators managing Nginx
   VHosts on a Debian host: create/enable/disable VHosts, request Let's
   Encrypt certificates, enable HTTPS from stubs, adopt existing VHosts,
@@ -31,15 +36,18 @@
 | Runtime | Debian 13, root privileges for system changes | `nginx -t` validation, `systemctl`/`service` reload |
 | TLS / certificates | Certbot | HTTP-01 webroot or Cloudflare DNS-01; TLS 1.2/1.3 |
 | Testing | Bash test scripts with mocked `nginx`/`systemctl` | Unit + isolated integration tests, no network |
-| Lint / static analysis | ShellCheck (`--severity=warning`), `bash -n` | Enforced in CI |
-| CI | GitHub Actions (`ubuntu-24.04`) | Syntax, unit tests, integration tests (sudo), ShellCheck |
-| Deployment / hosting | Installed under `/opt/nginx-vhost-generator` (`install.sh`) or run from a clone | CLI symlink `/usr/local/bin/nginx-vhost-generator` |
+| Lint / static analysis | ShellCheck (`--severity=warning`), `bash -n`, code guard (`scripts/guard.py`) | Enforced in CI |
+| CI | GitHub Actions (`ubuntu-24.04` / `ubuntu-latest`) | Syntax, unit tests, integration tests (sudo), ShellCheck, code guard |
+| Deployment / hosting | Latest stable GitHub Release by default (`install.sh`/`update.sh`), explicit dev channel, pinned release, or local clone | Installed under `/opt/nginx-vhost-generator`; CLI symlink `/usr/local/bin/nginx-vhost-generator` |
 
 ## 3. Repository structure
 
 | Path | Responsibility |
 |---|---|
 | `bin/nginx-vhost-generator` | CLI entry point, argument parsing, exit codes |
+| `bootstrap/release-channel.sh` | Shared release-channel core for `install.sh`/`update.sh`: stable/dev/version selection, GitHub Release resolution, SHA256 + archive-safety + payload-VERSION verification, fail-closed without a main fallback |
+| `scripts/build-release.sh` | Reproducible stable artifact build from an explicit runtime allowlist; tag/VERSION/CHANGELOG verification, normalized modes, `SHA256SUMS`, changelog release notes |
+| `bootstrap/installer-common.sh` | Shared installer mechanics for `install.sh`/`update.sh`/`migrate.sh`: traps, root/path validation, source resolution/validation, copy, marker with channel/version/tag/ref, stub manifest, links, optional dependencies |
 | `src/core/bootstrap.sh` | Sourcing order, help text, interactive dashboard |
 | `src/core/config.sh` | Constants (`APP_NAME`, `APP_VERSION`, default paths) |
 | `src/core/helpers.sh` | Generic helpers: command checks, root check, domain validation, `nginx -t`/reload, config-directive reading |
@@ -55,13 +63,18 @@
 | `src/modules/dependencies.sh` | Interactive dependency handling for `install.sh`/`update.sh`/`migrate.sh`: `dependencies_require_nginx()` is the hard-requirement gate (runs before the first write in all three scripts, aborts with guidance when nginx is missing and not installed on request); `dependencies_prompt_install()` asks per optional missing dependency (certbot, logrotate) and installs from APT only on an explicit yes; `NVM_AUTO_INSTALL_DEPS=true` installs without asking |
 | `src/modules/logrotate.sh` | `--ensure-logrotate`: managed rule; the binary is installed only after explicit confirmation (see `dependencies.sh`) — the CLI itself never installs packages |
 | `src/modules/backup.sh` | `vhost_backup_dir`, `vhost_backup_config`, `vhost_backup_site` (config copy + verified site tarball under `$BACKUP_ROOT/<domain>-<timestamp>/`) |
-| `src/modules/vhost-adopt.sh` | `--adopt`/`--regenerate`/`--delete`: type detection, placeholder reading, Certbot normalization, unrepresentable-directive detection, site-directory alignment, full-config rendering, atomic replace with rollback |
+| `src/modules/vhost-adopt-inspect.sh` | Existing-config inspection: comment stripping, type detection, placeholder reading, Certbot normalization helpers, unrepresentable-directive detection |
+| `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation, atomic replace with rollback, site-directory alignment |
+| `src/modules/vhost-adopt.sh` | `--adopt` orchestration: plan, diff, confirmation, backup, directory move, config replacement |
+| `src/modules/vhost-regenerate.sh` | `--regenerate`: re-render managed VHosts from stubs, diff first, backup before replacement |
+| `src/modules/vhost-delete.sh` | `--delete`: managed VHosts only, backup first, disable, remove config and site directory |
 | `src/templates/*.stub` | User-editable VHost stubs, one per type and protocol block (`.http.stub` + `.https.stub`) |
 | `src/templates/locations/*.stub` | `location /` fragments per type + shared HTTPS-redirect fragment |
 | `tests/unit/` | Unit tests (helpers, validation, Certbot, stubs, adopt) |
-| `tests/integration/` | Isolated integration tests with mocked `nginx`/`systemctl` (create, TLS, list, adopt, install) |
+| `tests/integration/` | Isolated integration tests with mocked `nginx`/`systemctl` (create, TLS, list, adopt, install); shared sandbox setup in `helper.sh` |
+| `scripts/guard.py`, `guard.json` | Code-structure guard: warn above 400 lines, fail above 700, god-file signals and duplicate blocks |
 | `docs/` | `certbot-integration.md`, `tls-activation.md`, `LIVE-TEST.md`, this file |
-| `VERSION`, `CHANGELOG.md`, `LICENSE` | Version (0.3.0), changelog (Keep a Changelog), MIT license |
+| `VERSION`, `CHANGELOG.md`, `LICENSE` | Version (0.4.0), changelog (Keep a Changelog), MIT license |
 | `install.sh`, `update.sh`, `migrate.sh`, `uninstall.sh` | Docker-watchdog-style packaging: canonical install under `/opt/nginx-vhost-generator`, CLI symlink, config in `/etc/nginx-vhost-generator`; `update.sh` keeps user-edited stubs via `.stub-manifest` |
 
 ## 4. Architecture and components
@@ -97,8 +110,8 @@
 - **VHost backups (`src/modules/backup.sh`):**
   - Responsibility: Create per-VHost backup directories under `$BACKUP_ROOT/<domain>-<timestamp>/` (default `/var/backups/nginx-vhost-generator`, mode `0700`); copy the config (`cp -p`) and archive the site directory as a verified `site.tar.gz` (mode `0600`; symlinked site directories are refused). Backups are never deleted by the tool.
   - Dependencies: helpers, `tar`.
-- **VHost adoption (`src/modules/vhost-adopt.sh`):**
-  - Responsibility: `--adopt` (detect the type, read placeholders from the existing config with Certbot comments stripped, normalize Certbot markers by re-rendering from the stubs, detect directives the stubs cannot represent, align the site directory to the underscored standard, show the plan and the diff, replace only after confirmation, `nginx -t` + reload with rollback), `--regenerate` (re-render managed VHosts from the stubs, diff first, no-op when unchanged), `--delete` (managed VHosts only, backup first, disable, then remove config and site directory).
+- **VHost adoption (`src/modules/vhost-adopt*.sh`, `vhost-regenerate.sh`, `vhost-delete.sh`):**
+  - Responsibility: inspection (`vhost-adopt-inspect.sh`) detects the type, reads placeholders from the existing config with Certbot comments stripped, normalizes Certbot markers and detects directives the stubs cannot represent; rendering/replacement (`vhost-adopt-render.sh`) renders the full config from the stubs, validates with `nginx -t`, replaces atomically with rollback and aligns the site directory; `--adopt` (`vhost-adopt.sh`) shows the plan and diff and replaces only after confirmation; `--regenerate` re-renders managed VHosts from the stubs (diff first, no-op when unchanged); `--delete` removes managed VHosts only, with backup first.
   - Dependencies: stub engine, backup module, helpers, `nginx -t`, `systemctl`/`service`.
 
 ## 5. Data flow
@@ -247,14 +260,16 @@
 ### Install / update / migrate / uninstall
 
 1. `install.sh`: refuse when the ownership marker `.nvm-install`
-   exists (points at `update.sh`); copy the tree to
-   `/opt/nginx-vhost-generator` (from a local checkout or a GitHub
-   tarball), create the CLI symlinks, create `.env` from the template
+   exists (points at `update.sh`); resolve the source (latest stable
+   release by default, pinned release, explicit dev branch, or local
+   checkout without a selection), copy the tree to
+   `/opt/nginx-vhost-generator`, create the CLI symlinks, create `.env` from the template
    when missing, ask about missing dependencies (nginx, certbot,
    logrotate) and install the confirmed ones from APT, then ensure
    the logrotate rule, then verify with `--version` + `--list`.
-2. `update.sh`: refuse without the marker; compare versions (semver);
-   no-op exit 0 when equal; downgrade guard unless
+2. `update.sh`: refuse without the marker; resolve and verify the
+   selected source first (Stable downloads/verifies even for a no-op);
+   compare versions (semver); no-op exit 0 when equal; downgrade guard unless
    `--allow-downgrade`; back up the previous installation to
    `$INSTALL_DIR/backup/<timestamp>/`; replace the tree, preserving
    `.env`; a stub whose installed checksum differs from the old
@@ -262,11 +277,10 @@
    version is installed as `<name>.stub.new` with a warning; regenerate
    the manifest; ask about missing dependencies and install the
    confirmed ones from APT, then ensure the logrotate rule;
-   verify with `nginx -t` (skipped with a warning when nginx is not
-   installed) + `--list` and roll back from the backup
+   verify with `nginx -t` + `--list` and roll back from the backup
    tarball on failure.
 3. `migrate.sh`: copy a clone checkout into the canonical layout
-   (marker `source=migrate`, stub manifest, symlinks, config dir;
+   (local-only, marker `source=migrate`/`channel=local`, stub manifest, symlinks, config dir;
    an existing `.env` is left untouched). VHosts and certificates are
    never touched — `--adopt` later, one at a time.
 4. `uninstall.sh`: remove the install directory and the symlinks
@@ -399,33 +413,42 @@
   bash tests/unit/test_certbot.sh
   bash tests/unit/test_certbot_issue.sh
   bash tests/unit/test_certbot_rule.sh
+  bash tests/unit/test_certbot_renewal.sh
+  bash tests/unit/test_dependencies.sh
   bash tests/unit/test_stubs.sh
   bash tests/unit/test_vhost_list.sh
   bash tests/unit/test_vhost_adopt.sh
+bash tests/unit/test_release_channel.sh
+  bash tests/unit/test_release_build.sh
   sudo bash tests/integration/test_vhost_create.sh
   sudo bash tests/integration/test_vhost_ssl.sh
   sudo bash tests/integration/test_vhost_list.sh
   sudo bash tests/integration/test_vhost_adopt.sh
+  sudo bash tests/integration/test_certbot_renewal.sh
   sudo bash tests/integration/test_install.sh
+  sudo bash tests/integration/test_release_install.sh
+  python3 scripts/guard.py .
   ```
   Integration tests run against a temp directory with mocked `nginx` and
   `systemctl`; they need root because `vhost_create` requires it.
 - **Lint / static analysis:**
   ```bash
-  bash -n bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
-  shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
+  bash -n bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
+  shellcheck --severity=warning bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
   ```
 - **Build:** none (plain Bash, no build step).
 - **Database setup / migrations:** none.
 
 ## 11. Deployment and operations
 
-- **Deployment method:** `install.sh` (canonical install under
-  `/opt/nginx-vhost-generator`, CLI symlink
+- **Deployment method:** `install.sh`/`update.sh` default to the
+  latest stable GitHub Release (SHA256-verified, fail-closed), with
+  `--version` pinning and explicit `--channel dev`; a local clone
+  without a selection installs/updates locally. Canonical install
+  under `/opt/nginx-vhost-generator`, CLI symlink
   `/usr/local/bin/nginx-vhost-generator`, config in
-  `/etc/nginx-vhost-generator`, refuses silent reinstall, asks about
-  missing dependencies before installing any of them from APT) or run from a checked-out clone
-  with `sudo bash bin/nginx-vhost-generator`.
+  `/etc/nginx-vhost-generator`; silent reinstall is refused and
+  missing dependencies are installed from APT only after confirmation.
 - **Runtime services:** none (the tool is a CLI, no daemon, no scheduler).
 - **Required ports / network access:** TCP 80 for HTTP-01; no open port
   needed for DNS-01.
@@ -447,7 +470,8 @@
   directory and re-extract the site archive (see `docs/LIVE-TEST.md`).
 - **Upgrade / rollback procedure:** `update.sh` shows old → new, backs
   up the previous installation, verifies with `nginx -t` + `--list`,
-  and rolls back from the backup tarball on failure; a downgrade needs
+  and rolls back from the backup tarball on failure; pinning an older
+  stable release with `--version` is the rollback path and also needs
   `--allow-downgrade`.
 
 ## 12. Testing strategy
@@ -475,7 +499,7 @@
 - **Installer integration tests** (`tests/integration/test_install.sh`):
   install from the checkout with mocked `apt-get`/`nginx` (logrotate
   installed via APT, rule ensured, marker + stub manifest + symlinks),
-  reinstall refusal, update no-op, upgrade 0.3.0 → 0.4.0 with backup
+  reinstall refusal, update no-op, upgrade to the next minor fixture with backup
   and stub preservation (`.stub.new`), downgrade guard, migrate
   (existing `.env` untouched), uninstall and `--purge` (VHosts untouched).
 - **Adopt unit tests** (`tests/unit/test_vhost_adopt.sh`): type
@@ -562,4 +586,9 @@
 | 2026-12-10 | Phase 5: Certbot alignment | TLS block in all six HTTPS stubs moved after the log lines (node1 standard, Alex's decision 2026-12-10); HTTP-01 webroot default is now the shared `/var/www/letsencrypt/` (`CERTBOT_WEBROOT` override kept, existing VHosts keep their stored webroot); `-NNNN` certificate tolerance in `--enable-ssl`/`--show` (exact preferred, highest suffix otherwise); `--check-renewal` (`certbot renew --dry-run`, read-only, per-certificate report) with the guard extended narrowly; dashboard extended to 12 entries; `tests/unit/test_certbot_renewal.sh` + `tests/integration/test_certbot_renewal.sh` |
 | 2026-12-10 | Interactive dependency prompts (Alex's decision 2026-12-10) | `src/modules/dependencies.sh`: `install.sh`/`update.sh`/`migrate.sh` ask per missing dependency (nginx, certbot, logrotate) and install from APT only on an explicit yes (default No, prompt read from `/dev/tty`); no terminal → warn and continue; `NVM_AUTO_INSTALL_DEPS=true` installs without asking; the logrotate rule is still ensured even when the binary is declined; `update.sh` skips the `nginx -t` verification with a warning when nginx is not installed; `logrotate_install()` removed; `tests/unit/test_dependencies.sh` (PTY yes/no/mixed, no-TTY, auto-install) + `tests/integration/test_install.sh` extended |
 | 2026-12-10 | nginx hard-requirement gate (Alex's decision 2026-12-10) | `dependencies_require_nginx()` in `src/modules/dependencies.sh`: `install.sh`/`update.sh`/`migrate.sh` abort before their first write when nginx is missing and not installed on request (declined, or no terminal), with guidance to install nginx and re-run; `NVM_AUTO_INSTALL_DEPS=true` installs without asking; certbot/logrotate stay optional (prompt + warn-and-continue); `update.sh` `nginx -t` verification is mandatory again (the skip from the dependency-prompts build is reverted, with rollback on failure); `dependencies_ensure_all()` renamed to `dependencies_ensure_optional()`; modules sourced once from the source tree at the gate (config.sh readonly variables); tests in `tests/unit/test_dependencies.sh` (gate: present/yes/no/no-TTY/auto-install/APT failure) + `tests/integration/test_install.sh` (abort + clean re-run for all three scripts) |
-| 2026-12-10 | 0.3.0 release | Phases 0–5 rework, interactive dependency prompts and nginx hard-requirement gate release as 0.3.0; MIT license confirmed by Alex |
+| 2026-12-10 | 0.3.0 main milestone | Phases 0–5 rework, interactive dependency prompts and nginx hard-requirement gate pushed to main as 0.3.0 (never tagged or published as stable); MIT license confirmed by Alex |
+| 2026-12-15 | Release conversion Phase 4 (local) | Version bumped to 0.4.0 release candidate (first stable; 0.3.0 was a main-only milestone, never a stable release), changelog section prepared, tests read the current version dynamically, artifact built and clean installed-tree acceptance run locally; push, node1 live acceptance and tag/release still require separate approval |
+| 2026-12-14 | Release conversion Phase 3 (local) | Tag-only `.github/workflows/release.yml` (tag/VERSION/CHANGELOG check, guard, syntax, ShellCheck, full unit+integration suites, reproducible artifact, GitHub Release with changelog notes, no deployment), `scripts/build-release.sh` runtime-allowlist build with duplicate/forbidden-path/mode verification, `docs/RELEASING.md` release contract/checklist/manual fallback for the Actions billing lock, release-build tests for reproducibility, allowlist, modes, notes and fail-closed changelog/tag cases |
+| 2026-12-14 | Release conversion Phase 2 (local) | `install.sh`/`update.sh` wired to the release channel through a minimal hash-verified bootstrap loader (both helpers, embedded SHA256 enforced by tests): default latest stable, `--version` pin/rollback, explicit `--channel dev`, local clone without selection, installed tree never its own update source, positional update ref removed, stable no-op downloads/verifies before reporting, marker records channel/version/tag/ref, shared `bootstrap/installer-common.sh` extraction (guard duplicates 13 -> 11), `migrate.sh` documented and marked as local-only; mocked-GitHub integration tests in `tests/integration/test_release_install.sh` cover piped stable install, installed-tree stable update/no-op, pinned rollback, dev update and fail-closed no-release/checksum cases |
+| 2026-12-14 | Release conversion Phase 1 (local) | Shared `bootstrap/release-channel.sh` core added: default latest stable, `--version vX.Y.Z` pin, explicit `--channel dev`, legacy `NVM_REF` as dev/test hook only, env/CLI precedence and conflict refusal, draft/prerelease rejection, required release asset + `SHA256SUMS`, unique checksum entry, archive path/entry-type safety, extracted `VERSION` must match the tag, local-checkout detection that never treats the installed tree as its own update source; mocked-network unit tests in `tests/unit/test_release_channel.sh`. Not yet wired into `install.sh`/`update.sh` (Phase 2) |
+| 2026-12-14 | Release conversion Phase 0 (local) | Code guard added (`scripts/guard.py` + `guard.json`, warn 400 / fail 700, duplicate baseline capped at the exact current count with expiring installer allowlist entries until the shared bootstrap extraction); 918-line `vhost-adopt.sh` split into inspect/render/adopt/regenerate/delete modules without behavior change; integration tests share `tests/integration/helper.sh`; complete `ci.yml` and new `ci-guard.yml` prepared for manual workflow upload |

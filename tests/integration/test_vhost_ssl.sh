@@ -1,35 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-TEST_ROOT="$(mktemp -d)"
-trap 'rm -rf -- "$TEST_ROOT"' EXIT
-mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/certs/example.test"
-
-cat > "$TEST_ROOT/bin/nginx" <<'SH'
-#!/usr/bin/env bash
-[[ "${1:-}" == -t ]] || exit 2
-[[ "${FAKE_NGINX_FAIL:-0}" != 1 ]]
-SH
-cat > "$TEST_ROOT/bin/systemctl" <<'SH'
-#!/usr/bin/env bash
-[[ "$*" == 'reload nginx' ]]
-SH
-chmod +x "$TEST_ROOT/bin/nginx" "$TEST_ROOT/bin/systemctl"
-
-export PATH="$TEST_ROOT/bin:$PATH"
-export WEB_ROOT_BASE="$TEST_ROOT/www"
-export NGINX_SITES_AVAILABLE="$TEST_ROOT/nginx/available"
-export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
-export CERTBOT_LIVE_DIR="$TEST_ROOT/certs"
-export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
-WEB_OWNER="$(id -un)"
-export WEB_OWNER
-WEB_GROUP="$(id -gn)"
-export WEB_GROUP
-# shellcheck source=../../src/core/bootstrap.sh
-source "$ROOT_DIR/src/core/bootstrap.sh"
-ui_init
+# shellcheck source=helper.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/helper.sh"
+test_init_root
+mkdir -p "$TEST_ROOT/certs/example.test"
+test_fake_nginx_systemctl
+test_export_sandbox_env
+test_source_bootstrap
 
 printf '%s\\n' 'test certificate' > "$TEST_ROOT/certs/example.test/fullchain.pem"
 printf '%s\\n' 'test private key' > "$TEST_ROOT/certs/example.test/privkey.pem"
