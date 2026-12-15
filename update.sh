@@ -64,12 +64,16 @@ set -Eeuo pipefail
 # is fail-closed and unverified code is never sourced. To pin the
 # bootstrap as well as the payload, fetch this script from a release
 # tag and set NVM_BOOTSTRAP_REF to the same tag.
-NVM_RELEASE_CHANNEL_SHA256="5c296e72414523b0e05d33a157cc76960c6b1421f4b58ac9bfbb6d65790d1442"; NVM_INSTALLER_COMMON_SHA256="b630fd9b45559739c6d4daca1f5ab7c6c5feac47de2b845c2252ebe1a58fa176"
+NVM_RELEASE_CHANNEL_SHA256="858b3e30937909dba8ce28ca7935e2458fd1e41fef48acd412a3a6849066a8cb"; NVM_INSTALLER_COMMON_SHA256="b630fd9b45559739c6d4daca1f5ab7c6c5feac47de2b845c2252ebe1a58fa176"
 nvm_script="${BASH_SOURCE[0]:-}"; nvm_dir=""; [[ -f "$nvm_script" ]] && nvm_dir="$(cd -- "$(dirname -- "$nvm_script")" && pwd -P)"
+# Updater slug: NVM_REPO wins, else clone origin (https/ssh/scp
+# incl. SSH aliases), else default; helpers stay SHA256-verified.
+nvm_repo="${NVM_REPO:-}"; if [[ -z "$nvm_repo" ]]; then for nvm_probe in "$nvm_dir" "$PWD"; do [[ -n "$nvm_probe" && -d "$nvm_probe" ]] || continue; nvm_origin="$(git -C "$nvm_probe" remote get-url origin 2>/dev/null || true)"; nvm_repo="$(printf '%s' "$nvm_origin" | sed -E 's#/$##; s#\.git$##; s#/$##; s#^(https?|git)://github\.com/##; s#^ssh://[^/]+/##; s#^([^/@:]+@)?[^/:]+:##')"; [[ "$nvm_repo" =~ ^[A-Za-z0-9_.-]+/nginx-vhost-generator$ ]] && break; nvm_repo=""; done; fi
+nvm_repo="${nvm_repo:-maralexofficial/nginx-vhost-generator}"
 for nvm_helper in release-channel installer-common; do
     nvm_expected="$NVM_RELEASE_CHANNEL_SHA256"; [[ "$nvm_helper" == installer-common ]] && nvm_expected="$NVM_INSTALLER_COMMON_SHA256"
     # shellcheck disable=SC1090
-    if [[ -n "$nvm_dir" && -f "$nvm_dir/bootstrap/$nvm_helper.sh" && ! -L "$nvm_dir/bootstrap/$nvm_helper.sh" ]]; then source "$nvm_dir/bootstrap/$nvm_helper.sh"; else nvm_tmp="$(mktemp -d)" && curl --fail --silent --show-error --location "https://raw.githubusercontent.com/${NVM_REPO:-maralexofficial/nginx-vhost-generator}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/$nvm_helper.sh" -o "$nvm_tmp/$nvm_helper.sh" && [[ "$(sha256sum "$nvm_tmp/$nvm_helper.sh" 2>/dev/null | awk '{print $1}')" == "$nvm_expected" ]] && source "$nvm_tmp/$nvm_helper.sh" && rm -rf -- "$nvm_tmp" || { rm -rf -- "${nvm_tmp:-/nonexistent}"; printf '[FAIL] Could not load verified bootstrap/%s.sh (fail-closed).
+    if [[ -n "$nvm_dir" && -f "$nvm_dir/bootstrap/$nvm_helper.sh" && ! -L "$nvm_dir/bootstrap/$nvm_helper.sh" ]]; then source "$nvm_dir/bootstrap/$nvm_helper.sh"; else nvm_tmp="$(mktemp -d)" && curl --fail --silent --show-error --location "https://raw.githubusercontent.com/${nvm_repo}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/$nvm_helper.sh" -o "$nvm_tmp/$nvm_helper.sh" && [[ "$(sha256sum "$nvm_tmp/$nvm_helper.sh" 2>/dev/null | awk '{print $1}')" == "$nvm_expected" ]] && source "$nvm_tmp/$nvm_helper.sh" && rm -rf -- "$nvm_tmp" || { rm -rf -- "${nvm_tmp:-/nonexistent}"; printf '[FAIL] Could not load verified bootstrap/%s.sh (fail-closed).
 ' "$nvm_helper" >&2; exit 1; }; fi
 done
 
@@ -98,7 +102,7 @@ usage() {
     printf 'updates from that clone (development checkout) and downloads nothing.\n'
 }
 
-nvm_channel_init
+nvm_channel_init "$nvm_dir"
 nvm_channel_parse_args "$@"
 for arg in "${NVM_CHANNEL_REMAINING_ARGS[@]}"; do
     case "$arg" in

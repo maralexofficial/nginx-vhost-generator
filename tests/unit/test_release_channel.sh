@@ -73,8 +73,20 @@ curl() {
     esac
 }
 
+# Mock git: only `remote get-url origin` is used by the slug
+# derivation. Default is "no clone" so cases stay isolated from the
+# real checkout the tests run in.
+MOCK_GIT_ORIGIN=""
+MOCK_GIT_EXIT=1
+git() {
+    [[ "$MOCK_GIT_EXIT" == 0 ]] || return "$MOCK_GIT_EXIT"
+    printf '%s\n' "$MOCK_GIT_ORIGIN"
+}
+
 reset_case() {
     unset NVM_CHANNEL NVM_VERSION NVM_REF NVM_REPO
+    MOCK_GIT_ORIGIN=""
+    MOCK_GIT_EXIT=1
     : > "$MOCK_CURL_LOG"
 }
 
@@ -195,6 +207,51 @@ fi
 if ( init_case; nvm_channel_parse_args --channel= ) >/dev/null 2>&1; then
     fail 'empty --channel= should be refused'
 fi
+
+# --- Repository slug derivation from the clone origin ----------------
+
+slug_case() {
+    local origin="$1" expected="$2" label="$3"
+    reset_case
+    MOCK_GIT_ORIGIN="$origin"
+    MOCK_GIT_EXIT=0
+    nvm_channel_init "$TEST_ROOT"
+    assert_eq "$NVM_RELEASE_REPO" "$expected" "$label"
+}
+slug_case 'https://github.com/somefork/nginx-vhost-generator' \
+    'somefork/nginx-vhost-generator' 'https origin slug is derived'
+slug_case 'https://github.com/somefork/nginx-vhost-generator.git' \
+    'somefork/nginx-vhost-generator' 'https origin with .git suffix'
+slug_case 'git@github.com:somefork/nginx-vhost-generator.git' \
+    'somefork/nginx-vhost-generator' 'scp-style ssh origin slug is derived'
+slug_case 'git@github-maralex:somefork/nginx-vhost-generator.git' \
+    'somefork/nginx-vhost-generator' 'ssh alias host origin slug is derived'
+slug_case 'ssh://git@github.com-maralex/somefork/nginx-vhost-generator.git' \
+    'somefork/nginx-vhost-generator' 'ssh:// alias host origin slug is derived'
+slug_case 'https://github.com/somefork/other-project.git' \
+    'maralexofficial/nginx-vhost-generator' \
+    'unrelated repository origin falls back to the default'
+slug_case 'https://example.com/somefork/nginx-vhost-generator.git' \
+    'maralexofficial/nginx-vhost-generator' \
+    'non-GitHub https origin falls back to the default'
+slug_case 'not a url' \
+    'maralexofficial/nginx-vhost-generator' \
+    'unparseable origin falls back to the default'
+
+# Explicit NVM_REPO always wins over the clone origin.
+reset_case
+export NVM_REPO='explicit-owner/nginx-vhost-generator'
+MOCK_GIT_ORIGIN='git@github.com:somefork/nginx-vhost-generator.git'
+MOCK_GIT_EXIT=0
+nvm_channel_init "$TEST_ROOT"
+assert_eq "$NVM_RELEASE_REPO" 'explicit-owner/nginx-vhost-generator' \
+    'explicit NVM_REPO wins over the clone origin'
+
+# No clone / no origin: documented default.
+reset_case
+nvm_channel_init "$TEST_ROOT"
+assert_eq "$NVM_RELEASE_REPO" 'maralexofficial/nginx-vhost-generator' \
+    'no clone falls back to the documented default'
 
 # --- Local source detection ------------------------------------------
 

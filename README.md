@@ -186,7 +186,7 @@ Environment variables (all optional, shown with defaults):
 | `NVM_AUTO_INSTALL_DEPS` | (unset) | `true` installs missing dependencies (nginx, certbot, logrotate) from APT without asking; used by `install.sh`/`update.sh`/`migrate.sh` for automation |
 | `NVM_CHANNEL` | (unset = stable online, local from a clone) | `stable` or `dev` for `install.sh`/`update.sh`; CLI `--channel` wins |
 | `NVM_VERSION` | (unset) | Stable release pin `vX.Y.Z` for `install.sh`/`update.sh`; CLI `--version` wins |
-| `NVM_REPO` | `maralexofficial/nginx-vhost-generator` | GitHub `owner/repo` used for release/bootstrap downloads |
+| `NVM_REPO` | derived from the local clone's `origin`, else `maralexofficial/nginx-vhost-generator` | GitHub `owner/repo` used for release/bootstrap downloads; an explicit value always wins. Without it, installers run inside/near a clone derive the slug from `git remote get-url origin` (https/ssh/scp-style incl. SSH aliases); without a clone/origin the documented default is used |
 | `NVM_BOOTSTRAP_REF` | `main` | Ref for the hash-verified bootstrap helpers in the piped one-liner; set to a release tag to pin the bootstrap too |
 | `NVM_REF` | (unset) | Legacy dev/test hook: selects the dev channel with this ref; refused with Stable/`--version` |
 

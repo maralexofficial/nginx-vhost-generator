@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Repository slug derivation: without an explicit `NVM_REPO`,
+  `install.sh`/`update.sh` now derive the GitHub `owner/repo` slug
+  from the local clone's `origin` (`git remote get-url origin`,
+  https/ssh/scp-style including SSH host aliases) when run
+  inside/near a clone, for both the hash-verified bootstrap helper
+  download and the release download. An explicit `NVM_REPO` always
+  wins; without a clone/origin, or an origin that does not parse as
+  this project's GitHub repository, the documented default
+  `maralexofficial/nginx-vhost-generator` is used.
+
 ## [0.4.0] - release candidate
 
 First stable release. Version 0.3.0 was a main-only milestone and

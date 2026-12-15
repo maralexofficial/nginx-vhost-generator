@@ -33,8 +33,14 @@
 # entrypoint. Whenever this file changes, the embedded hash in both
 # entrypoints must be updated.
 #
+# Repository slug: explicit NVM_REPO wins; otherwise it is derived
+# from the local clone's origin (git remote get-url origin) when run
+# inside/near a clone, so forks/SSH-alias remotes use their own
+# repository. No clone/origin or unparseable origin: documented
+# default maralexofficial/nginx-vhost-generator.
+#
 # Interface:
-#   nvm_channel_init
+#   nvm_channel_init [START_DIR]
 #   nvm_channel_parse_args "$@"   # unknown args: NVM_CHANNEL_REMAINING_ARGS
 #   nvm_channel_normalize
 #   nvm_channel_selection_is_explicit
@@ -68,11 +74,62 @@ nvm_channel_success() { printf '[ OK ] %s\n' "$*"; }
 nvm_channel_warn() { printf '[WARN] %s\n' "$*" >&2; }
 nvm_channel_fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 
+# Print the owner/repo slug of a GitHub origin URL (https, git or
+# ssh://, and scp-style [user@]host:owner/repo including SSH host
+# aliases). Prints nothing for anything else, and only accepts this
+# project's repository name so an unrelated clone in the working
+# directory can never redirect the download.
+nvm_channel_slug_from_origin_url() {
+    local url="$1" path=""
+    url="${url%/}"
+    url="${url%.git}"
+    url="${url%/}"
+    case "$url" in
+        https://github.com/*|http://github.com/*|git://github.com/*)
+            path="${url#*github.com/}" ;;
+        ssh://*/*)
+            path="${url#ssh://}"
+            path="${path#*/}" ;;
+        *:*)
+            path="${url#*:}" ;;
+        *)
+            return 0 ;;
+    esac
+    if [[ "$path" =~ ^[A-Za-z0-9_.-]+/nginx-vhost-generator$ \
+        && "$path" != *".."* ]]; then
+        printf '%s' "$path"
+    fi
+}
+
+# nvm_channel_default_repo [START_DIR]
+# Explicit NVM_REPO wins; otherwise derive the slug from the origin
+# of a clone at START_DIR (the entrypoint's directory) or the
+# current directory; otherwise the documented default.
+nvm_channel_default_repo() {
+    local start_dir="${1:-}" dir origin slug
+    if [[ -n "${NVM_REPO:-}" ]]; then
+        printf '%s' "$NVM_REPO"
+        return 0
+    fi
+    if command -v git >/dev/null 2>&1; then
+        for dir in "$start_dir" "$PWD"; do
+            [[ -n "$dir" && -d "$dir" ]] || continue
+            origin="$(git -C "$dir" remote get-url origin 2>/dev/null || true)"
+            slug="$(nvm_channel_slug_from_origin_url "$origin")"
+            if [[ -n "$slug" ]]; then
+                printf '%s' "$slug"
+                return 0
+            fi
+        done
+    fi
+    printf '%s' "maralexofficial/nginx-vhost-generator"
+}
+
 nvm_channel_init() {
     NVM_RELEASE_CHANNEL="${NVM_CHANNEL:-}"
     NVM_RELEASE_VERSION_PIN="${NVM_VERSION:-}"
     NVM_RELEASE_REF="${NVM_REF:-main}"
-    NVM_RELEASE_REPO="${NVM_REPO:-maralexofficial/nginx-vhost-generator}"
+    NVM_RELEASE_REPO="$(nvm_channel_default_repo "${1:-}")"
     NVM_RELEASE_CHANNEL_EXPLICIT=false
     NVM_RELEASE_VERSION_EXPLICIT=false
     NVM_RELEASE_REF_EXPLICIT=false
