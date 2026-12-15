@@ -49,13 +49,13 @@ to the latest stable GitHub Release and fail closed without one.
 
 ## [0.3.0] - 2026-12-10
 
-Version 0.3.0 (Alex's decision 2026-12-10): the Phases 0–5 rework,
+Version 0.3.0 (project decision 2026-12-10): the Phases 0–5 rework,
 interactive dependency prompts and the nginx hard-requirement gate
 release as 0.3.0; MIT license confirmed.
 
 ### Added
 
-- Stub adjustment (Alex's decision 2026-12-10): the `# BEGIN NVM MANAGED
+- Stub adjustment (project decision 2026-12-10): the `# BEGIN NVM MANAGED
   TLS ... # END NVM MANAGED TLS` block in all six HTTPS stubs moved
   from directly after `server_name` to directly after the
   `access_log`/`error_log` lines and before the central error-page
@@ -151,7 +151,7 @@ release as 0.3.0; MIT license confirmed.
 - Dashboard extended: list, show, request certificate, enable HTTPS,
   adopt, regenerate, delete and ensure log rotation (11 entries).
 - `docs/LIVE-TEST.md`: checklist for the first real `nginx -t` on node1
-  (daylight, one SSH session; needs Alex's separate go-ahead).
+  (daylight, one SSH session; needs the maintainer's separate go-ahead).
 - `tests/unit/test_vhost_adopt.sh` and
   `tests/integration/test_vhost_adopt.sh` (adopt of hand-written and
   Certbot-touched configs, unrepresentable-directive refusal and

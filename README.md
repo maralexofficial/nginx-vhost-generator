@@ -442,11 +442,11 @@ shellcheck --severity=warning bin/nginx-vhost-generator bootstrap/*.sh scripts/*
 - [Certbot integration](docs/certbot-integration.md)
 - [TLS activation](docs/tls-activation.md)
 - [Releasing](docs/RELEASING.md) — stable release contract, checklist and manual fallback
-- [Live test checklist](docs/LIVE-TEST.md) — first real `nginx -t` on node1 (needs Alex's separate go-ahead in daylight, one SSH session)
+- [Live test checklist](docs/LIVE-TEST.md) — first real `nginx -t` on node1 (needs the maintainer's separate go-ahead in daylight, one SSH session)
 - [Changelog](CHANGELOG.md)
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Confirmed by Alex (2026-12-10); it matches
+MIT — see [LICENSE](LICENSE). Confirmed 2026-12-10; it matches
 his other tools (docker-watchdog, ntfy-send). It was not present in
 the repository before this rework.

@@ -3,7 +3,7 @@
 > **Not part of the automated test suite.** Run this by hand, in
 > daylight, with the 0.4.0 release candidate before tagging.
 > Everything happens
-> in **one single SSH session** — Alex gets an ntfy push for every SSH
+> in **one single SSH session** — the operator gets an ntfy push for every SSH
 > login/logout, so batch all steps into one session and do not open a
 > second one.
 >
