@@ -206,7 +206,19 @@ branch:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- install --version v0.4.0
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- install --channel dev
+```
+
+The dev channel never downloads a branch archive (that would need
+unauthenticated access and fails for private repositories): run it
+inside a local git clone, which is pulled fast-forward through its
+origin (deploy key / SSH alias) and installed from the local tree.
+Without a clone it fails closed with clone instructions:
+
+```bash
+git clone git@github.com:maralexofficial/nginx-vhost-generator.git
+cd nginx-vhost-generator
+sudo bash bootstrap.sh install --channel dev
+sudo bash bootstrap.sh update --channel dev
 ```
 
 From a checked-out clone, `sudo bash install.sh` without a
@@ -253,7 +265,8 @@ needs `--allow-downgrade`), and `--channel dev` explicitly follows
 under `/opt/nginx-vhost-generator/backup/<timestamp>/`, preserves
 `.env` and keeps user-edited stubs, installing the new version as
 `<name>.stub.new`. The ownership marker records channel, version and
-tag/ref. `migrate.sh` moves an existing clone checkout into the
+tag/ref/commit; a dev update with the same version but a new
+commit is a real update, not a no-op. `migrate.sh` moves an existing clone checkout into the
 canonical layout without touching VHosts; it is local-only, downloads
 nothing, and `update.sh` moves the migrated installation to Stable
 afterwards; `uninstall.sh` removes the tool (VHost

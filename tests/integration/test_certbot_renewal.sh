@@ -79,7 +79,8 @@ grep -q -x 'renew --dry-run --no-random-sleep-on-renew' "$CERTBOT_ARGV_LOG" || {
 }
 
 # --help lists the new command.
-"$ROOT_DIR/bin/nginx-vhost-generator" --help | grep -q -- '--check-renewal' || {
+help_output="$("$ROOT_DIR/bin/nginx-vhost-generator" --help)"
+[[ "$help_output" == *'--check-renewal'* ]] || {
     printf '%s\n' '--help should list --check-renewal.' >&2
     exit 1
 }

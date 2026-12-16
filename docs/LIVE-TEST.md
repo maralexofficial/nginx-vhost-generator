@@ -38,11 +38,23 @@ the open question from 2026-12-08.
 ## 2. Install the tool
 
 The stable release does not exist yet at this point, so install the
-candidate explicitly through the dev channel (never the default):
+candidate explicitly through the dev channel (never the default).
+The dev channel never downloads a branch archive: it runs inside a
+local git clone, pulls it fast-forward through its `origin`
+(deploy key / SSH alias) and installs from the local tree. Without
+a clone it fails closed with clone instructions. Clone first (the
+deploy key for this host must already be registered), then run
+the bootstrap inside the clone:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- install --channel dev
+git clone git@github.com:maralexofficial/nginx-vhost-generator.git
+cd nginx-vhost-generator
+sudo bash bootstrap.sh install --channel dev
 ```
+
+Later dev updates run the same way from inside the clone
+(`sudo bash bootstrap.sh update --channel dev`); a dev update with
+the same version but a new commit is a real update, not a no-op.
 
 Expected output ends with:
 
@@ -69,7 +81,8 @@ cat /etc/logrotate.d/nginx-vhosts
 
 `--list` prints `No managed VHosts found.` (the live VHosts are not
 managed yet — that is correct). The marker must record
-`channel=dev` and `ref=main` for the candidate install. The
+`channel=dev`, `ref=main` and the clone's `commit=` hash for the
+candidate install. The
 logrotate rule must exist and cover `/var/www/*/logs/*.log`.
 
 ## 3. Create a test VHost (no DNS needed)

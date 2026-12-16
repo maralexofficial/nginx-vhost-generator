@@ -13,31 +13,19 @@
 #   --version vX.Y.Z
 #       Exactly that stable GitHub Release (pin or rollback target).
 #   --channel dev
-#       The mutable main branch archive. This is the only normal way
-#       to follow main and always prints a development warning.
+#       The mutable main branch, from a local git clone only: the
+#       clone is pulled fast-forward through its origin (deploy key
+#       / SSH alias) and installed from the local tree. There is no
+#       unauthenticated branch-archive download; without a clone the
+#       dev channel fails closed. Always prints a warning.
 #   NVM_REF=<ref>
 #       Legacy dev/test hook. Setting it selects the dev channel with
 #       that ref; combining it with stable or --version is refused.
 #
 # If a stable release, asset or checksum cannot be resolved or
-# verified, every function here fails closed. Nothing in this file
-# writes to an installation directory; the caller owns staging cleanup
-# and decides what to do with the verified source tree.
-#
-# Loader contract for the entrypoints: source this file from
-# bootstrap/ next to the entrypoint when it runs from a local tree.
-# When the entrypoint is piped in via curl|bash there is no local
-# tree, so the entrypoint loader downloads this file from the same
-# repository (NVM_BOOTSTRAP_REF, default main) and sources it only
-# after verifying its SHA256 against the hash embedded in the
-# entrypoint. Whenever this file changes, the embedded hash in both
-# entrypoints must be updated.
-#
-# Repository slug: explicit NVM_REPO wins; otherwise it is derived
-# from the local clone's origin (git remote get-url origin) when run
-# inside/near a clone, so forks/SSH-alias remotes use their own
-# repository. No clone/origin or unparseable origin: documented
-# default maralexofficial/nginx-vhost-generator.
+# verified, every function here fails closed. Slug: NVM_REPO wins,
+# else clone origin, else maralexofficial/nginx-vhost-generator.
+# Whenever this file changes, update the SHA256 in bootstrap.sh.
 #
 # Interface:
 #   nvm_channel_init [START_DIR]
@@ -66,6 +54,9 @@ NVM_RELEASE_RESOLVED_VERSION=""
 NVM_RELEASE_RESOLVED_TAG=""
 # shellcheck disable=SC2034
 NVM_RELEASE_SOURCE_ROOT=""
+# shellcheck disable=SC2034
+NVM_RELEASE_RESOLVED_COMMIT=""
+NVM_CHANNEL_START_DIR=""
 # shellcheck disable=SC2034
 NVM_CHANNEL_REMAINING_ARGS=()
 
@@ -126,6 +117,7 @@ nvm_channel_default_repo() {
 }
 
 nvm_channel_init() {
+    NVM_CHANNEL_START_DIR="${1:-}"
     NVM_RELEASE_CHANNEL="${NVM_CHANNEL:-}"
     NVM_RELEASE_VERSION_PIN="${NVM_VERSION:-}"
     NVM_RELEASE_REF="${NVM_REF:-main}"
@@ -139,6 +131,7 @@ nvm_channel_init() {
     NVM_RELEASE_RESOLVED_VERSION=""
     NVM_RELEASE_RESOLVED_TAG=""
     NVM_RELEASE_SOURCE_ROOT=""
+    NVM_RELEASE_RESOLVED_COMMIT=""
     NVM_CHANNEL_REMAINING_ARGS=()
 }
 
@@ -218,77 +211,37 @@ nvm_channel_parse_args() {
     done
 }
 
-nvm_channel_describe() {
-    if [[ "$NVM_RELEASE_CHANNEL" == "dev" ]]; then
-        printf 'dev channel (ref %s, unverified)' "$NVM_RELEASE_REF"
-    elif [[ -n "$NVM_RELEASE_VERSION_PIN" ]]; then
-        printf 'stable release v%s (SHA256 verified)' "$NVM_RELEASE_VERSION_PIN"
-    else
-        printf 'latest stable release (SHA256 verified)'
-    fi
-}
-
 nvm_channel_sha256_of_file() {
     if command -v sha256sum >/dev/null 2>&1; then
         sha256sum "$1" | awk '{print $1}'
     elif command -v shasum >/dev/null 2>&1; then
         shasum -a 256 "$1" | awk '{print $1}'
     else
-        nvm_channel_fail "sha256sum (or shasum) is required to verify the stable release download."
+        nvm_channel_fail "sha256sum is required to verify the stable release archive (fail-closed)."
     fi
 }
 
-# Reject archives that could write outside the staging directory or
-# create links/devices during extraction. Only regular files and
-# directories below a relative path are accepted.
+# Reject archives with absolute paths, parent-directory components
+# or link entries before anything is extracted.
 nvm_channel_validate_archive() {
-    local archive="$1" listing verbose entry type_line
-    [[ -f "$archive" ]] || nvm_channel_fail "Downloaded archive is missing: $archive"
+    local archive="$1" entry listing
     listing="$(tar -tzf "$archive" 2>/dev/null)" \
-        || nvm_channel_fail "Downloaded archive is not a readable gzip tarball. Refusing to extract it (fail-closed)."
-    [[ -n "$listing" ]] || nvm_channel_fail "Downloaded archive is empty. Refusing to extract it (fail-closed)."
+        || nvm_channel_fail "Downloaded stable release archive is not a readable tar.gz (fail-closed)."
     while IFS= read -r entry; do
         [[ -n "$entry" ]] || continue
         case "$entry" in
-            /*|../*|*/../*|*/..|..)
-                nvm_channel_fail "Downloaded archive contains an unsafe path: $entry. Refusing to extract it (fail-closed)."
-                ;;
+            /*|../*|*/../*|*/..)
+                nvm_channel_fail "Unsafe entry in stable release archive: $entry (fail-closed)." ;;
         esac
     done <<< "$listing"
-    verbose="$(tar -tvzf "$archive" 2>/dev/null)" \
-        || nvm_channel_fail "Downloaded archive is not a readable gzip tarball. Refusing to extract it (fail-closed)."
-    while IFS= read -r type_line; do
-        [[ -n "$type_line" ]] || continue
-        case "${type_line:0:1}" in
-            -|d) ;;
-            *)
-                nvm_channel_fail "Downloaded archive contains an unsafe entry type. Refusing to extract it (fail-closed)."
-                ;;
-        esac
-    done <<< "$verbose"
+    if tar -tvzf "$archive" 2>/dev/null | grep -Eq '^[lh]'; then
+        nvm_channel_fail "Stable release archive contains link entries (fail-closed)."
+    fi
 }
 
-# nvm_channel_download_archive ARCHIVE_PATH STAGING_DIR
-# Downloads the selected source archive to ARCHIVE_PATH. Stable
-# downloads are checksum-verified before this function returns; dev
-# downloads are explicit, warned about and archive-safety checked.
 nvm_channel_download_archive() {
     local archive="$1" staging="$2"
     local repository="https://github.com/$NVM_RELEASE_REPO"
-    command -v curl >/dev/null 2>&1 || nvm_channel_fail "curl is required for online installation."
-    command -v tar >/dev/null 2>&1 || nvm_channel_fail "tar is required for online installation."
-    mkdir -p -- "$staging" "$(dirname -- "$archive")"
-
-    if [[ "$NVM_RELEASE_CHANNEL" == "dev" ]]; then
-        nvm_channel_warn "Dev channel: downloading ref $NVM_RELEASE_REF, unverified. This is a development state, not a release."
-        nvm_channel_info "Downloading Nginx VHost Manager from GitHub (dev channel, ref $NVM_RELEASE_REF)..."
-        curl --fail --silent --show-error --location \
-            "$repository/archive/$NVM_RELEASE_REF.tar.gz" -o "$archive" \
-            || nvm_channel_fail "Could not download the repository archive from GitHub (dev channel, ref $NVM_RELEASE_REF)."
-        nvm_channel_validate_archive "$archive"
-        return 0
-    fi
-
     local api_url api_json tag version asset asset_pattern
     local expected actual matches
     api_json="$staging/release.json"
@@ -359,10 +312,80 @@ nvm_channel_verify_source_version() {
     NVM_RELEASE_RESOLVED_VERSION="$found"
 }
 
+# nvm_channel_clone_root_in DIR: top level of the git clone
+# containing DIR, only when that tree is this project and has an
+# origin remote to pull through. Prints nothing otherwise.
+nvm_channel_clone_root_in() {
+    local dir="$1" root=""
+    [[ -n "$dir" && -d "$dir" ]] || return 0
+    command -v git >/dev/null 2>&1 || return 0
+    root="$(git -c safe.directory='*' -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
+    [[ -n "$root" ]] || return 0
+    git -c safe.directory="$root" -C "$root" remote get-url origin >/dev/null 2>&1 || return 0
+    if [[ -f "$root/bootstrap.sh" && -f "$root/bin/nginx-vhost-generator" \
+        && -f "$root/VERSION" && ! -f "$root/.nvm-install" ]]; then
+        printf '%s' "$root"
+    fi
+}
+
+# Pull the clone fast-forward through its origin (never a guessed
+# remote, so SSH aliases/deploy keys keep working). As root in a
+# clone owned by another user, pull as that owner.
+nvm_channel_pull_clone() {
+    local root="$1" owner_uid="" owner_name="" owner_home=""
+    if [[ "$(id -u)" == "0" ]] && command -v runuser >/dev/null 2>&1; then
+        owner_uid="$(stat -c %u "$root" 2>/dev/null || true)"
+        if [[ -n "$owner_uid" && "$owner_uid" != "0" ]]; then
+            owner_name="$(id -un "$owner_uid" 2>/dev/null || true)"
+            owner_home="$(getent passwd "$owner_uid" 2>/dev/null | cut -d: -f6)"
+            [[ -d "$owner_home" ]] || owner_home="$root"
+            if [[ -n "$owner_name" ]]; then
+                runuser -u "$owner_name" -- env HOME="$owner_home" \
+                    USER="$owner_name" LOGNAME="$owner_name" \
+                    git -c safe.directory="$root" -C "$root" \
+                    pull --ff-only origin "$NVM_RELEASE_REF"
+                return $?
+            fi
+        fi
+    fi
+    git -c safe.directory="$root" -C "$root" pull --ff-only origin "$NVM_RELEASE_REF"
+}
+
+# Dev channel: pull the local clone and use its tree. No clone
+# fails closed with instructions; nothing is downloaded as archive.
+nvm_channel_fetch_dev_clone() {
+    command -v git >/dev/null 2>&1 \
+        || nvm_channel_fail "git is required for the dev channel (main is pulled into a local clone, not downloaded as an archive). Aborting, nothing installed."
+    nvm_channel_warn "Dev channel: unverified development state (ref $NVM_RELEASE_REF), not a release; do not use it in production."
+    local root="" dir
+    for dir in "$NVM_CHANNEL_START_DIR" "$PWD"; do
+        root="$(nvm_channel_clone_root_in "$dir")"
+        [[ -n "$root" ]] && break
+    done
+    [[ -n "$root" ]] || nvm_channel_fail "Dev channel needs a local git clone: there is no unauthenticated archive download. Clone the repository, then run the bootstrap inside the clone:
+  git clone git@github.com:$NVM_RELEASE_REPO.git
+  cd ${NVM_RELEASE_REPO##*/}
+  sudo bash bootstrap.sh install --channel dev
+(Use your SSH alias instead of github.com when the deploy key is bound to one.) Aborting, nothing installed."
+    nvm_channel_info "Updating local clone $root through its origin (dev channel)..."
+    nvm_channel_pull_clone "$root" \
+        || nvm_channel_fail "git pull in $root failed (deploy key, network or local changes). Aborting, nothing installed."
+    NVM_RELEASE_RESOLVED_COMMIT="$(git -c safe.directory="$root" -C "$root" rev-parse HEAD 2>/dev/null || true)"
+    [[ "$NVM_RELEASE_RESOLVED_COMMIT" =~ ^[0-9a-f]{40}$ ]] \
+        || nvm_channel_fail "Could not resolve the clone commit in $root (fail-closed)."
+    nvm_channel_verify_source_version "$root"
+    NVM_RELEASE_SOURCE_ROOT="$root"
+}
+
 # nvm_channel_fetch_source STAGING_DIR
-# Downloads and extracts the selected archive below STAGING_DIR and
-# sets NVM_RELEASE_SOURCE_ROOT. The caller owns STAGING_DIR cleanup.
+# Stable: downloads and extracts the verified archive below
+# STAGING_DIR. Dev: pulls the local clone (STAGING_DIR unused).
+# Sets NVM_RELEASE_SOURCE_ROOT; caller owns STAGING_DIR cleanup.
 nvm_channel_fetch_source() {
+    if [[ "$NVM_RELEASE_CHANNEL" == "dev" ]]; then
+        nvm_channel_fetch_dev_clone
+        return 0
+    fi
     local staging="$1" archive="$1/nginx-vhost-generator.tar.gz"
     mkdir -p -- "$staging/source"
     nvm_channel_download_archive "$archive" "$staging"

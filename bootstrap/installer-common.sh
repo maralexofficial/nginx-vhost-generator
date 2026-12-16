@@ -103,12 +103,12 @@ nvm_installer_chmod_entrypoints() {
         "$1/bootstrap/installer-common.sh"
 }
 
-# nvm_installer_write_marker INSTALL_DIR SOURCE CHANNEL VERSION TAG REF
+# nvm_installer_write_marker INSTALL_DIR SOURCE CHANNEL VERSION TAG REF [COMMIT]
 # The marker proves ownership and records where the installed tree came
 # from. It never contains secrets. TAG/REF may be empty.
 nvm_installer_write_marker() {
     local install_dir="$1" source="$2" channel="$3" version="$4"
-    local tag="${5:-}" ref="${6:-}" marker="$1/.nvm-install"
+    local tag="${5:-}" ref="${6:-}" commit="${7:-}" marker="$1/.nvm-install"
     if [[ -e "$marker" || -L "$marker" ]]; then
         [[ -f "$marker" && ! -L "$marker" \
             && "$(head -n 1 "$marker")" == "nginx-vhost-generator:system:v1" ]] \
@@ -121,6 +121,7 @@ nvm_installer_write_marker() {
         printf 'version=%s\n' "$version"
         printf 'tag=%s\n' "$tag"
         printf 'ref=%s\n' "$ref"
+        printf 'commit=%s\n' "$commit"
     } > "$marker"
     chmod 0600 "$marker"
 }
@@ -242,6 +243,8 @@ nvm_installer_resolve_source() {
     SOURCE_TAG=""
     # shellcheck disable=SC2034
     SOURCE_REF=""
+    # shellcheck disable=SC2034
+    SOURCE_COMMIT=""
     if [[ -n "${NVM_CHANNEL:-}" || -n "${NVM_VERSION:-}" || -n "${NVM_REF:-}" ]]; then
         fail "Channel selection lives in bootstrap.sh: bash bootstrap.sh install|update [--channel stable|dev] [--version vX.Y.Z]"
     fi
@@ -262,6 +265,8 @@ nvm_installer_resolve_source() {
         SOURCE_TAG="${NVM_BOOTSTRAP_TAG:-}"
         # shellcheck disable=SC2034
         SOURCE_REF="${NVM_BOOTSTRAP_REF:-}"
+        # shellcheck disable=SC2034
+        SOURCE_COMMIT="${NVM_BOOTSTRAP_COMMIT:-}"
         return 0
     fi
     [[ -n "$script_path" && -f "$script_path" ]] \

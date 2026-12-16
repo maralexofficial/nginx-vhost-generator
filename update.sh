@@ -140,8 +140,16 @@ NEW_VERSION="$NVM_INSTALLER_SOURCE_VERSION"
 
 comparison="$(compare_versions "$INSTALLED_VERSION" "$NEW_VERSION")"
 if [[ "$comparison" == "0" ]]; then
-    info "Nginx VHost Manager is already up to date (${INSTALLED_VERSION})."
-    exit 0
+    # Dev/local trees move without a version bump: a different
+    # commit is a real update, the same commit is a no-op.
+    installed_commit="$(sed -n 's/^commit=//p' "$marker" | head -n 1)"
+    if [[ ( "$SOURCE_CHANNEL" == "dev" || "$SOURCE_CHANNEL" == "local" ) \
+        && -n "$SOURCE_COMMIT" && "$SOURCE_COMMIT" != "$installed_commit" ]]; then
+        info "Same version ${INSTALLED_VERSION}, new commit ${SOURCE_COMMIT:0:8} (was ${installed_commit:0:8}); updating."
+    else
+        info "Nginx VHost Manager is already up to date (${INSTALLED_VERSION})."
+        exit 0
+    fi
 fi
 if [[ "$comparison" == "1" && "$ALLOW_DOWNGRADE" != "true" ]]; then
     fail "Refusing to downgrade from ${INSTALLED_VERSION} to ${NEW_VERSION}. Pass --allow-downgrade (or set NVM_ALLOW_DOWNGRADE=true) only if you really mean it."
@@ -215,7 +223,7 @@ if [[ -n "$OLD_MANIFEST" ]]; then
 fi
 
 nvm_installer_chmod_entrypoints "$INSTALL_DIR"
-nvm_installer_write_marker "$INSTALL_DIR" "system" "$SOURCE_CHANNEL" "$NEW_VERSION" "$SOURCE_TAG" "$SOURCE_REF"
+nvm_installer_write_marker "$INSTALL_DIR" "system" "$SOURCE_CHANNEL" "$NEW_VERSION" "$SOURCE_TAG" "$SOURCE_REF" "$SOURCE_COMMIT"
 nvm_installer_write_stub_manifest "$INSTALL_DIR"
 nvm_installer_install_links "$INSTALL_DIR" "$BIN_DIR"
 install -d -o root -g root -m 0700 "$CONFIG_DIR"

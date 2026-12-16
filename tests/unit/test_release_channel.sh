@@ -299,16 +299,17 @@ fetch_case "$TEST_ROOT/staging-pinned" --version v0.3.1
 assert_eq "$NVM_RELEASE_RESOLVED_VERSION" 0.3.1 'pinned stable version resolves'
 assert_contains "$MOCK_CURL_LOG" '/releases/tags/v0.3.1' 'pinned API endpoint is used'
 
-# --- Dev download ------------------------------------------------------
+# --- Dev channel: local clone only, no archive -------------------------
 
-dev_archive="$TEST_ROOT/dev.tar.gz"
-make_payload 0.4.0 "$dev_archive" nginx-vhost-generator-main
-MOCK_DEV_ARCHIVE="$dev_archive"
-fetch_case "$TEST_ROOT/staging-dev" --channel dev \
-    >"$TEST_ROOT/dev.out" 2>"$TEST_ROOT/dev.err"
-assert_eq "$NVM_RELEASE_RESOLVED_VERSION" 0.4.0 'dev payload version is read'
-assert_contains "$TEST_ROOT/dev.err" 'Dev channel' 'dev download warns visibly'
-assert_contains "$MOCK_CURL_LOG" '/archive/main.tar.gz' 'dev downloads main archive'
+# Without a local clone the dev channel fails closed and never
+# downloads a branch archive.
+if ( fetch_case "$TEST_ROOT/staging-dev" --channel dev ) \
+    >"$TEST_ROOT/dev.out" 2>"$TEST_ROOT/dev.err"; then
+    fail 'dev without a local clone must fail closed'
+fi
+assert_contains "$TEST_ROOT/dev.err" 'Dev channel' 'dev warns visibly'
+assert_contains "$TEST_ROOT/dev.err" 'local git clone' 'dev explains clone requirement'
+assert_not_contains "$MOCK_CURL_LOG" '/archive/' 'dev never downloads a branch archive'
 
 # --- Fail-closed stable cases ------------------------------------------
 

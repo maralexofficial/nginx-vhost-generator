@@ -18,7 +18,8 @@ set -Eeuo pipefail
 #   --version vX.Y.Z
 #       Exactly that stable GitHub Release (pin or rollback).
 #   --channel dev
-#       The mutable main branch (development only, warned about).
+#       Main from a local git clone, pulled through its origin
+#       (deploy key / SSH alias); no archive download, warned.
 #   local checkout without a selection
 #       Uses that checkout and downloads nothing.
 #   migrate
@@ -54,7 +55,7 @@ esac
 # there is one, otherwise download it and source it only after
 # SHA256 verification against the hash embedded below (fail-closed).
 # Whenever bootstrap/release-channel.sh changes, update this hash.
-NVM_RELEASE_CHANNEL_SHA256="858b3e30937909dba8ce28ca7935e2458fd1e41fef48acd412a3a6849066a8cb"
+NVM_RELEASE_CHANNEL_SHA256="591bca30c72aee473f56fb751566e75e989e2075f22f9f0b5bb39b022af78320"
 nvm_script="${BASH_SOURCE[0]:-}"
 nvm_dir=""
 [[ -n "$nvm_script" && -f "$nvm_script" ]] \
@@ -120,6 +121,7 @@ trap cleanup EXIT
 if ! nvm_channel_selection_is_explicit && [[ -n "$local_root" ]]; then
     source_root="$local_root"
     channel="local"; version=""; tag=""; ref=""
+    commit="$(git -c safe.directory='*' -C "$source_root" rev-parse HEAD 2>/dev/null || true)"
     printf '[INFO] Using local source tree: %s (development checkout; use --channel stable or --version vX.Y.Z to download a release instead).\n' "$source_root"
 else
     staging="$(mktemp -d)"
@@ -130,6 +132,7 @@ else
     tag="$NVM_RELEASE_RESOLVED_TAG"
     ref=""
     [[ "$channel" == dev ]] && ref="$NVM_RELEASE_REF"
+    commit="$NVM_RELEASE_RESOLVED_COMMIT"
 fi
 
 # Selection consumed: never forward channel options or env, so the
@@ -140,4 +143,5 @@ NVM_BOOTSTRAP_CHANNEL="$channel" \
 NVM_BOOTSTRAP_VERSION="$version" \
 NVM_BOOTSTRAP_TAG="$tag" \
 NVM_BOOTSTRAP_REF="$ref" \
+NVM_BOOTSTRAP_COMMIT="$commit" \
     bash "$source_root/$mode.sh" "${remaining[@]}"

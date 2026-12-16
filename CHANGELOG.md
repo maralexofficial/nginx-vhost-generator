@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Dev channel aligned with the wireguard-installer pattern: it no
+  longer downloads an unauthenticated `main.tar.gz` archive (404 for
+  private repositories). It runs inside a local git clone, pulls it
+  fast-forward through its origin (deploy key / SSH alias) and
+  installs from the local tree; without a clone it fails closed.
+  The ownership marker records the commit, so a same-version dev
+  update with a new commit is a real update instead of a no-op.
+
 - CLI argument limits for `--create`/`--adopt` raised to 64: the
   full-parameter one-liner with every toggle exceeds the previous
   limits (19/11) and was refused with usage output.
