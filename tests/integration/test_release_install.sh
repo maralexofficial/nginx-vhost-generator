@@ -53,6 +53,12 @@ case "$request_url" in
     https://raw.githubusercontent.com/*/bootstrap/release-channel.sh)
         cp -- "$MOCK_BOOTSTRAP_DIR/release-channel.sh" "$output_file"
         ;;
+    https://raw.githubusercontent.com/*/bootstrap/release-fetch.sh)
+        cp -- "$MOCK_BOOTSTRAP_DIR/release-fetch.sh" "$output_file"
+        ;;
+    https://raw.githubusercontent.com/*/bootstrap/release-dev-clone.sh)
+        cp -- "$MOCK_BOOTSTRAP_DIR/release-dev-clone.sh" "$output_file"
+        ;;
     https://raw.githubusercontent.com/*/bootstrap/installer-common.sh)
         cp -- "$MOCK_BOOTSTRAP_DIR/installer-common.sh" "$output_file"
         ;;
@@ -157,7 +163,7 @@ backup_count() {
 
 # --- Embedded bootstrap hashes must match the shipped helpers --------
 for script in bootstrap.sh; do
-    for helper in release-channel; do
+    for helper in release-channel release-fetch release-dev-clone; do
         var="NVM_$(printf '%s' "$helper" | tr 'a-z-' 'A-Z_')_SHA256"
         embedded="$(sed -n "s/.*$var=\"\([0-9a-f]*\)\".*/\1/p" "$ROOT_DIR/$script" | head -n 1)"
         actual="$(sha256sum "$ROOT_DIR/bootstrap/$helper.sh" | awk '{print $1}')"
@@ -201,6 +207,8 @@ cat "$ROOT_DIR/bootstrap.sh" | bash -s -- install >"$TEST_ROOT/stable-install.ou
 assert_contains "$INSTALL_DIR/.nvm-install" 'channel=stable' 'stable marker channel'
 assert_contains "$INSTALL_DIR/.nvm-install" 'tag=v0.4.0' 'stable marker tag'
 [[ -f "$INSTALL_DIR/bootstrap/release-channel.sh" ]] || fail 'installed release helper missing'
+[[ -f "$INSTALL_DIR/bootstrap/release-fetch.sh" ]] || fail 'installed release fetch helper missing'
+[[ -f "$INSTALL_DIR/bootstrap/release-dev-clone.sh" ]] || fail 'installed release dev-clone helper missing'
 [[ -f "$INSTALL_DIR/bootstrap/installer-common.sh" ]] || fail 'installed installer helper missing'
 [[ -x "$INSTALL_DIR/bin/nginx-vhost-generator" ]] || fail 'installed CLI not executable'
 [[ -L "$BIN_DIR/nginx-vhost-generator" ]] || fail 'CLI symlink missing'
@@ -209,6 +217,8 @@ assert_contains "$INSTALL_DIR/.nvm-install" 'tag=v0.4.0' 'stable marker tag'
     || fail 'installed CLI --version via symlink'
 "$BIN_DIR/nginx-vhost-generator" --list >/dev/null || fail 'installed CLI --list'
 assert_contains "$MOCK_CURL_LOG" '/bootstrap/release-channel.sh' 'piped loader downloads helper'
+assert_contains "$MOCK_CURL_LOG" '/bootstrap/release-fetch.sh' 'piped loader downloads fetch helper'
+assert_contains "$MOCK_CURL_LOG" '/bootstrap/release-dev-clone.sh' 'piped loader downloads dev-clone helper'
 assert_contains "$MOCK_CURL_LOG" '/releases/latest' 'stable install resolves latest'
 assert_contains "$MOCK_CURL_LOG" '/releases/download/v0.4.0/SHA256SUMS' 'stable install downloads sums'
 assert_not_contains "$MOCK_CURL_LOG" '/archive/' 'stable install never downloads a branch'

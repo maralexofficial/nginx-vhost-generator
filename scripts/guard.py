@@ -4,8 +4,8 @@
 Checks a repository tree for violations of the development standard
 (small files, one responsibility per file, no duplicated mechanics):
 
-  a) File size: warn above ``warn_lines`` (default 400),
-     fail above ``fail_lines`` (default 700).
+  a) File size: warn above ``warn_lines`` (default 250),
+     fail above ``fail_lines`` (default 400).
   b) God-file signals (heuristics, see ``god_signals``): many top-level
      functions/classes, many route registrations, many SQL statements
      in one file. Two or more signals = failure, one = warning.
@@ -17,8 +17,8 @@ Checks a repository tree for violations of the development standard
 Configuration: optional ``guard.json`` in the repo root:
 
     {
-      "warn_lines": 400,
-      "fail_lines": 700,
+      "warn_lines": 250,
+      "fail_lines": 400,
       "duplicate_window": 8,
       "duplicate_fail_blocks": 5,
       "todo_limit": null,
@@ -58,8 +58,8 @@ DEFAULT_IGNORE = [
     "package-lock.json", "composer.lock", "*.lock",
 ]
 DEFAULTS = {
-    "warn_lines": 400,
-    "fail_lines": 700,
+    "warn_lines": 250,
+    "fail_lines": 400,
     "god_function_limit": 25,
     "god_route_limit": 15,
     "god_sql_limit": 20,

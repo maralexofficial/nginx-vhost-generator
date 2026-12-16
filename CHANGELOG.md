@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Guard thresholds lowered to warn 250 / fail 400 lines. The three
+  files above the new fail threshold were split by responsibility
+  with behavior preserved: `vhost-adopt.sh` into orchestration plus
+  `vhost-adopt-plan.sh`/`vhost-adopt-apply.sh`,
+  `bootstrap/release-channel.sh` into selection plus
+  `release-fetch.sh`/`release-dev-clone.sh` (`bootstrap.sh`
+  downloads and SHA256-verifies all three when piped), and the adopt
+  integration test into sourced scenario fragments behind the same
+  `test_vhost_adopt.sh` entry point.
 - Split `vhost-adopt-inspect.sh` (507 lines) by responsibility into
   `vhost-inspect-detect.sh`, `vhost-inspect-placeholders.sh` and
   `vhost-inspect-compare.sh`; behavior unchanged.

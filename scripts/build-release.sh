@@ -91,6 +91,8 @@ ENTRYPOINTS=(
     migrate.sh
     uninstall.sh
     bootstrap/release-channel.sh
+    bootstrap/release-fetch.sh
+    bootstrap/release-dev-clone.sh
     bootstrap/installer-common.sh
 )
 

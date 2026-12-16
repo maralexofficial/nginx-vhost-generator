@@ -45,6 +45,10 @@ source "${APP_ROOT}/src/modules/vhost-inspect-placeholders.sh"
 source "${APP_ROOT}/src/modules/vhost-inspect-compare.sh"
 # shellcheck source=../modules/vhost-adopt-render.sh
 source "${APP_ROOT}/src/modules/vhost-adopt-render.sh"
+# shellcheck source=../modules/vhost-adopt-plan.sh
+source "${APP_ROOT}/src/modules/vhost-adopt-plan.sh"
+# shellcheck source=../modules/vhost-adopt-apply.sh
+source "${APP_ROOT}/src/modules/vhost-adopt-apply.sh"
 # shellcheck source=../modules/vhost-adopt.sh
 source "${APP_ROOT}/src/modules/vhost-adopt.sh"
 # shellcheck source=../modules/vhost-regenerate.sh

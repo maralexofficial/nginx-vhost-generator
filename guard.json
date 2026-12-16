@@ -18,8 +18,8 @@
   ],
   "duplicate_fail_blocks": 6,
   "duplicate_window": 8,
-  "fail_lines": 700,
+  "fail_lines": 400,
   "ignore": [],
   "todo_limit": null,
-  "warn_lines": 400
+  "warn_lines": 250
 }

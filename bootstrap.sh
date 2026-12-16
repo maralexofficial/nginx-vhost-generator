@@ -52,10 +52,13 @@ case "$mode" in
 esac
 
 # Load the channel core: from the local tree next to this script when
-# there is one, otherwise download it and source it only after
-# SHA256 verification against the hash embedded below (fail-closed).
-# Whenever bootstrap/release-channel.sh changes, update this hash.
-NVM_RELEASE_CHANNEL_SHA256="591bca30c72aee473f56fb751566e75e989e2075f22f9f0b5bb39b022af78320"
+# there is one, otherwise download its three modules and source them
+# only after SHA256 verification against the hashes embedded below
+# (fail-closed). Whenever a bootstrap/release-*.sh file changes,
+# update its hash here.
+NVM_RELEASE_CHANNEL_SHA256="389d37d3786c332c886d98643120ccb10ad6b99eae0eea6ca9d10db403cfb804"
+NVM_RELEASE_FETCH_SHA256="c2185b3c0f93ac99e5da7898354ed26cfd91019e7dacfffb0a50e183f33c8994"
+NVM_RELEASE_DEV_CLONE_SHA256="54618b5c47844b3910cc0c2b6a9e2528274910b4886e03702c3a4e6a411a2f2d"
 nvm_script="${BASH_SOURCE[0]:-}"
 nvm_dir=""
 [[ -n "$nvm_script" && -f "$nvm_script" ]] \
@@ -72,17 +75,28 @@ if [[ -z "$nvm_repo" ]]; then
 fi
 nvm_repo="${nvm_repo:-maralexofficial/nginx-vhost-generator}"
 if [[ -n "$nvm_dir" && -f "$nvm_dir/bootstrap/release-channel.sh" \
-    && ! -L "$nvm_dir/bootstrap/release-channel.sh" ]]; then
+    && ! -L "$nvm_dir/bootstrap/release-channel.sh" \
+    && -f "$nvm_dir/bootstrap/release-fetch.sh" \
+    && ! -L "$nvm_dir/bootstrap/release-fetch.sh" \
+    && -f "$nvm_dir/bootstrap/release-dev-clone.sh" \
+    && ! -L "$nvm_dir/bootstrap/release-dev-clone.sh" ]]; then
     # shellcheck disable=SC1091
     source "$nvm_dir/bootstrap/release-channel.sh"
 else
     nvm_tmp="$(mktemp -d)"
     trap 'rm -rf -- "$nvm_tmp"' EXIT
-    curl --fail --silent --show-error --location \
-        "https://raw.githubusercontent.com/${nvm_repo}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/release-channel.sh" \
-        -o "$nvm_tmp/release-channel.sh" \
-        && [[ "$(sha256sum "$nvm_tmp/release-channel.sh" 2>/dev/null | awk '{print $1}')" == "$NVM_RELEASE_CHANNEL_SHA256" ]] \
-        || fail "Could not load verified bootstrap/release-channel.sh (fail-closed)."
+    for nvm_module in release-channel release-fetch release-dev-clone; do
+        case "$nvm_module" in
+            release-channel) nvm_expected="$NVM_RELEASE_CHANNEL_SHA256" ;;
+            release-fetch) nvm_expected="$NVM_RELEASE_FETCH_SHA256" ;;
+            release-dev-clone) nvm_expected="$NVM_RELEASE_DEV_CLONE_SHA256" ;;
+        esac
+        curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/${nvm_repo}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/${nvm_module}.sh" \
+            -o "$nvm_tmp/${nvm_module}.sh" \
+            && [[ "$(sha256sum "$nvm_tmp/${nvm_module}.sh" 2>/dev/null | awk '{print $1}')" == "$nvm_expected" ]] \
+            || fail "Could not load verified bootstrap/${nvm_module}.sh (fail-closed)."
+    done
     # shellcheck disable=SC1090
     source "$nvm_tmp/release-channel.sh"
 fi

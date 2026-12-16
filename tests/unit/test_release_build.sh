@@ -48,6 +48,7 @@ listing="$(tar -tzf "$TEST_ROOT/dist1/$ASSET")"
     || fail "release artifact contains duplicate entries"
 for required in VERSION install.sh update.sh migrate.sh uninstall.sh \
     bin/nginx-vhost-generator bootstrap/release-channel.sh \
+    bootstrap/release-fetch.sh bootstrap/release-dev-clone.sh \
     bootstrap/installer-common.sh docs/RELEASING.md; do
     assert_contains "$listing" "$TOP_DIR/$required"
 done
@@ -64,6 +65,7 @@ if printf '%s\n' "$verbose" | awk '$1 ~ /[st]/ { found=1 } END { exit !found }';
 fi
 for entrypoint in install.sh update.sh migrate.sh uninstall.sh \
     bin/nginx-vhost-generator bootstrap/release-channel.sh \
+    bootstrap/release-fetch.sh bootstrap/release-dev-clone.sh \
     bootstrap/installer-common.sh; do
     printf '%s\n' "$verbose" | grep -E "^-rwxr-xr-x .* $TOP_DIR/$entrypoint\$" >/dev/null \
         || fail "entrypoint is not 0755 in artifact: $entrypoint"

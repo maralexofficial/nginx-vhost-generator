@@ -45,7 +45,9 @@
 | Path | Responsibility |
 |---|---|
 | `bin/nginx-vhost-generator` | CLI entry point, argument parsing, exit codes |
-| `bootstrap/release-channel.sh` | Shared release-channel core for `install.sh`/`update.sh`: stable/dev/version selection, GitHub Release resolution, SHA256 + archive-safety + payload-VERSION verification, fail-closed without a main fallback |
+| `bootstrap/release-channel.sh` | Release-channel selection for `bootstrap.sh`: stable/dev/version selection and validation, repository slug resolution; sources the two fetch modules below (all three SHA256-verified by `bootstrap.sh` when downloaded), fail-closed without a main fallback |
+| `bootstrap/release-fetch.sh` | Stable fetching: GitHub Release resolution/download, SHA256 + archive-safety + payload-VERSION verification |
+| `bootstrap/release-dev-clone.sh` | Dev fetching: local clone detection, fast-forward pull through clone origin, fetch dispatch, local-source detection |
 | `scripts/build-release.sh` | Reproducible stable artifact build from an explicit runtime allowlist; tag/VERSION/CHANGELOG verification, normalized modes, `SHA256SUMS`, changelog release notes |
 | `bootstrap/installer-common.sh` | Shared installer mechanics for `install.sh`/`update.sh`/`migrate.sh`: traps, root/path validation, source resolution/validation, copy, marker with channel/version/tag/ref, stub manifest, links, optional dependencies |
 | `src/core/bootstrap.sh` | Sourcing order, help text, interactive dashboard |
@@ -69,7 +71,9 @@
 | `src/modules/vhost-inspect-placeholders.sh` | Placeholder and option-marker reading from existing configs |
 | `src/modules/vhost-inspect-compare.sh` | Adopt comparison: normalization, intended-change rewrites, unrepresentable-directive detection |
 | `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation, atomic replace with rollback, site-directory alignment |
-| `src/modules/vhost-adopt.sh` | `--adopt` orchestration: plan, diff, confirmation, backup, directory move, config replacement |
+| `src/modules/vhost-adopt.sh` | `--adopt` orchestration: argument parsing, preflight (managed/foreign-VHost refusal), placeholder reading, phase dispatch |
+| `src/modules/vhost-adopt-plan.sh` | Adopt planning: type resolution (incl. custom stubs), toggleable-option merge, TLS check, site/target directory and ACME webroot resolution |
+| `src/modules/vhost-adopt-apply.sh` | Adopt apply: candidate rendering, unrepresentable-directive refusal, plan/diff, confirmation, backup, config replacement, directory move, validation, reload, rollback |
 | `src/modules/vhost-regenerate.sh` | `--regenerate`: re-render managed VHosts from stubs, diff first, backup before replacement |
 | `src/modules/vhost-delete.sh` | `--delete`: managed VHosts only, backup first, disable, remove config and site directory |
 | `src/templates/*.stub` | User-editable VHost stubs, one per type and protocol block (`.http.stub` + `.https.stub`) |
@@ -77,7 +81,7 @@
 | `/etc/nginx-vhost-generator/stubs/` (runtime, not in repo) | Operator-defined custom stub types: `<name>.http.stub` + `<name>.https.stub` (required), optional `locations/<name>.stub`; created by the installer, preserved by updates |
 | `tests/unit/` | Unit tests (helpers, validation, Certbot, stubs, adopt) |
 | `tests/integration/` | Isolated integration tests with mocked `nginx`/`systemctl` (create, TLS, list, adopt, install); shared sandbox setup in `helper.sh` |
-| `scripts/guard.py`, `guard.json` | Code-structure guard: warn above 400 lines, fail above 700, god-file signals and duplicate blocks |
+| `scripts/guard.py`, `guard.json` | Code-structure guard: warn above 250 lines, fail above 400, god-file signals and duplicate blocks |
 | `docs/` | `certbot-integration.md`, `tls-activation.md`, `LIVE-TEST.md`, this file |
 | `VERSION`, `CHANGELOG.md`, `LICENSE` | Version (0.4.0), changelog (Keep a Changelog), MIT license |
 | `install.sh`, `update.sh`, `migrate.sh`, `uninstall.sh` | Docker-watchdog-style packaging: canonical install under `/opt/nginx-vhost-generator`, CLI symlink, config in `/etc/nginx-vhost-generator`; `update.sh` keeps user-edited stubs via `.stub-manifest` |

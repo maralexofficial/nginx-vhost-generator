@@ -26,6 +26,8 @@ nvm_installer_require_source_files() {
         migrate.sh \
         uninstall.sh \
         bootstrap/release-channel.sh \
+        bootstrap/release-fetch.sh \
+        bootstrap/release-dev-clone.sh \
         bootstrap/installer-common.sh \
         src/core/config.sh \
         src/core/helpers.sh \
@@ -102,6 +104,8 @@ nvm_installer_chmod_entrypoints() {
         "$1/migrate.sh" \
         "$1/uninstall.sh" \
         "$1/bootstrap/release-channel.sh" \
+        "$1/bootstrap/release-fetch.sh" \
+        "$1/bootstrap/release-dev-clone.sh" \
         "$1/bootstrap/installer-common.sh"
 }
 

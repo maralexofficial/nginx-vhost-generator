@@ -258,7 +258,8 @@ assert_eq "$NVM_RELEASE_REPO" 'maralexofficial/nginx-vhost-generator' \
 local_tree="$TEST_ROOT/local-tree"
 mkdir -p "$local_tree/bin" "$local_tree/bootstrap"
 for f in bin/nginx-vhost-generator .env.example VERSION install.sh \
-    update.sh migrate.sh uninstall.sh bootstrap/release-channel.sh; do
+    update.sh migrate.sh uninstall.sh bootstrap/release-channel.sh \
+    bootstrap/release-fetch.sh bootstrap/release-dev-clone.sh; do
     printf 'fixture\n' > "$local_tree/$f"
 done
 init_case
