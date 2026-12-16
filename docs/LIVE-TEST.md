@@ -40,7 +40,7 @@ The stable release does not exist yet at this point, so install the
 candidate explicitly through the dev channel (never the default):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash -s -- --channel dev
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- install --channel dev
 ```
 
 Expected output ends with:

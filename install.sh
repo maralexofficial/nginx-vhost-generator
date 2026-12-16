@@ -48,26 +48,21 @@ set -Eeuo pipefail
 # is installed without the user explicitly confirming it. No secret
 # is written to any log.
 
-# Shared bootstrap loader (deliberately minimal inline code): source
-# bootstrap/release-channel.sh from the local tree next to this script
-# when there is one (clone or downloaded copy -- same provenance as
-# the script itself). Piped in via curl|bash there is no local tree,
-# so download the helper from the same repository
-# (NVM_BOOTSTRAP_REF, default main) and source it only after
-# verifying its SHA256 against the hash embedded below; any failure
-# is fail-closed and unverified code is never sourced. To pin the
-# bootstrap as well as the payload, fetch this script from a release
-# tag and set NVM_BOOTSTRAP_REF to the same tag.
-NVM_RELEASE_CHANNEL_SHA256="858b3e30937909dba8ce28ca7935e2458fd1e41fef48acd412a3a6849066a8cb"; NVM_INSTALLER_COMMON_SHA256="b630fd9b45559739c6d4daca1f5ab7c6c5feac47de2b845c2252ebe1a58fa176"
-nvm_script="${BASH_SOURCE[0]:-}"; nvm_dir=""; [[ -f "$nvm_script" ]] && nvm_dir="$(cd -- "$(dirname -- "$nvm_script")" && pwd -P)"
-# Installer slug: NVM_REPO wins, else clone origin (https/ssh/scp
-# incl. SSH aliases), else default; helpers stay SHA256-verified.
-nvm_repo="${NVM_REPO:-}"; if [[ -z "$nvm_repo" ]]; then for nvm_probe in "$nvm_dir" "$PWD"; do [[ -n "$nvm_probe" && -d "$nvm_probe" ]] || continue; nvm_origin="$(git -C "$nvm_probe" remote get-url origin 2>/dev/null || true)"; nvm_repo="$(printf '%s' "$nvm_origin" | sed -E 's#/$##; s#\.git$##; s#/$##; s#^(https?|git)://github\.com/##; s#^ssh://[^/]+/##; s#^([^/@:]+@)?[^/:]+:##')"; [[ "$nvm_repo" =~ ^[A-Za-z0-9_.-]+/nginx-vhost-generator$ ]] && break; nvm_repo=""; done; fi
-nvm_repo="${nvm_repo:-maralexofficial/nginx-vhost-generator}"; for nvm_helper in release-channel installer-common; do nvm_expected="$NVM_RELEASE_CHANNEL_SHA256"; [[ "$nvm_helper" == installer-common ]] && nvm_expected="$NVM_INSTALLER_COMMON_SHA256"
-    # shellcheck disable=SC1090
-    if [[ -n "$nvm_dir" && -f "$nvm_dir/bootstrap/$nvm_helper.sh" && ! -L "$nvm_dir/bootstrap/$nvm_helper.sh" ]]; then source "$nvm_dir/bootstrap/$nvm_helper.sh"; else nvm_tmp="$(mktemp -d)" && curl --fail --silent --show-error --location "https://raw.githubusercontent.com/${nvm_repo}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/$nvm_helper.sh" -o "$nvm_tmp/$nvm_helper.sh" && [[ "$(sha256sum "$nvm_tmp/$nvm_helper.sh" 2>/dev/null | awk '{print $1}')" == "$nvm_expected" ]] && source "$nvm_tmp/$nvm_helper.sh" && rm -rf -- "$nvm_tmp" || { rm -rf -- "${nvm_tmp:-/nonexistent}"; printf '[FAIL] Could not load verified bootstrap/%s.sh (fail-closed).
-' "$nvm_helper" >&2; exit 1; }; fi
-done
+# Local-tree-only entrypoint: channel logic lives in bootstrap.sh.
+# Piped in alone (curl|bash) there is no local tree, so refuse and
+# point at the bootstrap instead of downloading anything here.
+nvm_script="${BASH_SOURCE[0]:-}"
+nvm_dir=""
+[[ -n "$nvm_script" && -f "$nvm_script" ]] \
+    && nvm_dir="$(cd -- "$(dirname -- "$nvm_script")" && pwd -P)"
+if [[ -z "$nvm_dir" || ! -f "$nvm_dir/bootstrap/installer-common.sh" \
+    || -L "$nvm_dir/bootstrap/installer-common.sh" ]]; then
+    printf '[FAIL] install.sh is local-tree-only and must not be piped alone. Use the bootstrap: curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- %s
+' "install" >&2
+    exit 1
+fi
+# shellcheck disable=SC1091
+source "$nvm_dir/bootstrap/installer-common.sh"
 
 INSTALL_DIR="${NVM_INSTALL_DIR:-/opt/nginx-vhost-generator}"
 BIN_DIR="${NVM_BIN_DIR:-/usr/local/bin}"
@@ -83,24 +78,22 @@ nvm_installer_traps "Installation"
 
 
 usage() {
-    printf 'Usage: bash install.sh [--channel stable|dev] [--version vX.Y.Z]\n'
-    printf '  --channel stable  Install the latest stable GitHub Release (default).\n'
-    printf '  --channel dev     Install the mutable main branch (development only).\n'
-    printf '  --version vX.Y.Z  Install exactly this stable release.\n'
-    printf 'Environment: NVM_CHANNEL, NVM_VERSION, NVM_REPO, NVM_BOOTSTRAP_REF.\n'
-    printf 'Running from a local clone without a channel/version selection\n'
-    printf 'installs from that clone (development checkout) and downloads nothing.\n'
+    printf 'Usage: bash install.sh
+'
+    printf 'Local-tree-only installer; channel selection lives in bootstrap.sh:
+'
+    printf '  bash bootstrap.sh install [--channel stable|dev] [--version vX.Y.Z]
+'
 }
 
-nvm_channel_init "$nvm_dir"
-nvm_channel_parse_args "$@"
-for arg in "${NVM_CHANNEL_REMAINING_ARGS[@]}"; do
+for arg in "$@"; do
     case "$arg" in
         -h|--help) usage; exit 0 ;;
+        --channel|--channel=*|--version|--version=*)
+            fail "Channel selection lives in bootstrap.sh: bash bootstrap.sh install $arg" ;;
         *) fail "Unknown option: $arg. See install.sh --help." ;;
     esac
 done
-nvm_channel_normalize
 
 nvm_installer_require_linux_root "system-wide installer" "install.sh" "$INSTALL_DIR" "$BIN_DIR" "$CONFIG_DIR"
 nvm_installer_require_commands
@@ -111,7 +104,7 @@ if [[ -e "$marker" || -L "$marker" ]]; then
     [[ -f "$marker" && ! -L "$marker" && "$(head -n 1 "$marker")" == "nginx-vhost-generator:system:v1" ]] \
         || fail "Installation ownership marker is invalid: $marker"
     if [[ "$ALLOW_REINSTALL" != "true" ]]; then
-        fail "Nginx VHost Manager is already installed at $INSTALL_DIR. Use update.sh to update it (curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/update.sh | sudo bash) instead of re-running install.sh. Set NVM_ALLOW_REINSTALL=true only if you really mean a full reinstall."
+        fail "Nginx VHost Manager is already installed at $INSTALL_DIR. Use the bootstrap to update it (curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- update) instead of re-running install.sh. Set NVM_ALLOW_REINSTALL=true only if you really mean a full reinstall."
     fi
 fi
 [[ "$INSTALL_SOURCE" == "system" ]] || fail "Invalid installation source."
@@ -153,7 +146,7 @@ info "Verifying the installation..."
 if [[ "$SOURCE_CHANNEL" == "local" ]]; then
     SOURCE_DESCRIPTION="local checkout"
 else
-    SOURCE_DESCRIPTION="$(nvm_channel_describe)"
+    SOURCE_DESCRIPTION="$SOURCE_CHANNEL channel${SOURCE_TAG:+ $SOURCE_TAG}"
 fi
 success "Nginx VHost Manager $SOURCE_VERSION installed at $INSTALL_DIR ($SOURCE_DESCRIPTION)."
 info "Next steps: edit the stubs under $INSTALL_DIR/src/templates/ to match your VHost standard, then run '$TARGET --help'."

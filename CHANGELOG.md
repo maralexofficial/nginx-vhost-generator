@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `bootstrap.sh` as the single online entry point
+  (`install|update|migrate`): channel logic lives exactly there
+  (stable default, SHA256-verified, fail-closed; `--version` pin;
+  `--channel dev` explicit with warning; selection consumed, never
+  forwarded). `install.sh`/`update.sh`/`migrate.sh` are
+  local-tree-only and refuse to run piped alone, pointing at the
+  bootstrap. Release assets now always include `bootstrap.sh`,
+  `install.sh` and `update.sh` next to the tarball, all covered by
+  `SHA256SUMS`.
+
 - Nested subdomain layout: `--create`/`--adopt --parent PARENT_DOMAIN`
   places a subdomain under `<webroot>/<parent>/subdomains/<label>/`
   with its own `files/`, `htmldocs/` and `logs/` (outside the parent

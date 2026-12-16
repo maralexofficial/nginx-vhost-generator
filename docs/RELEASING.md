@@ -14,7 +14,8 @@ checklist for cutting a stable release.
   `CHANGELOG.md`.
 - Release assets are exactly:
   - `nginx-vhost-generator-X.Y.Z.tar.gz`
-  - `SHA256SUMS` with exactly one entry for that tarball
+  - `bootstrap.sh`, `install.sh`, `update.sh` (standalone entrypoints)
+  - `SHA256SUMS` covering every asset
 - The tarball is built by `scripts/build-release.sh` from an
   explicit runtime allowlist (entrypoints, `bin/`, `bootstrap/`,
   `docs/`, `src/`, README, LICENSE, CHANGELOG, VERSION,
@@ -36,7 +37,7 @@ It verifies tag/`VERSION`/`CHANGELOG` agreement, runs the code
 guard, Bash syntax checks, ShellCheck, the full unit suite and the
 full integration suite, builds the artifact with
 `SOURCE_DATE_EPOCH` from the tagged commit, and creates the GitHub
-Release with both assets and the changelog notes. It never deploys
+Release with all assets and the changelog notes. It never deploys
 to a server.
 
 Workflow files cannot be written by the snapshot push tooling; the
@@ -66,8 +67,8 @@ Then create the GitHub Release in the web UI:
    commit if it does not exist yet).
 2. Title: `nginx-vhost-generator vX.Y.Z`.
 3. Paste the contents of `dist/RELEASE-NOTES.md` as the notes.
-4. Attach both `nginx-vhost-generator-X.Y.Z.tar.gz` and
-   `SHA256SUMS`. A release without both assets makes the stable
+4. Attach the tarball, `bootstrap.sh`, `install.sh`, `update.sh`
+   and `SHA256SUMS`. A release without the tarball/SHA256SUMS makes the stable
    installer fail closed, so never publish first and attach later
    without immediately completing the upload.
 5. Mark it as the latest release; do not mark it as a prerelease.
@@ -86,10 +87,10 @@ Then create the GitHub Release in the web UI:
    batched SSH session (see `docs/LIVE-TEST.md`) before tagging.
 5. Maintainer explicitly approves the tag and release.
 6. Tag `vX.Y.Z` is created on the verified commit; the release is
-   published with both assets and changelog notes.
+   published with all assets and changelog notes.
 7. After publication, verify from a clean environment:
    - the release is marked Latest and is not a draft/prerelease,
-   - both assets download and `sha256sum --check SHA256SUMS`
+   - all assets download and `sha256sum --check SHA256SUMS`
      passes,
    - the stable one-liner installs the new version,
    - `--version vX.Y.Z` installs exactly that version,
@@ -102,7 +103,7 @@ Then create the GitHub Release in the web UI:
 Pin the previous stable release and allow the downgrade:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/update.sh | sudo bash -s -- --version vX.Y.Z --allow-downgrade
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- update --version vX.Y.Z --allow-downgrade
 ```
 
 The updater backs up the current installation before replacing it

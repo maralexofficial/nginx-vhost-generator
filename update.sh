@@ -54,28 +54,21 @@ set -Eeuo pipefail
 # No VHost configuration is created, changed or deleted. No user data
 # is deleted and no secret is written to any log.
 
-# Shared bootstrap loader (deliberately minimal inline code): source
-# bootstrap/release-channel.sh from the local tree next to this script
-# when there is one (clone, downloaded copy or installed copy -- same
-# provenance as the script itself). Piped in via curl|bash there is
-# no local tree, so download the helper from the same repository
-# (NVM_BOOTSTRAP_REF, default main) and source it only after
-# verifying its SHA256 against the hash embedded below; any failure
-# is fail-closed and unverified code is never sourced. To pin the
-# bootstrap as well as the payload, fetch this script from a release
-# tag and set NVM_BOOTSTRAP_REF to the same tag.
-NVM_RELEASE_CHANNEL_SHA256="858b3e30937909dba8ce28ca7935e2458fd1e41fef48acd412a3a6849066a8cb"; NVM_INSTALLER_COMMON_SHA256="b630fd9b45559739c6d4daca1f5ab7c6c5feac47de2b845c2252ebe1a58fa176"
-nvm_script="${BASH_SOURCE[0]:-}"; nvm_dir=""; [[ -f "$nvm_script" ]] && nvm_dir="$(cd -- "$(dirname -- "$nvm_script")" && pwd -P)"
-# Updater slug: NVM_REPO wins, else clone origin (https/ssh/scp
-# incl. SSH aliases), else default; helpers stay SHA256-verified.
-nvm_repo="${NVM_REPO:-}"; if [[ -z "$nvm_repo" ]]; then for nvm_probe in "$nvm_dir" "$PWD"; do [[ -n "$nvm_probe" && -d "$nvm_probe" ]] || continue; nvm_origin="$(git -C "$nvm_probe" remote get-url origin 2>/dev/null || true)"; nvm_repo="$(printf '%s' "$nvm_origin" | sed -E 's#/$##; s#\.git$##; s#/$##; s#^(https?|git)://github\.com/##; s#^ssh://[^/]+/##; s#^([^/@:]+@)?[^/:]+:##')"; [[ "$nvm_repo" =~ ^[A-Za-z0-9_.-]+/nginx-vhost-generator$ ]] && break; nvm_repo=""; done; fi
-nvm_repo="${nvm_repo:-maralexofficial/nginx-vhost-generator}"
-for nvm_helper in release-channel installer-common; do
-    nvm_expected="$NVM_RELEASE_CHANNEL_SHA256"; [[ "$nvm_helper" == installer-common ]] && nvm_expected="$NVM_INSTALLER_COMMON_SHA256"
-    # shellcheck disable=SC1090
-    if [[ -n "$nvm_dir" && -f "$nvm_dir/bootstrap/$nvm_helper.sh" && ! -L "$nvm_dir/bootstrap/$nvm_helper.sh" ]]; then source "$nvm_dir/bootstrap/$nvm_helper.sh"; else nvm_tmp="$(mktemp -d)" && curl --fail --silent --show-error --location "https://raw.githubusercontent.com/${nvm_repo}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/$nvm_helper.sh" -o "$nvm_tmp/$nvm_helper.sh" && [[ "$(sha256sum "$nvm_tmp/$nvm_helper.sh" 2>/dev/null | awk '{print $1}')" == "$nvm_expected" ]] && source "$nvm_tmp/$nvm_helper.sh" && rm -rf -- "$nvm_tmp" || { rm -rf -- "${nvm_tmp:-/nonexistent}"; printf '[FAIL] Could not load verified bootstrap/%s.sh (fail-closed).
-' "$nvm_helper" >&2; exit 1; }; fi
-done
+# Local-tree-only entrypoint: channel logic lives in bootstrap.sh.
+# Piped in alone (curl|bash) there is no local tree, so refuse and
+# point at the bootstrap instead of downloading anything here.
+nvm_script="${BASH_SOURCE[0]:-}"
+nvm_dir=""
+[[ -n "$nvm_script" && -f "$nvm_script" ]] \
+    && nvm_dir="$(cd -- "$(dirname -- "$nvm_script")" && pwd -P)"
+if [[ -z "$nvm_dir" || ! -f "$nvm_dir/bootstrap/installer-common.sh" \
+    || -L "$nvm_dir/bootstrap/installer-common.sh" ]]; then
+    printf '[FAIL] update.sh is local-tree-only and must not be piped alone. Use the bootstrap: curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- %s
+' "update" >&2
+    exit 1
+fi
+# shellcheck disable=SC1091
+source "$nvm_dir/bootstrap/installer-common.sh"
 
 INSTALL_DIR="${NVM_INSTALL_DIR:-/opt/nginx-vhost-generator}"
 BIN_DIR="${NVM_BIN_DIR:-/usr/local/bin}"
@@ -91,28 +84,26 @@ nvm_installer_traps "Update"
 
 
 usage() {
-    printf 'Usage: bash update.sh [--channel stable|dev] [--version vX.Y.Z] [--allow-downgrade]\n'
-    printf '  --channel stable  Update to the latest stable GitHub Release (default).\n'
-    printf '  --channel dev     Update to the mutable main branch (development only).\n'
-    printf '  --version vX.Y.Z  Update to exactly this stable release (pin/rollback;\n'
-    printf '                    a downgrade also needs --allow-downgrade).\n'
-    printf '  --allow-downgrade Allow updating to an older version than the installed one.\n'
-    printf 'Environment: NVM_CHANNEL, NVM_VERSION, NVM_REPO, NVM_BOOTSTRAP_REF.\n'
-    printf 'Running from a local clone without a channel/version selection\n'
-    printf 'updates from that clone (development checkout) and downloads nothing.\n'
+    printf 'Usage: bash update.sh [--allow-downgrade]
+'
+    printf 'Local-tree-only updater; channel selection lives in bootstrap.sh:
+'
+    printf '  bash bootstrap.sh update [--channel stable|dev] [--version vX.Y.Z] [--allow-downgrade]
+'
+    printf '  --allow-downgrade Allow updating to an older version than the installed one.
+'
 }
 
-nvm_channel_init "$nvm_dir"
-nvm_channel_parse_args "$@"
-for arg in "${NVM_CHANNEL_REMAINING_ARGS[@]}"; do
+for arg in "$@"; do
     case "$arg" in
         -h|--help) usage; exit 0 ;;
         --allow-downgrade) ALLOW_DOWNGRADE=true ;;
+        --channel|--channel=*|--version|--version=*)
+            fail "Channel selection lives in bootstrap.sh: bash bootstrap.sh update $arg" ;;
         --*) fail "Unknown option: $arg. See update.sh --help." ;;
-        *) fail "Positional refs are no longer accepted: $arg. Use --channel dev for main, --version vX.Y.Z for a release, or NVM_REF as the legacy dev/test hook." ;;
+        *) fail "Positional refs are not accepted: $arg. Use bash bootstrap.sh update --channel dev for main or --version vX.Y.Z for a release." ;;
     esac
 done
-nvm_channel_normalize
 
 # compare_versions A B: prints -1 if A < B, 0 if equal, 1 if A > B.
 # Only plain MAJOR.MINOR.PATCH is accepted; anything else fails.

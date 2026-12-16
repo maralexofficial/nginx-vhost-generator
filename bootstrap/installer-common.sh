@@ -20,6 +20,7 @@ nvm_installer_require_source_files() {
         bin/nginx-vhost-generator \
         .env.example \
         VERSION \
+        bootstrap.sh \
         install.sh \
         update.sh \
         migrate.sh \
@@ -93,6 +94,7 @@ nvm_installer_copy_source() {
 nvm_installer_chmod_entrypoints() {
     chmod 0755 \
         "$1/bin/nginx-vhost-generator" \
+        "$1/bootstrap.sh" \
         "$1/install.sh" \
         "$1/update.sh" \
         "$1/migrate.sh" \
@@ -157,8 +159,8 @@ nvm_installer_ensure_optional() {
 }
 
 # --- Entrypoint bootstrap shared by install.sh/update.sh/migrate.sh ---
-# install.sh and update.sh load this file through the hash-verified
-# bootstrap loader; migrate.sh sources it from the local checkout.
+# install.sh, update.sh and migrate.sh source this file from
+# their local tree; bootstrap.sh owns all downloading.
 
 info() { printf '[INFO] %s\n' "$*"; }
 success() { printf '[ OK ] %s\n' "$*"; }
@@ -194,7 +196,7 @@ nvm_installer_require_linux_root() {
     [[ "$(uname -s)" == "Linux" ]] || fail "Nginx VHost Manager currently supports Linux only."
     if [[ "$(id -u)" -ne 0 && ( "$3" == "/opt/nginx-vhost-generator" || "$4" == "/usr/local/bin" || "$5" == "/etc/nginx-vhost-generator" ) ]]; then
         if [[ -n "$2" ]]; then
-            fail "Run the $1 as root: curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/$2 | sudo bash"
+            fail "Run the $1 as root via the bootstrap: curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- ${2%.sh}"
         fi
         fail "Run the $1 as root."
     fi
@@ -225,10 +227,12 @@ nvm_installer_validate_paths() {
 }
 
 # nvm_installer_resolve_source SCRIPT_PATH INSTALL_DIR VERB [OFFLINE_DIR]
-# Sets SOURCE_ROOT, SOURCE_CHANNEL, SOURCE_TAG, SOURCE_REF and, for a
-# download, TEMP_DIR. An explicit channel/version/ref selection always
-# downloads; without one, a local tree next to the entrypoint is the
-# source. OFFLINE_DIR is update.sh's offline/test hook.
+# Sets SOURCE_ROOT, SOURCE_CHANNEL, SOURCE_TAG, SOURCE_REF. Channel
+# logic lives exactly once in bootstrap.sh: it passes the verified
+# source tree via NVM_BOOTSTRAP_* env (selection consumed, never
+# forwarded). Without it, the local tree next to the entrypoint is
+# the source and nothing is downloaded. OFFLINE_DIR is update.sh's
+# offline/test hook.
 nvm_installer_resolve_source() {
     local script_path="$1" install_dir="$2" verb="$3" offline_dir="${4:-}"
     # shellcheck disable=SC2034
@@ -237,30 +241,34 @@ nvm_installer_resolve_source() {
     SOURCE_TAG=""
     # shellcheck disable=SC2034
     SOURCE_REF=""
+    if [[ -n "${NVM_CHANNEL:-}" || -n "${NVM_VERSION:-}" || -n "${NVM_REF:-}" ]]; then
+        fail "Channel selection lives in bootstrap.sh: bash bootstrap.sh install|update [--channel stable|dev] [--version vX.Y.Z]"
+    fi
     if [[ -n "$offline_dir" ]]; then
-        if nvm_channel_selection_is_explicit; then
-            fail "NVM_UPDATE_SOURCE_DIR (offline/test hook) cannot be combined with a channel/version/ref selection."
-        fi
+        [[ -z "${NVM_BOOTSTRAP_SOURCE_ROOT:-}" ]] \
+            || fail "NVM_UPDATE_SOURCE_DIR (offline/test hook) cannot be combined with a bootstrap source."
         [[ -d "$offline_dir" ]] || fail "Update source directory does not exist: $offline_dir"
         SOURCE_ROOT="$(cd -- "$offline_dir" && pwd -P)"
         [[ "$SOURCE_ROOT" != "$install_dir" ]] || fail "The installed tree cannot be its own update source."
         return 0
     fi
-    SOURCE_ROOT="$(nvm_channel_local_source_root "$script_path" "$install_dir")"
-    if [[ -n "$SOURCE_ROOT" ]]; then
-        info "$verb from local source tree: $SOURCE_ROOT (development checkout; use --channel stable or --version vX.Y.Z to download a release instead)."
+    if [[ -n "${NVM_BOOTSTRAP_SOURCE_ROOT:-}" ]]; then
+        [[ -d "$NVM_BOOTSTRAP_SOURCE_ROOT" ]] \
+            || fail "Bootstrap source tree does not exist: $NVM_BOOTSTRAP_SOURCE_ROOT"
+        SOURCE_ROOT="$(cd -- "$NVM_BOOTSTRAP_SOURCE_ROOT" && pwd -P)"
+        SOURCE_CHANNEL="${NVM_BOOTSTRAP_CHANNEL:-local}"
+        # shellcheck disable=SC2034
+        SOURCE_TAG="${NVM_BOOTSTRAP_TAG:-}"
+        # shellcheck disable=SC2034
+        SOURCE_REF="${NVM_BOOTSTRAP_REF:-}"
         return 0
     fi
-    TEMP_DIR="$(mktemp -d)"
-    nvm_channel_fetch_source "$TEMP_DIR"
-    SOURCE_ROOT="$NVM_RELEASE_SOURCE_ROOT"
-    SOURCE_CHANNEL="$NVM_RELEASE_CHANNEL"
-    # shellcheck disable=SC2034
-    SOURCE_TAG="$NVM_RELEASE_RESOLVED_TAG"
-    if [[ "$SOURCE_CHANNEL" == "dev" ]]; then
-        # shellcheck disable=SC2034
-        SOURCE_REF="$NVM_RELEASE_REF"
-    fi
+    [[ -n "$script_path" && -f "$script_path" ]] \
+        || fail "Local-tree-only entrypoint: use bash bootstrap.sh install|update instead of piping this script."
+    SOURCE_ROOT="$(cd -- "$(dirname -- "$script_path")" && pwd -P)"
+    [[ "$SOURCE_ROOT" != "$install_dir" ]] \
+        || fail "The installed tree cannot be its own source. Use bash bootstrap.sh update."
+    info "$verb from local source tree: $SOURCE_ROOT (development checkout; use bash bootstrap.sh --channel stable or --version vX.Y.Z to download a release instead)."
 }
 
 # nvm_installer_load_validated_source SOURCE_ROOT SOURCE_CHANNEL
@@ -268,7 +276,8 @@ nvm_installer_resolve_source() {
 nvm_installer_load_validated_source() {
     nvm_installer_require_source_files "$1"
     NVM_INSTALLER_SOURCE_VERSION="$(nvm_installer_source_version "$1")"
-    if [[ "$2" != "local" && "$NVM_INSTALLER_SOURCE_VERSION" != "$NVM_RELEASE_RESOLVED_VERSION" ]]; then
-        fail "Downloaded source version $NVM_INSTALLER_SOURCE_VERSION does not match the resolved version $NVM_RELEASE_RESOLVED_VERSION (fail-closed)."
+    if [[ "$2" != "local" && -n "${NVM_BOOTSTRAP_VERSION:-}" \
+        && "$NVM_INSTALLER_SOURCE_VERSION" != "$NVM_BOOTSTRAP_VERSION" ]]; then
+        fail "Downloaded source version $NVM_INSTALLER_SOURCE_VERSION does not match the resolved version $NVM_BOOTSTRAP_VERSION (fail-closed)."
     fi
 }

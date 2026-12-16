@@ -83,11 +83,15 @@ generated VHosts to their own needs before generating.
 Install the latest stable GitHub Release directly:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- install
 ```
 
-The one-liner downloads the installer bootstrap from `main`, verifies
-the shared bootstrap helpers against hashes embedded in the installer,
+`bootstrap.sh` is the single online entry point
+(`install|update|migrate`); channel logic lives exactly there.
+`install.sh`, `update.sh` and `migrate.sh` are local-tree-only and
+refuse to run piped alone. The one-liner downloads the bootstrap
+from `main`, verifies the shared channel core against a hash
+embedded in the bootstrap,
 and then installs the latest stable release asset after SHA256
 verification. If no stable release, asset or checksum can be verified,
 it fails closed and never falls back to `main`. The first stable
@@ -98,8 +102,8 @@ Pin an exact stable release, or explicitly follow the development
 branch:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash -s -- --version v0.4.0
-curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/install.sh | sudo bash -s -- --channel dev
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- install --version v0.4.0
+curl -fsSL https://raw.githubusercontent.com/maralexofficial/nginx-vhost-generator/main/bootstrap.sh | sudo bash -s -- install --channel dev
 ```
 
 From a checked-out clone, `sudo bash install.sh` without a
@@ -137,7 +141,7 @@ missing; `NVM_AUTO_INSTALL_DEPS=true` installs missing dependencies
 without asking. See [logrotate](#listing-inspecting-and-log-rotation)
 for what the logrotate rule covers.
 
-`install.sh` refuses an existing installation; use `update.sh` instead.
+`install.sh` refuses an existing installation; use `bash bootstrap.sh update` instead.
 By default it updates to the latest stable release (downloaded and
 SHA256-verified even when already current, before reporting a no-op);
 `--version vX.Y.Z` pins a release or rollback target (a downgrade also
@@ -186,8 +190,8 @@ Environment variables (all optional, shown with defaults):
 | `CERTBOT_LIVE_DIR` | `/etc/letsencrypt/live` | Certbot live directory |
 | `CERTBOT_CONFIG_DIR` | `/etc/nginx-vhost-generator` | Manager config directory |
 | `NVM_AUTO_INSTALL_DEPS` | (unset) | `true` installs missing dependencies (nginx, certbot, logrotate) from APT without asking; used by `install.sh`/`update.sh`/`migrate.sh` for automation |
-| `NVM_CHANNEL` | (unset = stable online, local from a clone) | `stable` or `dev` for `install.sh`/`update.sh`; CLI `--channel` wins |
-| `NVM_VERSION` | (unset) | Stable release pin `vX.Y.Z` for `install.sh`/`update.sh`; CLI `--version` wins |
+| `NVM_CHANNEL` | (unset = stable online, local from a clone) | `stable` or `dev` for `bootstrap.sh`; CLI `--channel` wins |
+| `NVM_VERSION` | (unset) | Stable release pin `vX.Y.Z` for `bootstrap.sh`; CLI `--version` wins |
 | `NVM_REPO` | derived from the local clone's `origin`, else `maralexofficial/nginx-vhost-generator` | GitHub `owner/repo` used for release/bootstrap downloads; an explicit value always wins. Without it, installers run inside/near a clone derive the slug from `git remote get-url origin` (https/ssh/scp-style incl. SSH aliases); without a clone/origin the documented default is used |
 | `NVM_BOOTSTRAP_REF` | `main` | Ref for the hash-verified bootstrap helpers in the piped one-liner; set to a release tag to pin the bootstrap too |
 | `NVM_REF` | (unset) | Legacy dev/test hook: selects the dev channel with this ref; refused with Stable/`--version` |

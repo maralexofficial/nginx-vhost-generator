@@ -119,7 +119,7 @@ make_payload() {
     cp -a -- "$ROOT_DIR/bin" "$ROOT_DIR/bootstrap" "$ROOT_DIR/src" "$dir/$top/"
     cp -a -- "$ROOT_DIR/.env.example" "$ROOT_DIR/README.md" \
         "$ROOT_DIR/CHANGELOG.md" "$ROOT_DIR/LICENSE" \
-        "$ROOT_DIR/install.sh" "$ROOT_DIR/update.sh" \
+        "$ROOT_DIR/bootstrap.sh" "$ROOT_DIR/install.sh" "$ROOT_DIR/update.sh" \
         "$ROOT_DIR/migrate.sh" "$ROOT_DIR/uninstall.sh" "$dir/$top/"
     printf '%s\n' "$version" > "$dir/$top/VERSION"
     if [[ -n "$note" ]]; then
@@ -152,8 +152,8 @@ backup_count() {
 }
 
 # --- Embedded bootstrap hashes must match the shipped helpers --------
-for script in install.sh update.sh; do
-    for helper in release-channel installer-common; do
+for script in bootstrap.sh; do
+    for helper in release-channel; do
         var="NVM_$(printf '%s' "$helper" | tr 'a-z-' 'A-Z_')_SHA256"
         embedded="$(sed -n "s/.*$var=\"\([0-9a-f]*\)\".*/\1/p" "$ROOT_DIR/$script" | head -n 1)"
         actual="$(sha256sum "$ROOT_DIR/bootstrap/$helper.sh" | awk '{print $1}')"
@@ -163,15 +163,22 @@ for script in install.sh update.sh; do
 done
 
 # --- Help and removed positional ref ----------------------------------
-bash "$ROOT_DIR/install.sh" --help > "$TEST_ROOT/install-help.out"
-assert_contains "$TEST_ROOT/install-help.out" '--channel stable' 'install help documents stable'
-assert_contains "$TEST_ROOT/install-help.out" '--version vX.Y.Z' 'install help documents pinning'
+bash "$ROOT_DIR/bootstrap.sh" --help > "$TEST_ROOT/install-help.out"
+assert_contains "$TEST_ROOT/install-help.out" '--channel stable' 'bootstrap help documents stable'
+assert_contains "$TEST_ROOT/install-help.out" '--version vX.Y.Z' 'bootstrap help documents pinning'
+# Piped install/update alone must refuse and point at the bootstrap.
+for script in install.sh update.sh; do
+    if cat "$ROOT_DIR/$script" | bash >"$TEST_ROOT/piped-$script.out" 2>&1; then
+        fail "piped $script alone must refuse"
+    fi
+    assert_contains "$TEST_ROOT/piped-$script.out" 'bootstrap.sh' "piped $script points at bootstrap"
+done
 bash "$ROOT_DIR/update.sh" --help > "$TEST_ROOT/update-help.out"
 assert_contains "$TEST_ROOT/update-help.out" '--allow-downgrade' 'update help documents downgrade guard'
 if bash "$ROOT_DIR/update.sh" main >"$TEST_ROOT/positional.out" 2>&1; then
     fail 'positional update ref must be refused'
 fi
-assert_contains "$TEST_ROOT/positional.out" 'Positional refs are no longer accepted' \
+assert_contains "$TEST_ROOT/positional.out" 'Positional refs are not accepted' \
     'positional ref refusal explains the replacement'
 
 # --- Local checkout install records channel=local ----------------------
@@ -184,7 +191,7 @@ assert_contains "$INSTALL_DIR/.nvm-install" "version=$(tr -d '[:space:]' < "$ROO
 # --- Piped stable install into an empty tree ---------------------------
 set_sandbox stable
 set_release 0.4.0
-cat "$ROOT_DIR/install.sh" | bash >"$TEST_ROOT/stable-install.out" 2>&1 \
+cat "$ROOT_DIR/bootstrap.sh" | bash -s -- install >"$TEST_ROOT/stable-install.out" 2>&1 \
     || fail "piped stable install should succeed: $(<"$TEST_ROOT/stable-install.out")"
 [[ "$(<"$INSTALL_DIR/VERSION")" == 0.4.0 ]] || fail 'stable install version'
 assert_contains "$INSTALL_DIR/.nvm-install" 'channel=stable' 'stable marker channel'
@@ -207,7 +214,7 @@ printf '%s\n' '# local customization' >> "$INSTALL_DIR/src/templates/static.http
 printf 'CLOUDFLARE_API_TOKEN=%s\n' 'fixture-token' > "$CONFIG_DIR/.env"
 chmod 0600 "$CONFIG_DIR/.env"
 set_release 0.4.1 ok '# upstream change in 0.4.1'
-bash "$INSTALL_DIR/update.sh" >"$TEST_ROOT/stable-update.out" 2>&1 \
+bash "$INSTALL_DIR/bootstrap.sh" update >"$TEST_ROOT/stable-update.out" 2>&1 \
     || fail "stable update should succeed: $(<"$TEST_ROOT/stable-update.out")"
 [[ "$(<"$INSTALL_DIR/VERSION")" == 0.4.1 ]] || fail 'stable update version'
 assert_contains "$INSTALL_DIR/.nvm-install" 'tag=v0.4.1' 'updated marker tag'
@@ -223,7 +230,7 @@ grep -q '^CLOUDFLARE_API_TOKEN=fixture-token$' "$CONFIG_DIR/.env" || fail '.env 
 
 # --- Stable no-op still downloads and verifies first -------------------
 set_release 0.4.1
-update_output="$(bash "$INSTALL_DIR/update.sh")" || fail 'stable no-op should succeed'
+update_output="$(bash "$INSTALL_DIR/bootstrap.sh" update)" || fail 'stable no-op should succeed'
 printf '%s\n' "$update_output" | grep -q 'already up to date' || fail 'stable no-op message'
 assert_contains "$MOCK_CURL_LOG" '/releases/latest' 'no-op still resolves latest'
 assert_contains "$MOCK_CURL_LOG" '/SHA256SUMS' 'no-op still verifies checksum'
@@ -231,11 +238,11 @@ assert_contains "$MOCK_CURL_LOG" '/SHA256SUMS' 'no-op still verifies checksum'
 
 # --- Pinned rollback: downgrade guard, then explicit allow -------------
 set_release 0.4.0
-if bash "$INSTALL_DIR/update.sh" --version v0.4.0 >"$TEST_ROOT/downgrade.out" 2>&1; then
+if bash "$INSTALL_DIR/bootstrap.sh" update --version v0.4.0 >"$TEST_ROOT/downgrade.out" 2>&1; then
     fail 'pinned downgrade without --allow-downgrade must be refused'
 fi
 [[ "$(<"$INSTALL_DIR/VERSION")" == 0.4.1 ]] || fail 'refused downgrade changes nothing'
-bash "$INSTALL_DIR/update.sh" --version v0.4.0 --allow-downgrade \
+bash "$INSTALL_DIR/bootstrap.sh" update --version v0.4.0 --allow-downgrade \
     >"$TEST_ROOT/rollback.out" 2>&1 \
     || fail "pinned rollback should succeed: $(<"$TEST_ROOT/rollback.out")"
 [[ "$(<"$INSTALL_DIR/VERSION")" == 0.4.0 ]] || fail 'pinned rollback version'
@@ -246,7 +253,7 @@ MOCK_DEV_ARCHIVE="$TEST_ROOT/dev.tar.gz"
 make_payload 0.4.2 "$MOCK_DEV_ARCHIVE" nginx-vhost-generator-main
 export MOCK_DEV_ARCHIVE
 : > "$MOCK_CURL_LOG"
-bash "$INSTALL_DIR/update.sh" --channel dev >"$TEST_ROOT/dev-update.out" 2>&1 \
+bash "$INSTALL_DIR/bootstrap.sh" update --channel dev >"$TEST_ROOT/dev-update.out" 2>&1 \
     || fail "dev update should succeed: $(<"$TEST_ROOT/dev-update.out")"
 assert_contains "$TEST_ROOT/dev-update.out" 'Dev channel' 'dev update warns'
 [[ "$(<"$INSTALL_DIR/VERSION")" == 0.4.2 ]] || fail 'dev update version'
@@ -259,7 +266,7 @@ marker_before="$(<"$INSTALL_DIR/.nvm-install")"
 backups_before="$(backup_count)"
 MOCK_API_EXIT=22
 : > "$MOCK_CURL_LOG"
-if bash "$INSTALL_DIR/update.sh" >"$TEST_ROOT/no-release.out" 2>&1; then
+if bash "$INSTALL_DIR/bootstrap.sh" update >"$TEST_ROOT/no-release.out" 2>&1; then
     fail 'update without a stable release must fail closed'
 fi
 [[ "$(<"$INSTALL_DIR/VERSION")" == 0.4.2 ]] || fail 'no-release failure keeps version'
@@ -270,7 +277,7 @@ MOCK_API_EXIT=0
 
 # --- Checksum mismatch: fail closed, installation unchanged -------------
 set_release 0.4.3 mismatch
-if bash "$INSTALL_DIR/update.sh" >"$TEST_ROOT/checksum.out" 2>&1; then
+if bash "$INSTALL_DIR/bootstrap.sh" update >"$TEST_ROOT/checksum.out" 2>&1; then
     fail 'checksum mismatch must fail closed'
 fi
 [[ "$(<"$INSTALL_DIR/VERSION")" == 0.4.2 ]] || fail 'checksum failure keeps version'
