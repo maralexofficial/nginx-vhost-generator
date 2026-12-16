@@ -61,6 +61,8 @@ generated VHosts to their own needs before generating.
 ## Requirements
 
 - Debian 13, Bash 5+, root privileges for system changes
+- Nginx 1.25.1 or newer (HTTPS stubs use the `http2 on;` directive;
+  older nginx rejects it and `nginx -t` fails closed before reload)
 - Nginx is a hard requirement: without it this tool cannot do
   anything, so `install.sh`, `update.sh` and `migrate.sh` abort
   before writing anything when nginx is missing and not installed

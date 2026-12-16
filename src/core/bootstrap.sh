@@ -75,53 +75,67 @@ app_prompt_domain() {
     printf '%s' "$(trim_whitespace "$domain")"
 }
 
-app_prompt_create() {
-    local domain type extra=''
-    domain="$(app_prompt_domain)"
-    printf '\n%s\n' "Select VHost type:" "  1. Static" "  2. PHP-FPM" "  3. Laravel" "  4. Reverse proxy" "  5. Node.js (reverse proxy)" "  6. Redirect"
-    read -r -p "Selection [1-6]: " type
-    case "$type" in
-        1) type=static ;;
-        2) type=php ;;
-        3) type=laravel ;;
-        4) type=proxy ;;
-        5) type=node ;;
-        6) type=redirect ;;
+# Shared type/extra prompt for create and adopt. $1 = create|adopt.
+# Sets APP_PROMPT_TYPE and APP_PROMPT_EXTRA; returns 1 on bad input.
+app_prompt_type_extra() {
+    local mode="$1" selection
+    APP_PROMPT_TYPE=''; APP_PROMPT_EXTRA=''
+    if [[ "$mode" == adopt ]]; then
+        printf '\n%s\n' "Select VHost type (0 = auto-detect from the existing config):" "  0. Auto-detect"
+    else
+        printf '\n%s\n' "Select VHost type:"
+    fi
+    printf '%s\n' "  1. Static" "  2. PHP-FPM" "  3. Laravel" "  4. Reverse proxy" "  5. Node.js (reverse proxy)" "  6. Redirect"
+    if [[ "$mode" == adopt ]]; then
+        read -r -p "Selection [0-6]: " selection
+    else
+        read -r -p "Selection [1-6]: " selection
+    fi
+    case "$selection" in
+        0) [[ "$mode" == adopt ]] || { ui_error "Invalid VHost type selection."; return 1; } ;;
+        1) APP_PROMPT_TYPE=static ;;
+        2) APP_PROMPT_TYPE=php ;;
+        3) APP_PROMPT_TYPE=laravel ;;
+        4) APP_PROMPT_TYPE=proxy ;;
+        5) APP_PROMPT_TYPE=node ;;
+        6) APP_PROMPT_TYPE=redirect ;;
         *) ui_error "Invalid VHost type selection."; return 1 ;;
     esac
-    if [[ "$type" == php || "$type" == laravel ]]; then
-        read -r -p "PHP-FPM socket (e.g. /run/php/php8.4-fpm.sock, empty for default): " extra
-    elif [[ "$type" == proxy || "$type" == node ]]; then
-        read -r -p "Upstream host:port (e.g. 127.0.0.1:9000): " extra
-    elif [[ "$type" == redirect ]]; then
-        read -r -p "Redirect target URL (e.g. https://example.org/): " extra
+    local suffix=''
+    [[ "$mode" == adopt ]] && suffix=' (empty = use the one from the config)'
+    if [[ "$APP_PROMPT_TYPE" == php || "$APP_PROMPT_TYPE" == laravel ]]; then
+        if [[ "$mode" == adopt ]]; then
+            read -r -p "PHP-FPM socket${suffix}: " APP_PROMPT_EXTRA
+        else
+            read -r -p "PHP-FPM socket (e.g. /run/php/php8.4-fpm.sock, empty for default): " APP_PROMPT_EXTRA
+        fi
+    elif [[ "$APP_PROMPT_TYPE" == proxy || "$APP_PROMPT_TYPE" == node ]]; then
+        if [[ "$mode" == adopt ]]; then
+            read -r -p "Upstream host:port${suffix}: " APP_PROMPT_EXTRA
+        else
+            read -r -p "Upstream host:port (e.g. 127.0.0.1:9000): " APP_PROMPT_EXTRA
+        fi
+    elif [[ "$APP_PROMPT_TYPE" == redirect ]]; then
+        if [[ "$mode" == adopt ]]; then
+            read -r -p "Redirect target URL${suffix}: " APP_PROMPT_EXTRA
+        else
+            read -r -p "Redirect target URL (e.g. https://example.org/): " APP_PROMPT_EXTRA
+        fi
     fi
-    vhost_create "$domain" "$type" "$extra"
+}
+
+app_prompt_create() {
+    local domain
+    domain="$(app_prompt_domain)"
+    app_prompt_type_extra create || return 1
+    vhost_create "$domain" "$APP_PROMPT_TYPE" "$APP_PROMPT_EXTRA"
 }
 
 app_prompt_adopt() {
-    local domain type extra=''
+    local domain
     domain="$(app_prompt_domain)"
-    printf '\n%s\n' "Select VHost type (0 = auto-detect from the existing config):" "  0. Auto-detect" "  1. Static" "  2. PHP-FPM" "  3. Laravel" "  4. Reverse proxy" "  5. Node.js (reverse proxy)" "  6. Redirect"
-    read -r -p "Selection [0-6]: " type
-    case "$type" in
-        0) type='' ;;
-        1) type=static ;;
-        2) type=php ;;
-        3) type=laravel ;;
-        4) type=proxy ;;
-        5) type=node ;;
-        6) type=redirect ;;
-        *) ui_error "Invalid VHost type selection."; return 1 ;;
-    esac
-    if [[ "$type" == php || "$type" == laravel ]]; then
-        read -r -p "PHP-FPM socket (empty = use the one from the config): " extra
-    elif [[ "$type" == proxy || "$type" == node ]]; then
-        read -r -p "Upstream host:port (empty = use the one from the config): " extra
-    elif [[ "$type" == redirect ]]; then
-        read -r -p "Redirect target URL (empty = use the one from the config): " extra
-    fi
-    vhost_adopt "$domain" "$type" "$extra"
+    app_prompt_type_extra adopt || return 1
+    vhost_adopt "$domain" "$APP_PROMPT_TYPE" "$APP_PROMPT_EXTRA"
 }
 
 app_prompt_regenerate() {

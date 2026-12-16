@@ -7,11 +7,28 @@ certbot_is_available() {
     certbot --version >/dev/null 2>&1
 }
 
+# Parses os-release as data (never sourced): prints the value of KEY
+# with optional surrounding quotes stripped.
+certbot_os_release_value() {
+    local key="$1" line value
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        case "$line" in
+            "$key="*)
+                value="${line#*=}"
+                value="${value%\"}"; value="${value#\"}"
+                value="${value%\'}"; value="${value#\'}"
+                printf '%s' "$value"
+                return 0
+                ;;
+        esac
+    done < "$CERTBOT_OS_RELEASE_FILE"
+    return 1
+}
+
 certbot_is_supported_system() {
     [[ -r "$CERTBOT_OS_RELEASE_FILE" ]] || return 1
-    # shellcheck disable=SC1090
-    source "$CERTBOT_OS_RELEASE_FILE"
-    [[ "${ID:-}" == debian && "${VERSION_ID:-}" == 13 ]]
+    [[ "$(certbot_os_release_value ID)" == debian \
+        && "$(certbot_os_release_value VERSION_ID)" == 13 ]]
 }
 
 certbot_install() {

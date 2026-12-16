@@ -203,7 +203,7 @@
    package if needed, load the token from the root-owned `0600` `.env`
    file, write a `0600` credentials file, run Certbot non-interactively.
 
-### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes]`)
+### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]`)
 
 1. Require root and a valid domain; the config must be a regular file
    and must not already carry the `# NVM type:` marker (already-managed
@@ -237,6 +237,19 @@
    disabled), move or create the site directory, reload when enabled.
    On failure the config is restored and the directory moved back.
 
+Multi-VHost protection: a config file that also contains VHosts for
+other `server_name` entries (beyond the domain and its `www` alias) is
+refused, naming the foreign hosts. `--force` never bypasses this —
+split the file into one config per VHost first, then adopt each.
+
+Nested subdomain layout (`--parent PARENT_DOMAIN`, also on `--create`):
+a subdomain lives under the parent site directory but outside its
+`htmldocs`, at `<webroot>/<parent_underscored>/subdomains/<label>/`
+with its own `files/`, `htmldocs/` and `logs/`. The config records a
+`# NVM parent:` marker; regenerate and enable-SSL preserve it. Adopt
+moves an existing app directory (with `public/` root) as a whole to
+the nested `htmldocs/`, preserving the app layout.
+
 ### Regenerate a VHost (`--regenerate [DOMAIN|--all] [--yes]`)
 
 1. Require root; the VHost must be managed (marker present).
@@ -256,6 +269,13 @@
    and the site directory after explicit confirmation. The site directory
    must be under the web root and not a symlink; on `nginx -t`/reload
    failure the config and the directory are restored from the backup.
+   The site directory is derived from the domain (and `# NVM parent:`
+   marker), never trusted from the config's `root`: only a root matching
+   this VHost's own standard layout (`<site>`, `<site>/htmldocs` or
+   `<site>/htmldocs/public`) allows removing the directory. A foreign or
+   non-standard root means config-only removal, so a tampered or stale
+   config can never delete another site. Nested deletes remove only the
+   exact `subdomains/<label>` directory, never the parent or siblings.
 
 ### Install / update / migrate / uninstall
 

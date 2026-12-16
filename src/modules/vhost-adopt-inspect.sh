@@ -124,7 +124,7 @@ vhost_read_placeholders() {
 # `if ($host ...) { return 301 ...; }` redirect block, strips
 # full-line comments and trailing ` #...` comments, collapses
 # whitespace, drops empty lines, and drops plain `listen 443 ssl;`
-# lines (the stub renders them with http2, a known safe upgrade, not
+# lines (the stub renders them with `http2 on;`, a known safe upgrade, not
 # a lost directive). The result is a sorted list of unique lines.
 vhost_normalize_config() {
     local config_file="$1"
@@ -138,7 +138,7 @@ vhost_normalize_config() {
         -e 's/[[:space:]]+#.*$//' |
     sed -E -e 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g' |
     grep -v -E '^$' |
-    grep -v -F -e 'listen 443 ssl;' -e 'listen [::]:443 ssl;' |
+    grep -v -F -e 'listen 443 ssl;' -e 'listen [::]:443 ssl;' -e 'listen 443 ssl http2;' -e 'listen [::]:443 ssl http2;' -e 'http2 on;' |
     sort -u
 }
 

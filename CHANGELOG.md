@@ -20,6 +20,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Audit fixes: `--delete` derives the site directory from the domain
+  (and parent marker) instead of trusting the config `root`, so a
+  foreign or non-standard root only removes the configuration;
+  `os-release` is parsed as data, never sourced; the create/adopt
+  type prompt is one shared helper; HTTPS stubs use `listen 443 ssl;`
+  plus `http2 on;` instead of the deprecated `listen ... http2`
+  parameter (requires nginx >= 1.25.1).
+
 - Adopt fixes from the real-config VM test: `--adopt DOMAIN TYPE
   EXTRA --yes --force` (6 arguments) is accepted; a proxy/redirect
   config whose only `root` is the shared ACME webroot no longer

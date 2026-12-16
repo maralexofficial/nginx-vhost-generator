@@ -18,7 +18,7 @@ cp "$TEST_ROOT/nginx/available/example.test.conf" "$TEST_ROOT/original.conf"
 
 vhost_enable_ssl example.test
 grep -Fq 'return 301 https://$host$request_uri;' "$TEST_ROOT/nginx/available/example.test.conf"
-grep -q 'listen 443 ssl http2;' "$TEST_ROOT/nginx/available/example.test.conf"
+grep -q 'http2 on;' "$TEST_ROOT/nginx/available/example.test.conf"
 grep -q 'ssl_protocols TLSv1.2 TLSv1.3;' "$TEST_ROOT/nginx/available/example.test.conf"
 grep -q 'ssl_certificate_key' "$TEST_ROOT/nginx/available/example.test.conf"
 grep -Fq 'location ^~ /.well-known/acme-challenge/' "$TEST_ROOT/nginx/available/example.test.conf"
@@ -48,8 +48,9 @@ server {
 # BEGIN NVM MANAGED HTTPS SERVER
 # Static files served from the document root.
 server {
-    listen 443 ssl http2;
-    listen [::]:443 ssl http2;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
     server_name example.test;
     root $TEST_ROOT/www/example_test/htmldocs;
     index index.html;
@@ -124,7 +125,7 @@ printf '%s\\n' 'test certificate' > "$TEST_ROOT/certs/proxy.example.test/fullcha
 printf '%s\\n' 'test private key' > "$TEST_ROOT/certs/proxy.example.test/privkey.pem"
 vhost_enable_ssl proxy.example.test
 grep -q 'proxy_pass http://127.0.0.1:9000;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
-grep -q 'listen 443 ssl http2;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
+grep -q 'http2 on;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
 grep -q 'include /etc/nginx/snippets/global-error-location.conf;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
 grep -q 'proxy_intercept_errors on;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
 grep -q 'proxy_buffering off;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
@@ -137,7 +138,7 @@ printf '%s\\n' 'test certificate' > "$TEST_ROOT/certs/go.example.test/fullchain.
 printf '%s\\n' 'test private key' > "$TEST_ROOT/certs/go.example.test/privkey.pem"
 vhost_enable_ssl go.example.test
 grep -q 'return 301 https://example.org/;' "$TEST_ROOT/nginx/available/go.example.test.conf"
-grep -q 'listen 443 ssl http2;' "$TEST_ROOT/nginx/available/go.example.test.conf"
+grep -q 'http2 on;' "$TEST_ROOT/nginx/available/go.example.test.conf"
 
 # A config Certbot has edited is refused untouched: only this tool edits
 # VHost configurations, Certbot only fetches certificates.

@@ -42,28 +42,20 @@ vhost_delete() {
         return 1
     }
     local config_only=false
-    if [[ -n "${values[PARENT]}" ]]; then
-        # Nested subdomain layout: only the exact nested site dir may
-        # be removed, never the parent site or siblings.
-        site_dir="$(vhost_site_dir_for "$domain" "${values[PARENT]}")" || {
-            ui_error "Invalid '# NVM parent:' marker in ${config_file}."
-            return 1
-        }
+    # The site directory is derived from the domain (and parent
+    # marker), never trusted from the config's root: a root pointing
+    # at another site's standard directory must not delete that site.
+    # Only a root matching this VHost's own standard layout allows
+    # removing the directory; anything else is config-only.
+    site_dir="$(vhost_site_dir_for "$domain" "${values[PARENT]}")" || {
+        ui_error "Invalid '# NVM parent:' marker in ${config_file}."
+        return 1
+    }
+    if [[ -n "${values[DOCROOT]}" ]]; then
         case "${values[DOCROOT]}" in
-            "$site_dir"|"$site_dir"/*) ;;
+            "$site_dir"|"$site_dir/htmldocs"|"$site_dir/htmldocs/public") ;;
             *) config_only=true ;;
         esac
-    elif [[ -n "${values[DOCROOT]}" ]]; then
-        site_dir="$(vhost_site_dir_from_root "${values[DOCROOT]}")"
-        # Non-standard root (not .../htmldocs[/public] and not the
-        # standard site dir): never guess a directory to delete.
-        case "${values[DOCROOT]}" in
-            */htmldocs|*/htmldocs/public) ;;
-            "${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")") ;;
-            *) config_only=true ;;
-        esac
-    else
-        site_dir="${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")"
     fi
     case "$site_dir" in
         "${DEFAULT_WEB_ROOT}"/*) ;;
@@ -84,7 +76,7 @@ vhost_delete() {
     ui_info "Delete plan for ${domain} (type ${values[TYPE]}):"
     ui_info "  Configuration: ${config_file}"
     if [[ "$config_only" == true ]]; then
-        ui_info "  Site directory: ${site_dir} (kept: non-standard document root, only the configuration is removed)"
+        ui_info "  Site directory: ${site_dir} (kept: document root does not match this VHost's standard layout, only the configuration is removed)"
     else
         ui_info "  Site directory: ${site_dir}"
     fi

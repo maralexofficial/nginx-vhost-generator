@@ -3,20 +3,20 @@
     {
       "expires": "2027-03-31",
       "path": "install.sh",
-      "reason": "Installer entry points still share the minimal hash-verified bootstrap loader and usage/path wiring. Shared release-channel and installer mechanics were extracted in release-conversion phases 1-2; duplicate_fail_blocks is capped at the exact current count (11 on 2026-12-14) so new duplication still fails."
+      "reason": "Installer entry points still share the minimal hash-verified bootstrap loader and usage/path wiring. Shared release-channel and installer mechanics were extracted in release-conversion phases 1-2; duplicate_fail_blocks is capped at the exact current count (7 on 2026-12-16) so new duplication still fails."
     },
     {
       "expires": "2027-03-31",
       "path": "update.sh",
-      "reason": "Installer entry points still share the minimal hash-verified bootstrap loader and usage/path wiring. Shared release-channel and installer mechanics were extracted in release-conversion phases 1-2; duplicate_fail_blocks is capped at the exact current count (11 on 2026-12-14) so new duplication still fails."
+      "reason": "Installer entry points still share the minimal hash-verified bootstrap loader and usage/path wiring. Shared release-channel and installer mechanics were extracted in release-conversion phases 1-2; duplicate_fail_blocks is capped at the exact current count (7 on 2026-12-16) so new duplication still fails."
     },
     {
       "expires": "2027-03-31",
       "path": "migrate.sh",
-      "reason": "Installer entry points still share the minimal hash-verified bootstrap loader and usage/path wiring. Shared release-channel and installer mechanics were extracted in release-conversion phases 1-2; duplicate_fail_blocks is capped at the exact current count (11 on 2026-12-14) so new duplication still fails."
+      "reason": "Installer entry points still share the minimal hash-verified bootstrap loader and usage/path wiring. Shared release-channel and installer mechanics were extracted in release-conversion phases 1-2; duplicate_fail_blocks is capped at the exact current count (7 on 2026-12-16) so new duplication still fails."
     }
   ],
-  "duplicate_fail_blocks": 11,
+  "duplicate_fail_blocks": 7,
   "duplicate_window": 8,
   "fail_lines": 700,
   "ignore": [],

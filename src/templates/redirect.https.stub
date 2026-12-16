@@ -1,7 +1,8 @@
 # Redirect-only virtual host (no application).
 server {
-    listen 443 ssl http2;
-    listen [::]:443 ssl http2;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
     server_name @@DOMAIN@@;
     root @@WEB_ROOT@@;
     access_log @@ACCESS_LOG@@;

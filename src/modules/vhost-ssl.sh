@@ -198,7 +198,8 @@ vhost_enable_ssl() {
     fi
 
     if ! grep -Fq 'return 301 https://$host$request_uri;' "$http_block" ||
-       ! grep -q 'listen 443 ssl http2;' "$https_block" ||
+       ! grep -q 'listen 443 ssl;' "$https_block" ||
+       ! grep -q 'http2 on;' "$https_block" ||
        ! grep -q 'ssl_certificate_key' "$https_block" ||
        ! grep -Fq 'include /etc/nginx/snippets/global-error-location.conf;' "$https_block"; then
         rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"

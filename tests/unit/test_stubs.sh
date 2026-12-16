@@ -46,8 +46,8 @@ for type in static php laravel proxy node redirect; do
         [[ "$rendered" == *'location ^~ /.well-known/acme-challenge/ {'$'\n''        root /var/www/example.test/htmldocs;'* ]] || fail "${type}.${block}.stub should serve ACME challenges from the webroot"
     done
     rendered_https="$(stub_render "$TEMPLATES/${type}.https.stub" "${PLACEHOLDERS[@]}" "MAIN_LOCATION=${location}")" || fail "${type}.https.stub should render"
-    [[ "$rendered_https" == *'listen 443 ssl http2;'* ]] || fail "${type}.https.stub should listen on 443 ssl http2"
-    [[ "$rendered_https" == *'listen [::]:443 ssl http2;'* ]] || fail "${type}.https.stub should listen on 443 ssl http2 (IPv6)"
+    [[ "$rendered_https" == *'listen 443 ssl;'* && "$rendered_https" == *'http2 on;'* ]] || fail "${type}.https.stub should listen on 443 ssl with http2 on"
+    [[ "$rendered_https" == *'listen [::]:443 ssl;'* ]] || fail "${type}.https.stub should listen on 443 ssl (IPv6)"
     [[ "$rendered_https" == *'include /etc/nginx/snippets/global-error-location.conf;'* ]] || fail "${type}.https.stub should include the central error pages"
     [[ "$rendered_https" == *'ssl_protocols TLSv1.2 TLSv1.3;'* ]] || fail "${type}.https.stub should enable TLS 1.2/1.3"
     [[ "$rendered_https" == *'ssl_certificate /etc/letsencrypt/live/example.test/fullchain.pem;'* ]] || fail "${type}.https.stub should reference the certificate"

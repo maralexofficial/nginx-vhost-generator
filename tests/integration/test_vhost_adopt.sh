@@ -99,7 +99,7 @@ printf 'yes\n' | vhost_adopt wg.example.test || fail "adopt of the Certbot-touch
 grep -q 'managed by Certbot' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" && fail "adopted config must not contain Certbot markers"
 grep -q 'if (\$host' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" && fail "adopted config must not contain the Certbot redirect block"
 grep -q "proxy_pass http://127.0.0.1:9000;" "$NGINX_SITES_AVAILABLE/wg.example.test.conf" || fail "adopted config should keep the upstream"
-grep -q 'listen 443 ssl http2;' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" || fail "adopted config should use http2"
+grep -q 'http2 on;' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" || fail "adopted config should use http2"
 grep -q "ssl_certificate $TEST_ROOT/certs/wg.example.test/fullchain.pem;" "$NGINX_SITES_AVAILABLE/wg.example.test.conf" || fail "adopted config should keep the certificate path"
 head -n 1 "$NGINX_SITES_AVAILABLE/wg.example.test.conf" | grep -q '^# NVM type: proxy$' || fail "adopted proxy config should carry the type marker"
 
@@ -297,5 +297,23 @@ vhost_delete cms.dev.example.test --yes >/dev/null || fail "nested delete should
 [[ ! -e "$TEST_ROOT/www/dev_example_test/subdomains/cms" ]] || fail "nested site dir must be removed"
 [[ -f "$TEST_ROOT/www/dev_example_test/htmldocs/keep.txt" ]] || fail "delete must not touch parent content"
 [[ -f "$TEST_ROOT/www/dev_example_test/subdomains/sibling/keep.txt" ]] || fail "delete must not touch siblings"
+
+# --- 12. Delete must not trust a foreign root in the config --------
+mkdir -p "$TEST_ROOT/www/victim_example_test/htmldocs"
+echo victim > "$TEST_ROOT/www/victim_example_test/htmldocs/keep.txt"
+cat > "$NGINX_SITES_AVAILABLE/evil.example.test.conf" <<EOF
+# NVM type: static
+server {
+    listen 80;
+    server_name evil.example.test;
+    root $TEST_ROOT/www/victim_example_test/htmldocs;
+    access_log $TEST_ROOT/www/evil_example_test/logs/access.log;
+    error_log $TEST_ROOT/www/evil_example_test/logs/error.log;
+    location / { try_files \$uri \$uri/ =404; }
+}
+EOF
+vhost_delete evil.example.test --yes >/dev/null || fail "foreign-root delete should succeed config-only"
+[[ ! -e "$NGINX_SITES_AVAILABLE/evil.example.test.conf" ]] || fail "foreign-root delete must remove the config"
+[[ -f "$TEST_ROOT/www/victim_example_test/htmldocs/keep.txt" ]] || fail "delete must never remove a foreign site directory"
 
 printf '%s\n' 'VHost adopt/regenerate/delete integration tests passed.'
