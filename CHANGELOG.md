@@ -15,7 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `release-fetch.sh`/`release-dev-clone.sh` (`bootstrap.sh`
   downloads and SHA256-verifies all three when piped), and the adopt
   integration test into sourced scenario fragments behind the same
-  `test_vhost_adopt.sh` entry point.
+  `test_vhost_adopt.sh` entry point. The single-file installer entry
+  points (`bootstrap.sh`, `install.sh`, `update.sh`, `migrate.sh`)
+  are guard-allowlisted with documented reason; shared logic stays
+  in the bootstrap libraries.
 - Split `vhost-adopt-inspect.sh` (507 lines) by responsibility into
   `vhost-inspect-detect.sh`, `vhost-inspect-placeholders.sh` and
   `vhost-inspect-compare.sh`; behavior unchanged.
