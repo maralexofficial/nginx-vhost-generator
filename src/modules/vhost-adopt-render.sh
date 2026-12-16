@@ -174,14 +174,19 @@ vhost_ensure_site_structure() {
     case "$type" in
         proxy|node|redirect) ;;
         laravel)
-            mkdir -p -- "${site_dir}/htmldocs/public" "${site_dir}/files" || {
+            ensure_web_readable_dir "$site_dir" || return 1
+            ensure_web_readable_dir "${site_dir}/htmldocs" || return 1
+            ensure_web_readable_dir "${site_dir}/htmldocs/public" || return 1
+            mkdir -p -- "${site_dir}/files" || {
                 ui_error "Unable to create the VHost directory structure."
                 return 1
             }
             chmod 0750 "${site_dir}/files"
             ;;
         *)
-            mkdir -p -- "${site_dir}/htmldocs" "${site_dir}/files" || {
+            ensure_web_readable_dir "$site_dir" || return 1
+            ensure_web_readable_dir "${site_dir}/htmldocs" || return 1
+            mkdir -p -- "${site_dir}/files" || {
                 ui_error "Unable to create the VHost directory structure."
                 return 1
             }

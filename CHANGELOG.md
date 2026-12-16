@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- ACME HTTP-01 webroot mode: the shared webroot (and any parent
+  created for it) is now forced to `0755` regardless of umask, and
+  an existing webroot with a restrictive mode is corrected, so the
+  web server user can always read challenge files. The same
+  guarantee now covers the web root in `--create` and the
+  `htmldocs` structure in `--adopt`.
+
 ### Changed
 
 - Repository slug derivation: without an explicit `NVM_REPO`,

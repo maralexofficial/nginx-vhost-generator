@@ -108,3 +108,30 @@ nginx_reload() {
         service nginx reload
     fi
 }
+
+# Ensures a directory the web server must read/traverse exists with
+# mode 0755 regardless of the caller's umask: a restrictive umask
+# (e.g. 0007) would otherwise create it group-only and the web
+# server user could not serve from it. Missing parents are created
+# 0755 as well; existing parents are left untouched. An existing
+# target directory is chmodded to 0755 because the tool manages it
+# as web-readable. Symlinks are refused.
+ensure_web_readable_dir() {
+    local dir="$1" parent
+    local -a missing=()
+    [[ -n "$dir" && "$dir" == /* ]] || return 1
+    [[ ! -L "$dir" ]] || return 1
+    parent="$dir"
+    while [[ ! -d "$parent" ]]; do
+        missing+=("$parent")
+        parent="$(dirname -- "$parent")"
+        [[ "$parent" != "/" ]] || break
+    done
+    local i
+    for ((i=${#missing[@]}-1; i>=0; i--)); do
+        mkdir -m 0755 -- "${missing[i]}" || return 1
+    done
+    # 00755 also clears a setgid bit a restrictive parent may have
+    # passed on (plain 0755 would leave 2755 behind).
+    chmod 00755 -- "$dir"
+}

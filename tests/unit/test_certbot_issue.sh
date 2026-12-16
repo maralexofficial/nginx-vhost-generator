@@ -35,4 +35,25 @@ require_command() { return 0; }
 ! certbot_request_certificate example.com http admin@example.com true || fail "HTTP-01 must reject wildcard requests"
 ! certbot_request_certificate invalid_domain http admin@example.com false || fail "Invalid domains must be rejected"
 
+
+# Regression: under a restrictive umask the shared HTTP-01 webroot
+# (and the web root parent created for it) must still be 0755, or
+# the web server user cannot read the challenge files. An existing
+# webroot with a restrictive mode must be corrected to 0755.
+WEBROOT_TEST_ROOT="$TEST_ROOT/webroot-test"
+WEB_ROOT_BASE="$WEBROOT_TEST_ROOT/www" ROOT_DIR="$ROOT_DIR" bash -c '
+    umask 0007
+    source "$ROOT_DIR/src/core/bootstrap.sh"
+    certbot_ensure_shared_webroot
+' || fail "certbot_ensure_shared_webroot should succeed under umask 0007"
+[[ "$(command stat -c '%a' -- "$WEBROOT_TEST_ROOT/www")" == 755 ]] || fail "web root parent must be 0755 under umask 0007"
+[[ "$(command stat -c '%a' -- "$WEBROOT_TEST_ROOT/www/letsencrypt")" == 755 ]] || fail "shared webroot must be 0755 under umask 0007"
+chmod 2770 "$WEBROOT_TEST_ROOT/www/letsencrypt"
+WEB_ROOT_BASE="$WEBROOT_TEST_ROOT/www" ROOT_DIR="$ROOT_DIR" bash -c '
+    umask 0007
+    source "$ROOT_DIR/src/core/bootstrap.sh"
+    certbot_ensure_shared_webroot
+' || fail "certbot_ensure_shared_webroot should correct an existing webroot"
+[[ "$(command stat -c '%a' -- "$WEBROOT_TEST_ROOT/www/letsencrypt")" == 755 ]] || fail "existing restrictive webroot must be corrected to 0755"
+
 printf '%s\n' "All Certbot issuance tests passed."

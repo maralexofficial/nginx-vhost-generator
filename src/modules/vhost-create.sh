@@ -97,7 +97,11 @@ vhost_create() {
     fi
     certbot_ensure_shared_webroot || true
 
-    mkdir -p -- "$DEFAULT_WEB_ROOT" "$DEFAULT_NGINX_AVAILABLE" "$DEFAULT_NGINX_ENABLED" || return 1
+    # The web root must stay traversable by the web server user even
+    # under a restrictive umask; the Nginx config directories are
+    # only read by the root master process and keep default modes.
+    ensure_web_readable_dir "$DEFAULT_WEB_ROOT" || return 1
+    mkdir -p -- "$DEFAULT_NGINX_AVAILABLE" "$DEFAULT_NGINX_ENABLED" || return 1
     [[ -d "$DEFAULT_WEB_ROOT" && ! -L "$DEFAULT_WEB_ROOT" ]] || { ui_error "Web root must be a real directory, not a symlink."; return 1; }
     [[ -d "$DEFAULT_NGINX_AVAILABLE" && ! -L "$DEFAULT_NGINX_AVAILABLE" ]] || { ui_error "Nginx sites-available must be a real directory, not a symlink."; return 1; }
     [[ -d "$DEFAULT_NGINX_ENABLED" && ! -L "$DEFAULT_NGINX_ENABLED" ]] || { ui_error "Nginx sites-enabled must be a real directory, not a symlink."; return 1; }

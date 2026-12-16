@@ -118,12 +118,14 @@ certbot_webroot_for_domain() {
 # fails loudly when the directory does not exist afterwards.
 certbot_ensure_shared_webroot() {
     [[ -n "${CERTBOT_WEBROOT:-}" ]] && return 0
-    if [[ ! -d "$DEFAULT_CERTBOT_WEBROOT" ]]; then
-        mkdir -p -- "$DEFAULT_CERTBOT_WEBROOT" 2>/dev/null || {
-            ui_warning "Could not create the shared HTTP-01 webroot: ${DEFAULT_CERTBOT_WEBROOT}"
-            return 1
-        }
-    fi
+    # The challenge files must be readable by the web server user, so
+    # the webroot (and any parent created for it) is forced to 0755
+    # even under a restrictive umask; an existing webroot with a
+    # restrictive mode is corrected for the same reason.
+    ensure_web_readable_dir "$DEFAULT_CERTBOT_WEBROOT" 2>/dev/null || {
+        ui_warning "Could not create the shared HTTP-01 webroot: ${DEFAULT_CERTBOT_WEBROOT}"
+        return 1
+    }
 }
 
 certbot_request_certificate() {
