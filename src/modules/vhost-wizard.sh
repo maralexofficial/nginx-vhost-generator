@@ -76,6 +76,10 @@ app_create_full() {
     [[ "${deny_sensitive:-off}" == on ]] && create_args+=(--deny-sensitive)
     [[ -n "${deny_hidden:-}" ]] && create_args+=("$([[ "$deny_hidden" == on ]] && printf -- --deny-hidden || printf -- --no-deny-hidden)")
     [[ "${server_tokens_mode:-on}" == off ]] && create_args+=(--no-server-tokens)
+    local epage
+    while IFS= read -r epage; do [[ -n "$epage" ]] && create_args+=(--error-page "$epage"); done <<< "${error_pages:-}"
+    [[ -n "${error_root:-}" ]] && create_args+=(--error-root "$error_root")
+    [[ "${error_snippet:-on}" == off ]] && create_args+=(--error-snippet off)
     vhost_create "${create_args[@]}" || return 1
     if [[ "$enable" == yes || "$ssl" == yes ]]; then
         vhost_enable "$domain" || return 1
@@ -99,7 +103,7 @@ app_create_cli() {
     local forwarded_for local_paths allow_rules intercept_errors max_body_size
     # shellcheck disable=SC2034
     local proxy_timeout local_paths_given allow_rules_given
-    local exact_given headers_given server_tokens_mode deny_hidden deny_sensitive exact_locations charset_value custom_headers autoindex_mode root_return index_files www_mode
+    local exact_given headers_given server_tokens_mode deny_hidden deny_sensitive exact_locations charset_value custom_headers autoindex_mode root_return index_files www_mode error_pages error_root error_snippet error_pages_given
     # shellcheck disable=SC2034
     vhost_option_defaults
     shift 2 2>/dev/null || true
@@ -148,7 +152,7 @@ app_wizard_create() {
     local access_log_mode=on error_log_mode=on forwarded_for=append local_paths=''
     local allow_rules='' intercept_errors=on max_body_size=0 proxy_timeout=3600
     local www_mode index_files root_return autoindex_mode custom_headers charset_value
-    local exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given
+    local exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
     vhost_server_option_defaults
     local ssl=no email='' method=http host port suggested_parent
     wizard_say "Create a new VHost (Ctrl+C aborts; nothing is written before the summary confirmation)."
@@ -284,6 +288,11 @@ app_wizard_create() {
     custom_headers="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
     wizard_ask "Exact locations, |-separated '/path mime/type' (empty for none)" '' || return 1
     exact_locations="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
+    wizard_ask "Error pages, |-separated 'CODE =/path' (empty for none, e.g. 502 503 504 =/maintenance.html)" '' || return 1
+    error_pages="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
+    wizard_ask "Error page root directory (empty for site root, e.g. /opt/myapp)" '' || return 1
+    error_root="$WIZARD_ANSWER"
+    if wizard_yes_no "Include global error-page snippet?" yes; then error_snippet=on; else [[ $? -eq 2 ]] && return 1; error_snippet=off; fi
     if wizard_yes_no "Autoindex (directory listing)?" no; then autoindex_mode=on; else [[ $? -eq 2 ]] && return 1; fi
     if wizard_yes_no "Deny sensitive files (.env, .sql, ...)?" no; then deny_sensitive=on; else [[ $? -eq 2 ]] && return 1; fi
     if wizard_yes_no "Deny hidden files (dotfiles)?" yes; then deny_hidden=on; else [[ $? -eq 2 ]] && return 1; deny_hidden=off; fi
@@ -336,6 +345,8 @@ app_wizard_create() {
     [[ -n "$index_files" ]] && wizard_say "  Index:      $index_files"
     [[ -n "$root_return" ]] && wizard_say "  Root return: $root_return"
     [[ -n "$charset_value" ]] && wizard_say "  Charset:    $charset_value"
+    [[ -n "$error_pages" ]] && wizard_say "  Error pages: $(printf '%s' "$error_pages" | paste -sd';' -)"
+    wizard_say "  Error snippet: $error_snippet"
     wizard_say "  Parent:     ${parent:-none (standard layout)}"
     wizard_say "  Enable:     $enable"
     wizard_say "  SSL:        $ssl${email:+ ($method, $email)}"

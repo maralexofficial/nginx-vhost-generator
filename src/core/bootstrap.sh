@@ -62,7 +62,8 @@ app_print_help() {
         "      [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers]" \
         "      [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations]" \
         "      [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden]" \
-        "      [--server-tokens|--no-server-tokens] [--enable|--no-enable]" \
+        "      [--server-tokens|--no-server-tokens] [--error-page 'CODE =/path' ...]" \
+        "      [--error-root PATH] [--error-snippet on|off] [--enable|--no-enable]" \
         "      [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
@@ -82,7 +83,8 @@ app_print_help() {
         "      [--header 'Name: value' ...|--no-headers] [--charset NAME]" \
         "      [--exact-location '/path mime/type' ...|--no-exact-locations]" \
         "      [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden]" \
-        "      [--server-tokens|--no-server-tokens]" \
+        "      [--server-tokens|--no-server-tokens] [--error-page 'CODE =/path' ...]" \
+        "      [--error-root PATH] [--error-snippet on|off]" \
         "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
         "Types: static, php, laravel, proxy, node, redirect" "Methods: http, cloudflare" "" \
@@ -119,6 +121,13 @@ app_print_help() {
         "       /.well-known (stub default on for static/php/laravel)" \
         "--server-tokens / --no-server-tokens: nginx version in error pages" \
         "       and Server header (default on; off renders server_tokens off;)" \
+        "--error-page 'CODE [CODE...] =/path': repeatable custom error page" \
+        "       (e.g. '502 503 504 =/maintenance.html'); internal location" \
+        "       is generated; --no-error-pages clears" \
+        "--error-root PATH: directory holding the error-page files" \
+        "       (default: site root); --no-error-root clears" \
+        "--error-snippet on|off: global error-location snippet include" \
+        "       in the HTTPS block (default on)" \
         "--parent: nest a subdomain under the parent site directory" \
         "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs})" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"

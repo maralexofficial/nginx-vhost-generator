@@ -190,7 +190,8 @@ vhost_enable_ssl() {
         "ROOT_RETURN=${opt_values[ROOT_RETURN]:-}" "AUTOINDEX=${opt_values[AUTOINDEX]:-off}"
         "CUSTOM_HEADERS=${opt_values[CUSTOM_HEADERS]:-}" "CHARSET=${opt_values[CHARSET]:-}"
         "EXACT_LOCATIONS=${opt_values[EXACT_LOCATIONS]:-}" "DENY_SENSITIVE=${opt_values[DENY_SENSITIVE]:-off}"
-        "DENY_HIDDEN=${opt_values[DENY_HIDDEN]:-}" "SERVER_TOKENS=${opt_values[SERVER_TOKENS]:-on}"
+        "DENY_HIDDEN=${opt_values[DENY_HIDDEN]:-}" "SERVER_TOKENS=${opt_values[SERVER_TOKENS]:-on}" \
+        "ERROR_PAGES=${opt_values[ERROR_PAGES]:-}" "ERROR_ROOT=${opt_values[ERROR_ROOT]:-}" "ERROR_SNIPPET=${opt_values[ERROR_SNIPPET]:-on}"
     )
 
     if ! vhost_render_full_config "$domain" "$type" true "$temp_config" "${placeholders[@]}"; then

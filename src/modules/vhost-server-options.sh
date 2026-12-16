@@ -9,13 +9,15 @@
 # www_mode, index_files, root_return, autoindex_mode, custom_headers
 # (newline-separated 'Name: value'), charset_value, exact_locations
 # (newline-separated '/path mime/type'), deny_sensitive, deny_hidden,
-# server_tokens_mode, plus headers_given/exact_given flags.
+# server_tokens_mode, error_pages (newline-separated 'CODE... =/path'),
+# error_root, error_snippet, plus headers_given/exact_given/error_pages_given flags.
 
 vhost_server_option_defaults() {
     www_mode=none; index_files=''; root_return=''; autoindex_mode=off
     custom_headers=''; charset_value=''; exact_locations=''
     deny_sensitive=off; deny_hidden=''; server_tokens_mode=on
-    headers_given=false; exact_given=false
+    error_pages=''; error_root=''; error_snippet=on
+    headers_given=false; exact_given=false; error_pages_given=false
 }
 
 # Validates a --header 'Name: value' (value may contain semicolons
@@ -50,6 +52,28 @@ validate_exact_location() {
 vhost_exact_add_validated() {
     validate_exact_location "$2" || {
         ui_error "--exact-location must be '/path mime/type': $2"
+        return 2
+    }
+    case $'\n'"$1"$'\n' in
+        *$'\n'"$2"$'\n'*) printf '%s' "$1" ;;
+        *) printf '%s' "${1:+$1$'\n'}$2" ;;
+    esac
+}
+
+# Validates --error-page 'CODE [CODE...] =/path' (also plain /path).
+validate_error_page() {
+    local -a parts=($1)
+    local last="${parts[$((${#parts[@]}-1))]}" code
+    [[ ${#parts[@]} -ge 2 ]] || return 1
+    validate_local_path "${last#=}" || return 1
+    for code in "${parts[@]:0:$((${#parts[@]}-1))}"; do
+        [[ "$code" =~ ^[1-5][0-9][0-9]$ ]] || return 1
+    done
+}
+
+vhost_error_page_add_validated() {
+    validate_error_page "$2" || {
+        ui_error "--error-page must be 'CODE [CODE...] =/path': $2"
         return 2
     }
     case $'\n'"$1"$'\n' in
@@ -99,6 +123,18 @@ vhost_parse_server_option() {
         --no-deny-hidden) deny_hidden=off ;;
         --server-tokens) server_tokens_mode=on ;;
         --no-server-tokens) server_tokens_mode=off ;;
+        --error-page)
+            error_pages="$(vhost_error_page_add_validated "$error_pages" "$value")" || return 2
+            error_pages_given=true ;;
+        --no-error-pages) error_pages=''; error_pages_given=true ;;
+        --error-root)
+            [[ "$value" =~ ^/[A-Za-z0-9._/-]*$ && "$value" != *'..'* ]] || { ui_error "--error-root must be an absolute path: $value"; return 2; }
+            error_root="${value%/}" ;;
+        --no-error-root) error_root='' ;;
+        --error-snippet)
+            case "$value" in on|off) error_snippet="$value" ;;
+                *) ui_error "--error-snippet must be on or off: $value"; return 2 ;; esac ;;
+        --no-error-snippet) error_snippet=off ;;
         *) return 1 ;;
     esac
 }
@@ -107,14 +143,16 @@ vhost_server_option_is_flag() {
     case "$1" in
         --no-root-return|--autoindex|--no-autoindex|--no-headers|\
         --no-exact-locations|--deny-sensitive|--no-deny-sensitive|\
-        --deny-hidden|--no-deny-hidden|--server-tokens|--no-server-tokens) return 0 ;;
+        --deny-hidden|--no-deny-hidden|--server-tokens|--no-server-tokens|\
+        --no-error-pages|--no-error-root|--no-error-snippet) return 0 ;;
         *) return 1 ;;
     esac
 }
 
 vhost_server_option_takes_value() {
     case "$1" in
-        --www-mode|--index|--root-return|--header|--charset|--exact-location) return 0 ;;
+        --www-mode|--index|--root-return|--header|--charset|--exact-location|\
+        --error-page|--error-root|--error-snippet) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -156,6 +194,11 @@ vhost_print_server_markers() {
     [[ "${deny_sensitive:-off}" == on ]] && printf '# NVM deny-sensitive: on\n'
     [[ -n "${deny_hidden:-}" ]] && printf '# NVM deny-hidden: %s\n' "$deny_hidden"
     [[ "${server_tokens_mode:-on}" == off ]] && printf '# NVM server-tokens: off\n'
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && printf '# NVM error-page: %s\n' "$line"
+    done <<< "${error_pages:-}"
+    [[ -n "${error_root:-}" ]] && printf '# NVM error-root: %s\n' "$error_root"
+    [[ "${error_snippet:-on}" == off ]] && printf '# NVM error-snippet: off\n'
     return 0
 }
 
@@ -175,6 +218,19 @@ vhost_server_extras() {
         path="${line%% *}"; mime="${line#* }"
         printf '    location = %s {\n        default_type %s;\n        try_files $uri =404;\n    }\n' "$path" "$mime"
     done <<< "${exact_locations:-}"
+    local -a seen_paths=()
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        local codes="${line% *}" epath="${line##* }"
+        epath="${epath#=}"
+        printf '    error_page %s =%s;\n' "$codes" "$epath"
+        case " ${seen_paths[*]} " in *" $epath "*) ;; *)
+            seen_paths+=("$epath")
+            printf '    location = %s {\n        internal;\n' "$epath"
+            [[ -n "${error_root:-}" ]] && printf '        root %s;\n' "$error_root"
+            printf '    }\n' ;;
+        esac
+    done <<< "${error_pages:-}"
     if [[ "${deny_sensitive:-off}" == on ]]; then
         printf '    location ~* \\.(env|ini|log|sql|sqlite|sqlite3|bak|conf|dist)$ {\n        deny all;\n    }\n'
     fi
@@ -208,6 +264,9 @@ vhost_apply_server_options() {
     if [[ "${deny_hidden:-}" == off ]]; then
         block="$(printf '%s\n' "$block" | awk '/location ~ \/\\\./ {skip=1; next} skip && /^    }$/ {skip=0; next} !skip')"
     fi
+    if [[ "${error_snippet:-on}" == off ]]; then
+        block="$(printf '%s\n' "$block" | grep -v -F 'include /etc/nginx/snippets/global-error-location.conf;')"
+    fi
     extras="$(vhost_server_extras "$type")"
     if [[ -n "$extras" ]]; then
         block="$(printf '%s\n' "$block" | EXTRAS="$extras" awk '/location \^~ \/.well-known\// && !done {print ENVIRON["EXTRAS"]; done=1} {print}')"
@@ -233,7 +292,7 @@ vhost_www_redirect_block() {
     printf '    access_log %s;\n    error_log %s;\n' "$access" "$error"
     if [[ "$has_tls" == true ]]; then
         printf '    ssl_certificate %s;\n    ssl_certificate_key %s;\n' "$cert" "$key"
-        printf '    include /etc/nginx/snippets/global-error-location.conf;\n'
+        [[ "${error_snippet:-on}" == off ]] || printf '    include /etc/nginx/snippets/global-error-location.conf;\n'
     fi
     printf '    return 301 https://%s$request_uri;\n}\n' "$canonical"
 }

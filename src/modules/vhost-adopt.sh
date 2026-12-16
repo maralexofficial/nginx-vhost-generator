@@ -34,6 +34,7 @@ vhost_adopt() {
     local www_mode='' index_files='' root_return='' autoindex_mode='' custom_headers=''
     local charset_value='' exact_locations='' deny_sensitive='' deny_hidden=''
     local server_tokens_mode='' headers_given=false exact_given=false
+    local error_pages='' error_root='' error_snippet='' error_pages_given=false
     local -a positionals=()
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
@@ -189,6 +190,9 @@ vhost_adopt() {
     deny_sensitive="${deny_sensitive:-${values[DENY_SENSITIVE]:-off}}"
     deny_hidden="${deny_hidden:-${values[DENY_HIDDEN]:-}}"
     server_tokens_mode="${server_tokens_mode:-${values[SERVER_TOKENS]:-on}}"
+    [[ "$error_pages_given" == true ]] || error_pages="${values[ERROR_PAGES]:-}"
+    error_root="${error_root:-${values[ERROR_ROOT]:-}}"
+    error_snippet="${error_snippet:-${values[ERROR_SNIPPET]:-on}}"
     if [[ "$type" != proxy && "$type" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]]; }; then
         ui_error "Proxy options (--forwarded-for/--local-path/--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets) only apply to proxy/node VHosts."
         return 2
@@ -289,7 +293,8 @@ vhost_adopt() {
         "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}" \
         "CUSTOM_HEADERS=${custom_headers}" "CHARSET=${charset_value}" \
         "EXACT_LOCATIONS=${exact_locations}" "DENY_SENSITIVE=${deny_sensitive}" \
-        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}"; then
+        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}" \
+        "ERROR_PAGES=${error_pages}" "ERROR_ROOT=${error_root}" "ERROR_SNIPPET=${error_snippet}"; then
         rm -f -- "$candidate"
         return 1
     fi

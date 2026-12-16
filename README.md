@@ -21,6 +21,8 @@ generated VHosts to their own needs before generating.
 - [Tests and CI](#tests-and-ci)
 - [Development and releases](#development-and-releases)
 - [Documentation](#documentation)
+- [Options reference](docs/OPTIONS.md)
+- [User guide](docs/USER-GUIDE.md)
 - [License](#license)
 
 ## Features
@@ -48,7 +50,8 @@ generated VHosts to their own needs before generating.
   `# NVM ...:` marker and preserved by `--regenerate`/`--enable-ssl`:
   `--www-mode`, `--index`, `--root-return`, `--autoindex`, repeatable
   `--header`, `--charset`, repeatable `--exact-location`,
-  `--deny-sensitive`, `--deny-hidden` and `--server-tokens` (see
+  `--deny-sensitive`, `--deny-hidden`, `--server-tokens` and custom
+  error pages (`--error-page`, `--error-root`, `--error-snippet`) (see
   [Server options](#server-options)). `--adopt` detects them in an
   existing config, the wizard prompts for them, and `--show` lists them.
 - `--adopt` takes over an existing hand-written VHost: aligns the site
@@ -597,6 +600,9 @@ shellcheck --severity=warning bin/nginx-vhost-generator bootstrap/*.sh scripts/*
 - Architecture notes live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentation
+
+- [Options reference](docs/OPTIONS.md) — every flag, defaults, examples
+- [User guide](docs/USER-GUIDE.md) — install, channels, adopt/migrate, troubleshooting
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Certbot integration](docs/certbot-integration.md)

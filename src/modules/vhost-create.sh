@@ -38,7 +38,7 @@ vhost_create() {
     # shellcheck disable=SC2034
     local intercept_errors max_body_size proxy_timeout local_paths_given allow_rules_given
     # shellcheck disable=SC2034
-    local www_mode index_files root_return autoindex_mode custom_headers charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given
+    local www_mode index_files root_return autoindex_mode custom_headers charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
     # shellcheck disable=SC2034
     vhost_option_defaults
     shift 2 2>/dev/null || true
@@ -223,7 +223,8 @@ vhost_create() {
         "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}"
         "CUSTOM_HEADERS=${custom_headers}" "CHARSET=${charset_value}"
         "EXACT_LOCATIONS=${exact_locations}" "DENY_SENSITIVE=${deny_sensitive}"
-        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}"
+        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}" \
+        "ERROR_PAGES=${error_pages}" "ERROR_ROOT=${error_root}" "ERROR_SNIPPET=${error_snippet}"
     )
     if ! vhost_render_full_config "$domain" "$type" false "$temp_config" "${placeholders[@]}"; then
         rm -f -- "$temp_config"

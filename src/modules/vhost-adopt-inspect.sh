@@ -144,6 +144,14 @@ vhost_read_placeholders() {
     charset_detected="$(config_directive_value "$clean" charset)" || charset_detected=''
     root_return_detected="$(awk '/^[[:space:]]*location \/ \{$/{inb=1;next} inb && /return [0-9]{3};/{match($0,/[0-9]{3}/); print substr($0,RSTART,3); exit} inb && /^    }$/{inb=0}' "$clean")"
     headers_detected="$(grep -E '^[[:space:]]*add_header[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*add_header[[:space:]]+//; s/[[:space:]]+always;$//; s/;$//' | sed -E -e 's/^([^ ]+) "(.*)"$/\1: \2/' -e 't' -e 's/^([^ ]+) (.*)$/\1: \2/' | sort -u | paste -sd$'\n' -)"
+    local error_pages_detected='' error_root_detected=''
+    error_pages_detected="$(grep -E '^[[:space:]]*error_page[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*error_page[[:space:]]+//; s/;$//' | sort -u | paste -sd$'\n' -)"
+    error_root_detected="$(awk '
+        /^[[:space:]]*location[[:space:]]+=[[:space:]]+\/[^[:space:]{]+[[:space:]]*\{/ { inb=1; internal=0; r=""; next }
+        inb && /internal;/ { internal=1 }
+        inb && /^[[:space:]]*root[[:space:]]/ { r=$2; sub(/;$/,"",r) }
+        inb && /^[[:space:]]*\}/ { if (internal && r != "") { print r; exit } inb=0 }
+    ' "$clean")"
     exact_detected="$(awk '
         /^[[:space:]]*location[[:space:]]+=[[:space:]]+\/[^[:space:]{]+[[:space:]]*\{/ { path=$3; inb=1; mime=""; next }
         inb && /default_type[[:space:]]/ { mime=$2; sub(/;$/,"",mime) }
@@ -238,6 +246,17 @@ vhost_read_placeholders() {
     else
         _values[SERVER_TOKENS]=on
     fi
+    _values[ERROR_PAGES]="$(grep -E '^# NVM error-page: ' "$config_file" | sed -E 's/^# NVM error-page: //' | paste -sd$'\n' - || true)"
+    [[ -n "${_values[ERROR_PAGES]}" ]] || _values[ERROR_PAGES]="$error_pages_detected"
+    _values[ERROR_ROOT]="$(grep -m1 -E '^# NVM error-root: ' "$config_file" | sed -E 's/^# NVM error-root: //' || true)"
+    [[ -n "${_values[ERROR_ROOT]}" ]] || _values[ERROR_ROOT]="$error_root_detected"
+    if grep -q -E '^# NVM error-snippet: off$' "$config_file"; then
+        _values[ERROR_SNIPPET]=off
+    elif [[ "$has_tls" == true ]] && ! grep -q -F 'include /etc/nginx/snippets/global-error-location.conf;' "$config_file"; then
+        _values[ERROR_SNIPPET]=off
+    else
+        _values[ERROR_SNIPPET]=on
+    fi
 }
 
 # Detects exact-match loopback-only location blocks
@@ -300,19 +319,21 @@ vhost_strip_local_path_blocks() {
         /^[[:space:]]*location[[:space:]]+(=[[:space:]]+)?\/[^[:space:]{]*[[:space:]]*\{/ {
             if ($2 == "=" || $2 ~ /\/$/) {
                 in_block = 1; loc = $0; all = ""; extra = ""
-                allow = 0; deny = 0; proxy = 0; limit = 0; next
+                allow = 0; deny = 0; proxy = 0; limit = 0; internal = 0; next
             }
             print; next
         }
         in_block {
             all = all $0 "\n"
+            if (/internal;/) { internal = 1; next }
+            if (internal && /^[[:space:]]*root[[:space:]]/) next
             if (/allow[[:space:]]+127\.0\.0\.1;/) { allow = 1; next }
             if (/allow[[:space:]]+::1;/) next
             if (/deny[[:space:]]+all;/) { deny = 1; next }
             if (/limit_except[[:space:]]+[A-Z]+[[:space:]]*\{[[:space:]]*deny all;/) { limit = 1; next }
             if (/proxy_pass[[:space:]]+http:\/\//) { proxy = 1; next }
             if (/^[[:space:]]*\}/) {
-                if (((allow && deny) || limit) && proxy) {
+                if (internal || ((allow && deny) || limit) && proxy) {
                     printf "%s", extra
                 } else {
                     print loc; printf "%s", all
@@ -345,7 +366,7 @@ vhost_normalize_config() {
         -e 's/[[:space:]]+#.*$//' |
     sed -E -e 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g' -e 's|^location / \{ (.*); \}$|location / {\n\1;\n}|' |
     grep -v -E '^$' |
-    grep -v -F -e 'listen 443 ssl;' -e 'listen [::]:443 ssl;' -e 'listen 443 ssl http2;' -e 'listen [::]:443 ssl http2;' -e 'http2 on;' -e 'include /etc/letsencrypt/options-ssl-nginx.conf;' -e 'ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;' |
+    grep -v -F -e 'include /etc/nginx/snippets/global-error-location.conf;' -e 'listen 443 ssl;' -e 'listen [::]:443 ssl;' -e 'listen 443 ssl http2;' -e 'listen [::]:443 ssl http2;' -e 'http2 on;' -e 'include /etc/letsencrypt/options-ssl-nginx.conf;' -e 'ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;' |
     grep -v -E '^listen \[::\]:443 ssl ipv6only=on;$' |
     sed -E -e 's/proxy_set_header Host \$http_host;/proxy_set_header Host $host;/' -e 's/proxy_set_header Connection "upgrade";/proxy_set_header Connection '\''upgrade'\'';/' -e 's|^location /\.well-known/acme-challenge/ \{$|location ^~ /.well-known/acme-challenge/ {|' -e 's#location ~\* \^/[(]files[|]uploads[)]/.*\\.php\$ [{]#location ~* ^/(?:files|uploads)/.*\\.php(?:/|$) {#' |
     sort -u

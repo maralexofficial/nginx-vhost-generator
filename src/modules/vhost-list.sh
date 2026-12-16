@@ -143,6 +143,11 @@ vhost_show() {
     fi
     printf '%-17s %s\n' 'Deny hidden:' "$value"
     printf '%-17s %s\n' 'Server tokens:' "$(grep -q '^# NVM server-tokens: off$' "$config_file" && printf off || printf on)"
+    value="$(grep -E '^# NVM error-page: ' "$config_file" | sed -E 's/^# NVM error-page: //' | paste -sd';' - || true)"
+    printf '%-17s %s\n' 'Error pages:' "${value:-none}"
+    value="$(grep -m1 -E '^# NVM error-root: ' "$config_file" | sed -E 's/^# NVM error-root: //' || true)"
+    printf '%-17s %s\n' 'Error root:' "${value:-site root}"
+    printf '%-17s %s\n' 'Error snippet:' "$(grep -q '^# NVM error-snippet: off$' "$config_file" && printf off || printf on)"
     case "$type" in
         proxy|node)
             value="$(config_directive_value "$config_file" proxy_pass)" || value='-'

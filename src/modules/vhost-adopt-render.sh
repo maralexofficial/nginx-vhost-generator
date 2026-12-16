@@ -18,7 +18,7 @@ vhost_render_full_config() {
     local error_log_mode=on allow_rules='' intercept_errors=on
     local max_body_size=0 proxy_timeout=3600 websockets=yes
     local www_mode index_files root_return autoindex_mode custom_headers
-    local charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode
+    local charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode error_pages error_root error_snippet error_pages_given
     local headers_given exact_given
     vhost_server_option_defaults
     local ssl_cert='' ssl_key='' access_log_val='' error_log_val=''
@@ -46,6 +46,9 @@ vhost_render_full_config() {
             DENY_SENSITIVE=*) deny_sensitive="${ph#DENY_SENSITIVE=}" ;;
             DENY_HIDDEN=*) deny_hidden="${ph#DENY_HIDDEN=}" ;;
             SERVER_TOKENS=*) server_tokens_mode="${ph#SERVER_TOKENS=}" ;;
+            ERROR_PAGES=*) error_pages="${ph#ERROR_PAGES=}" ;;
+            ERROR_ROOT=*) error_root="${ph#ERROR_ROOT=}" ;;
+            ERROR_SNIPPET=*) error_snippet="${ph#ERROR_SNIPPET=}" ;;
             SSL_CERTIFICATE=*) ssl_cert="${ph#SSL_CERTIFICATE=}" ;;
             SSL_CERTIFICATE_KEY=*) ssl_key="${ph#SSL_CERTIFICATE_KEY=}" ;;
             ACCESS_LOG=*) access_log_val="${ph#ACCESS_LOG=}" ;;

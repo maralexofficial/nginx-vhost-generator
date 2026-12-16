@@ -30,6 +30,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Generic error-page system: repeatable
+  `--error-page 'CODE [CODE...] =/path'` (e.g. a maintenance page
+  for `502 503 504`), `--error-root PATH` for the directory holding
+  the files, and `--error-snippet on|off` for the global
+  error-location snippet include. All toggleable, marker-persisted,
+  preserved by `--regenerate`/`--enable-ssl`, detected by `--adopt`
+  (including the internal location and its root), prompted for in
+  the wizard, listed by `--show`, one-liner parity. Big
+  documentation: `docs/OPTIONS.md` (full options reference) and
+  `docs/USER-GUIDE.md`, linked from the README.
+
 - Generic server-level VHost options, each independently
   toggleable and marker-persisted (`# NVM ...:` markers, preserved
   by `--regenerate`/`--enable-ssl`, detected and kept by `--adopt`
