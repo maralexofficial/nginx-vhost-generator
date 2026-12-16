@@ -35,8 +35,12 @@ source "${APP_ROOT}/src/modules/dependencies.sh"
 source "${APP_ROOT}/src/modules/logrotate.sh"
 # shellcheck source=../modules/backup.sh
 source "${APP_ROOT}/src/modules/backup.sh"
-# shellcheck source=../modules/vhost-adopt-inspect.sh
-source "${APP_ROOT}/src/modules/vhost-adopt-inspect.sh"
+# shellcheck source=../modules/vhost-inspect-detect.sh
+source "${APP_ROOT}/src/modules/vhost-inspect-detect.sh"
+# shellcheck source=../modules/vhost-inspect-placeholders.sh
+source "${APP_ROOT}/src/modules/vhost-inspect-placeholders.sh"
+# shellcheck source=../modules/vhost-inspect-compare.sh
+source "${APP_ROOT}/src/modules/vhost-inspect-compare.sh"
 # shellcheck source=../modules/vhost-adopt-render.sh
 source "${APP_ROOT}/src/modules/vhost-adopt-render.sh"
 # shellcheck source=../modules/vhost-adopt.sh

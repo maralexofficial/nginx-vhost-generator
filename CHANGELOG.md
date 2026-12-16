@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Split `vhost-adopt-inspect.sh` (507 lines) by responsibility into
+  `vhost-inspect-detect.sh`, `vhost-inspect-placeholders.sh` and
+  `vhost-inspect-compare.sh`; behavior unchanged.
+
 ### Fixed
 
 - `--adopt` accepts the plain `error_page 502 503 504 /maintenance.html;`

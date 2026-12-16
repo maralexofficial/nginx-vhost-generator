@@ -64,7 +64,9 @@
 | `src/modules/dependencies.sh` | Interactive dependency handling for `install.sh`/`update.sh`/`migrate.sh`: `dependencies_require_nginx()` and `dependencies_require_logrotate()` are the hard-requirement gates (run before the first write in all three scripts, abort with guidance when nginx/logrotate is missing and not installed on request); `dependencies_prompt_install()` asks for the optional missing dependency (certbot) and installs from APT only on an explicit yes; `NVM_AUTO_INSTALL_DEPS=true` installs without asking |
 | `src/modules/logrotate.sh` | `--ensure-logrotate`: managed rule; the binary is a hard requirement enforced by `install.sh`/`update.sh`/`migrate.sh` (see `dependencies.sh`) — the CLI itself never installs packages |
 | `src/modules/backup.sh` | `vhost_backup_dir`, `vhost_backup_config`, `vhost_backup_site` (config copy + verified site tarball under `$BACKUP_ROOT/<domain>-<timestamp>/`) |
-| `src/modules/vhost-adopt-inspect.sh` | Existing-config inspection: comment stripping, type detection, placeholder reading, Certbot normalization helpers, unrepresentable-directive detection |
+| `src/modules/vhost-inspect-detect.sh` | Existing-config detection: comment stripping, type detection, loopback/allow location detection |
+| `src/modules/vhost-inspect-placeholders.sh` | Placeholder and option-marker reading from existing configs |
+| `src/modules/vhost-inspect-compare.sh` | Adopt comparison: normalization, intended-change rewrites, unrepresentable-directive detection |
 | `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation, atomic replace with rollback, site-directory alignment |
 | `src/modules/vhost-adopt.sh` | `--adopt` orchestration: plan, diff, confirmation, backup, directory move, config replacement |
 | `src/modules/vhost-regenerate.sh` | `--regenerate`: re-render managed VHosts from stubs, diff first, backup before replacement |
@@ -115,7 +117,7 @@
   - Responsibility: Create per-VHost backup directories under `$BACKUP_ROOT/<domain>-<timestamp>/` (default `/var/backups/nginx-vhost-generator`, mode `0700`); copy the config (`cp -p`) and archive the site directory as a verified `site.tar.gz` (mode `0600`; symlinked site directories are refused). Backups are never deleted by the tool.
   - Dependencies: helpers, `tar`.
 - **VHost adoption (`src/modules/vhost-adopt*.sh`, `vhost-regenerate.sh`, `vhost-delete.sh`):**
-  - Responsibility: inspection (`vhost-adopt-inspect.sh`) detects the type, reads placeholders from the existing config with Certbot comments stripped, normalizes Certbot markers and detects directives the stubs cannot represent; rendering/replacement (`vhost-adopt-render.sh`) renders the full config from the stubs, validates with `nginx -t`, replaces atomically with rollback and aligns the site directory; `--adopt` (`vhost-adopt.sh`) shows the plan and diff and replaces only after confirmation; `--regenerate` re-renders managed VHosts from the stubs (diff first, no-op when unchanged); `--delete` removes managed VHosts only, with backup first.
+  - Responsibility: inspection (`vhost-inspect-detect.sh`, `vhost-inspect-placeholders.sh`, `vhost-inspect-compare.sh`) detects the type, reads placeholders from the existing config with Certbot comments stripped, normalizes Certbot markers and detects directives the stubs cannot represent; rendering/replacement (`vhost-adopt-render.sh`) renders the full config from the stubs, validates with `nginx -t`, replaces atomically with rollback and aligns the site directory; `--adopt` (`vhost-adopt.sh`) shows the plan and diff and replaces only after confirmation; `--regenerate` re-renders managed VHosts from the stubs (diff first, no-op when unchanged); `--delete` removes managed VHosts only, with backup first.
   - Dependencies: stub engine, backup module, helpers, `nginx -t`, `systemctl`/`service`.
 
 ## 5. Data flow
