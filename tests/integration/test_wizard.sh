@@ -16,7 +16,7 @@ run_wizard() {
 
 # Proxy wizard: websockets declined, forwarded-for append, access log
 # on, parent empty, enable yes, SSL no.
-run_wizard wiz.example.test 4 '' 9000 n append '' '' y 0 3600 n n '' '' '' '' '' '' y n n y n '' y n y \
+run_wizard wiz.example.test 4 '' 9000 n append '' '' y y 0 3600 n n '' '' '' '' '' '' y n n y n '' y n y \
     || fail "proxy wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q 'proxy_pass http://127.0.0.1:9000;' \
     "$TEST_ROOT/nginx/available/wiz.example.test.conf" || fail 'wizard upstream'
@@ -78,7 +78,7 @@ fi
 
 # Wizard proxy with both independent toggles: access log off and
 # X-Forwarded-For overwrite, each marker-persisted.
-run_wizard auth.example.test 4 '' 8787 y overwrite '/healthz /metrics' 'GET =/oauth/callback; POST =/oauth/token' n 10m 60 y y '' '' '' '' '' '' y n n y n '' y n y \
+run_wizard auth.example.test 4 '' 8787 y overwrite '/healthz /metrics' 'GET =/oauth/callback; POST =/oauth/token' n n 10m 60 y y '' '' '' '' '' '' y n n y n '' y n y \
     || fail "sensitive wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q '^# NVM access-log: off$' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
     || fail 'wizard --no-access-log marker missing'

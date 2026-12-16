@@ -124,6 +124,7 @@ app_print_help() {
         "--error-page 'CODE [CODE...] =/path': repeatable custom error page" \
         "       (e.g. '502 503 504 =/maintenance.html'); internal location" \
         "       is generated; --no-error-pages clears" \
+        "--proxy-cache on|off: off renders 'proxy_cache off;' (proxy/node)\n" \
         "--error-root PATH: directory holding the error-page files" \
         "       (default: site root); --no-error-root clears" \
         "--error-snippet on|off: global error-location snippet include" \

@@ -36,7 +36,7 @@ vhost_create() {
     local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg websockets=yes
     local access_log_mode error_log_mode forwarded_for local_paths allow_rules
     # shellcheck disable=SC2034
-    local intercept_errors max_body_size proxy_timeout local_paths_given allow_rules_given
+    local intercept_errors max_body_size proxy_timeout local_paths_given allow_rules_given proxy_cache_mode proxy_cache_given
     # shellcheck disable=SC2034
     local www_mode index_files root_return autoindex_mode custom_headers charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
     # shellcheck disable=SC2034
@@ -61,7 +61,7 @@ vhost_create() {
         ui_error "--local-path only applies to proxy/node VHosts."
         return 2
     fi
-    if [[ "$type" != proxy && "$type" != node ]] && { [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]]; }; then
+    if [[ "$type" != proxy && "$type" != node ]] && { [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]] || [[ "$proxy_cache_mode" == off ]]; }; then
         ui_error "--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets only apply to proxy/node VHosts."
         return 2
     fi
@@ -217,7 +217,7 @@ vhost_create() {
         "ACCESS_LOG_MODE=${access_log_mode}" "FORWARDED_FOR=${forwarded_for}"
         "LOCAL_PATHS=${local_paths}" "ERROR_LOG_MODE=${error_log_mode}"
         "ALLOW_RULES=${allow_rules}" "INTERCEPT_ERRORS=${intercept_errors}"
-        "MAX_BODY_SIZE=${max_body_size}" "PROXY_TIMEOUT=${proxy_timeout}"
+        "MAX_BODY_SIZE=${max_body_size}" "PROXY_TIMEOUT=${proxy_timeout}" "PROXY_CACHE=${proxy_cache_mode}"
         "WEBSOCKETS=${websockets}" "SSL_CERTIFICATE=" "SSL_CERTIFICATE_KEY="
         "WWW_MODE=${www_mode}" "INDEX_FILES=${index_files}"
         "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}"

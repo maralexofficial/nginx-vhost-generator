@@ -47,6 +47,7 @@ vhost_regenerate_one() {
         "INTERCEPT_ERRORS=${values[INTERCEPT_ERRORS]:-on}" \
         "MAX_BODY_SIZE=${values[MAX_BODY_SIZE]:-0}" \
         "PROXY_TIMEOUT=${values[PROXY_TIMEOUT]:-3600}" \
+        "PROXY_CACHE=${values[PROXY_CACHE]:-on}" \
         "WEBSOCKETS=${values[WEBSOCKETS]:-yes}" \
         "WWW_MODE=${values[WWW_MODE]:-none}" "INDEX_FILES=${values[INDEX_FILES]:-}" \
         "ROOT_RETURN=${values[ROOT_RETURN]:-}" "AUTOINDEX=${values[AUTOINDEX]:-off}" \

@@ -59,6 +59,7 @@ app_create_full() {
     [[ "$intercept_errors" == off ]] && create_args+=(--no-intercept-errors)
     [[ "$max_body_size" != 0 ]] && create_args+=(--max-body-size "$max_body_size")
     [[ "$proxy_timeout" != 3600 ]] && create_args+=(--proxy-timeout "$proxy_timeout")
+    [[ "${proxy_cache_mode:-on}" == off ]] && create_args+=(--proxy-cache off)
     local rule; local IFS=';'
     for rule in $allow_rules; do create_args+=(--allow "$rule"); done
     unset IFS
@@ -102,7 +103,7 @@ app_create_cli() {
     local enable=yes ssl=no email='' method=http arg rc=0 access_log_mode error_log_mode
     local forwarded_for local_paths allow_rules intercept_errors max_body_size
     # shellcheck disable=SC2034
-    local proxy_timeout local_paths_given allow_rules_given
+    local proxy_timeout local_paths_given allow_rules_given proxy_cache_mode proxy_cache_given
     local exact_given headers_given server_tokens_mode deny_hidden deny_sensitive exact_locations charset_value custom_headers autoindex_mode root_return index_files www_mode error_pages error_root error_snippet error_pages_given
     # shellcheck disable=SC2034
     vhost_option_defaults
@@ -150,7 +151,7 @@ app_wizard_create() {
     trap wizard_close_tty RETURN
     local domain type extra='' parent='' websockets=yes enable=yes
     local access_log_mode=on error_log_mode=on forwarded_for=append local_paths=''
-    local allow_rules='' intercept_errors=on max_body_size=0 proxy_timeout=3600
+    local allow_rules='' intercept_errors=on max_body_size=0 proxy_timeout=3600 proxy_cache_mode=on
     local www_mode index_files root_return autoindex_mode custom_headers charset_value
     local exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
     vhost_server_option_defaults
@@ -232,6 +233,7 @@ app_wizard_create() {
                 [[ $? -eq 2 ]] && return 1
                 intercept_errors=off
             fi
+            if wizard_yes_no "Enable proxy cache?" yes; then proxy_cache_mode=on; else [[ $? -eq 2 ]] && return 1; proxy_cache_mode=off; fi
             while true; do
                 wizard_ask "Max body size (0 = unlimited, e.g. 10m)" "0" || return 1
                 max_body_size="$WIZARD_ANSWER"

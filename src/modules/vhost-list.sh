@@ -110,6 +110,7 @@ vhost_show() {
         value="$(grep -E '^# NVM allow: ' "$config_file" | sed -E 's/^# NVM allow: //' | paste -sd';' - || true)"
         printf '%-17s %s\n' 'Allow rules:' "${value:-none}"
         printf '%-17s %s\n' 'Websockets:' "$(grep -q '^# NVM websockets: off$' "$config_file" && printf no || printf yes)"
+        printf '%-17s %s\n' 'Proxy cache:' "$(grep -q '^# NVM proxy-cache: off$' "$config_file" && printf off || printf on)"
         printf '%-17s %s\n' 'Intercept errors:' "$(grep -q '^# NVM intercept-errors: off$' "$config_file" && printf off || printf on)"
         value="$(config_directive_value "$config_file" client_max_body_size)" || value=0
         printf '%-17s %s\n' 'Max body size:' "$value"

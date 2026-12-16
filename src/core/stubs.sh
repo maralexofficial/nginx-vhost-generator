@@ -143,6 +143,7 @@ vhost_print_option_markers() {
     [[ -n "${6:-}" && "$6" != 0 ]] && printf '# NVM max-body-size: %s\n' "$6"
     [[ "${7:-yes}" == no ]] && printf '# NVM websockets: off\n'
     [[ -n "${8:-}" && "$8" != 3600 ]] && printf '# NVM proxy-timeout: %s\n' "$8"
+    [[ "${proxy_cache_mode:-on}" == off ]] && printf '# NVM proxy-cache: off\n'
     vhost_print_server_markers
     return 0
 }
@@ -194,7 +195,7 @@ validate_proxy_timeout() {
 vhost_option_defaults() {
     access_log_mode=on; error_log_mode=on; forwarded_for=append
     local_paths=''; allow_rules=''; intercept_errors=on
-    max_body_size=0; proxy_timeout=3600; websockets=yes
+    max_body_size=0; proxy_timeout=3600; websockets=yes; proxy_cache_mode=on; proxy_cache_given=false
     local_paths_given=false; allow_rules_given=false
     vhost_server_option_defaults
 }
@@ -215,6 +216,9 @@ vhost_parse_common_option() {
         --no-intercept-errors) intercept_errors=off ;;
         --intercept-errors) intercept_errors=on ;;
         --no-websockets) websockets=no ;;
+        --proxy-cache)
+            case "$value" in on|off) proxy_cache_mode="$value"; proxy_cache_given=true ;;
+                *) ui_error "--proxy-cache must be on or off: $value"; return 2 ;; esac ;;
         --websockets) websockets=yes ;;
         --forwarded-for)
             vhost_validate_forwarded_for "$value" || return 2
@@ -256,7 +260,7 @@ vhost_option_is_flag() {
 # True when OPTION is a common toggle option taking a value.
 vhost_option_takes_value() {
     case "$1" in
-        --forwarded-for|--local-path|--allow|--max-body-size|--proxy-timeout) return 0 ;;
+        --forwarded-for|--local-path|--allow|--max-body-size|--proxy-timeout|--proxy-cache) return 0 ;;
         *) vhost_server_option_takes_value "$1" ;;
     esac
 }
@@ -272,6 +276,7 @@ vhost_apply_proxy_options() {
     local intercept="$5" max_body="$6" timeout="$7" local_paths="$8" allow_rules="$9"
     location="$(vhost_forwarded_for_location "$location" "$forwarded")"
     [[ "$intercept" == off ]] && location="${location//proxy_intercept_errors on;/proxy_intercept_errors off;}"
+    [[ "${proxy_cache_mode:-on}" == off ]] && location="${location//proxy_buffering off;/proxy_buffering off;$'\n'        proxy_cache off;}"
     [[ -n "$max_body" && "$max_body" != 0 ]] && location="${location//client_max_body_size 0;/client_max_body_size ${max_body};}"
     if [[ -n "$timeout" && "$timeout" != 3600 ]]; then
         location="${location//proxy_read_timeout 3600s;/proxy_read_timeout ${timeout}s;}"

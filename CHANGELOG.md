@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `--adopt` accepts the plain `error_page 502 503 504 /maintenance.html;`
+  form: detection and comparison normalize it to the generated
+  `=/maintenance.html` form instead of reporting it unrepresentable.
+- `proxy_cache off;` is representable via the new generic
+  `--proxy-cache on|off` toggle (proxy/node, marker-persisted,
+  detected by `--adopt`, prompted for in the wizard).
+
 - Dev channel aligned with the wireguard-installer pattern: it no
   longer downloads an unauthenticated `main.tar.gz` archive (404 for
   private repositories). It runs inside a local git clone, pulls it

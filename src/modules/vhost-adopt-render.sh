@@ -16,7 +16,7 @@ vhost_render_full_config() {
     local http_block https_block main_location redirect_location parent='' ph
     local access_log_mode=on forwarded_for=append local_paths='' upstream=''
     local error_log_mode=on allow_rules='' intercept_errors=on
-    local max_body_size=0 proxy_timeout=3600 websockets=yes
+    local max_body_size=0 proxy_timeout=3600 websockets=yes proxy_cache_mode=on
     local www_mode index_files root_return autoindex_mode custom_headers
     local charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode error_pages error_root error_snippet error_pages_given
     local headers_given exact_given
@@ -35,6 +35,7 @@ vhost_render_full_config() {
             INTERCEPT_ERRORS=*) intercept_errors="${ph#INTERCEPT_ERRORS=}" ;;
             MAX_BODY_SIZE=*) max_body_size="${ph#MAX_BODY_SIZE=}" ;;
             PROXY_TIMEOUT=*) proxy_timeout="${ph#PROXY_TIMEOUT=}" ;;
+            PROXY_CACHE=*) proxy_cache_mode="${ph#PROXY_CACHE=}" ;;
             WEBSOCKETS=*) websockets="${ph#WEBSOCKETS=}" ;;
             WWW_MODE=*) www_mode="${ph#WWW_MODE=}" ;;
             INDEX_FILES=*) index_files="${ph#INDEX_FILES=}" ;;

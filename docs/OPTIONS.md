@@ -46,6 +46,7 @@ php/laravel EXTRA is the PHP-FPM socket.
 | `--local-path /path` (repeatable) | none | Exact location answering loopback only (e.g. `/healthz`); `--no-local-paths` clears |
 | `--allow 'METHOD =/path'` / `'METHOD /prefix/'` (repeatable) | none | Only these routes proxy; `location /` returns 404; `--no-allow` clears |
 | `--no-intercept-errors` / `--intercept-errors` | on | Off lets upstream JSON errors reach the client unchanged |
+| `--proxy-cache on|off` | on | Off renders `proxy_cache off;` |
 | `--max-body-size SIZE` | `0` (unlimited) | `client_max_body_size`, e.g. `16k`, `10m` |
 | `--proxy-timeout SEC` | 3600 | connect/send/read timeouts, 1–86400 |
 | `--websockets` / `--no-websockets` | yes | Upgrade headers on/off |

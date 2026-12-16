@@ -184,7 +184,7 @@ vhost_enable_ssl() {
         "ACCESS_LOG_MODE=${access_log_mode}" "FORWARDED_FOR=${forwarded_for_mode}"
         "LOCAL_PATHS=${local_paths}" "ERROR_LOG_MODE=${error_log_mode}"
         "ALLOW_RULES=${allow_rules}" "INTERCEPT_ERRORS=${intercept_errors}"
-        "MAX_BODY_SIZE=${max_body_size}" "PROXY_TIMEOUT=${proxy_timeout}"
+        "MAX_BODY_SIZE=${max_body_size}" "PROXY_TIMEOUT=${proxy_timeout}" "PROXY_CACHE=${opt_values[PROXY_CACHE]:-on}"
         "WEBSOCKETS=${websockets}"
         "WWW_MODE=${opt_values[WWW_MODE]:-none}" "INDEX_FILES=${opt_values[INDEX_FILES]:-}"
         "ROOT_RETURN=${opt_values[ROOT_RETURN]:-}" "AUTOINDEX=${opt_values[AUTOINDEX]:-off}"

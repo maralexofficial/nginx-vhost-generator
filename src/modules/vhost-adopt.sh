@@ -30,7 +30,7 @@ vhost_adopt() {
     local rc=0 domain='' type_arg='' extra='' force=false yes=false arg parent=''
     local access_log_mode='' error_log_mode='' forwarded_for='' local_paths=''
     local allow_rules='' intercept_errors='' max_body_size='' proxy_timeout='' websockets=''
-    local local_paths_given=false allow_rules_given=false
+    local local_paths_given=false allow_rules_given=false proxy_cache_mode='' proxy_cache_given=false
     local www_mode='' index_files='' root_return='' autoindex_mode='' custom_headers=''
     local charset_value='' exact_locations='' deny_sensitive='' deny_hidden=''
     local server_tokens_mode='' headers_given=false exact_given=false
@@ -180,6 +180,7 @@ vhost_adopt() {
     max_body_size="${max_body_size:-${values[MAX_BODY_SIZE]:-0}}"
     proxy_timeout="${proxy_timeout:-${values[PROXY_TIMEOUT]:-3600}}"
     websockets="${websockets:-${values[WEBSOCKETS]:-yes}}"
+    [[ "$proxy_cache_given" == true ]] || proxy_cache_mode="${values[PROXY_CACHE]:-on}"
     www_mode="${www_mode:-${values[WWW_MODE]:-none}}"
     index_files="${index_files:-${values[INDEX_FILES]:-}}"
     root_return="${root_return:-${values[ROOT_RETURN]:-}}"
@@ -193,7 +194,7 @@ vhost_adopt() {
     [[ "$error_pages_given" == true ]] || error_pages="${values[ERROR_PAGES]:-}"
     error_root="${error_root:-${values[ERROR_ROOT]:-}}"
     error_snippet="${error_snippet:-${values[ERROR_SNIPPET]:-on}}"
-    if [[ "$type" != proxy && "$type" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]]; }; then
+    if [[ "$type" != proxy && "$type" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]] || [[ "$proxy_cache_mode" == off ]]; }; then
         ui_error "Proxy options (--forwarded-for/--local-path/--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets) only apply to proxy/node VHosts."
         return 2
     fi
@@ -288,6 +289,7 @@ vhost_adopt() {
         "INTERCEPT_ERRORS=${intercept_errors}" \
         "MAX_BODY_SIZE=${max_body_size}" \
         "PROXY_TIMEOUT=${proxy_timeout}" \
+        "PROXY_CACHE=${proxy_cache_mode}" \
         "WEBSOCKETS=${websockets}" \
         "WWW_MODE=${www_mode}" "INDEX_FILES=${index_files}" \
         "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}" \

@@ -76,9 +76,11 @@ vhost_error_page_add_validated() {
         ui_error "--error-page must be 'CODE [CODE...] =/path': $2"
         return 2
     }
+    local normalized="${2% *} =${2##* }"
+    normalized="${normalized% =*} =/${normalized##*=/}"
     case $'\n'"$1"$'\n' in
-        *$'\n'"$2"$'\n'*) printf '%s' "$1" ;;
-        *) printf '%s' "${1:+$1$'\n'}$2" ;;
+        *$'\n'"$normalized"$'\n'*) printf '%s' "$1" ;;
+        *) printf '%s' "${1:+$1$'\n'}$normalized" ;;
     esac
 }
 

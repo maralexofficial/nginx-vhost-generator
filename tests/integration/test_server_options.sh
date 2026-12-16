@@ -73,7 +73,7 @@ server {
     location ~* \\.(env|ini|log|sql|sqlite|sqlite3|bak|conf|dist)\$ {
         deny all;
     }
-    error_page 502 503 504 =/maintenance.html;
+    error_page 502 503 504 /maintenance.html;
     location = /maintenance.html {
         internal;
         root /opt/legacyapp;
@@ -98,17 +98,17 @@ out="$("$CLI" --regenerate legacy.example.test --yes 2>&1)" || fail 'regenerate'
 [[ "$out" == *'already up to date'* ]] || fail "regenerate noop: $out"
 
 # Error pages: create with maintenance page, root and snippet off.
-"$CLI" --create maint.example.test proxy 127.0.0.1:3001 \
+"$CLI" --create legacyproxy.example.test proxy 127.0.0.1:3001 \
     --error-page '502 503 504 =/maintenance.html' \
     --error-page '404 =/not-found.html' --error-root /opt/myapp \
     --error-snippet off --no-enable --yes >/dev/null || fail 'error page create'
-conf="$TEST_ROOT/nginx/available/maint.example.test.conf"
+conf="$TEST_ROOT/nginx/available/legacyproxy.example.test.conf"
 grep -q 'error_page 502 503 504 =/maintenance.html;' "$conf" || fail 'error_page line'
 grep -q 'error_page 404 =/not-found.html;' "$conf" || fail 'second error_page'
 grep -q 'location = /maintenance.html' "$conf" || fail 'internal location'
 grep -q 'root /opt/myapp;' "$conf" || fail 'error root'
 grep -q '# NVM error-snippet: off' "$conf" || fail 'snippet marker'
-out="$("$CLI" --regenerate maint.example.test --yes 2>&1)" || fail 'error page regenerate'
+out="$("$CLI" --regenerate legacyproxy.example.test --yes 2>&1)" || fail 'error page regenerate'
 [[ "$out" == *'already up to date'* ]] || fail "error page regenerate noop: $out"
 if "$CLI" --create bad3.example.test static --error-page 'abc =/x.html' --yes >/dev/null 2>&1; then
     fail 'invalid error-page must fail'
@@ -116,5 +116,72 @@ fi
 if "$CLI" --create bad4.example.test static --error-root relative/path --yes >/dev/null 2>&1; then
     fail 'relative error-root must fail'
 fi
+
+# Proxy cache off: create renders directive + marker, regenerate noop.
+"$CLI" --create cache.example.test proxy 127.0.0.1:3001 --proxy-cache off --no-enable --yes >/dev/null || fail 'proxy-cache create'
+conf="$TEST_ROOT/nginx/available/cache.example.test.conf"
+grep -q 'proxy_cache off;' "$conf" || fail 'proxy_cache off render'
+grep -q '# NVM proxy-cache: off' "$conf" || fail 'proxy-cache marker'
+out="$("$CLI" --regenerate cache.example.test --yes 2>&1)" || fail 'proxy-cache regenerate'
+[[ "$out" == *'already up to date'* ]] || fail "proxy-cache regenerate noop: $out"
+if "$CLI" --create bad5.example.test proxy 127.0.0.1:3001 --proxy-cache maybe --yes >/dev/null 2>&1; then
+    fail 'invalid proxy-cache must fail'
+fi
+
+# Adopt proxy with proxy_cache off + plain error_page form, no --force.
+mkdir -p "$TEST_ROOT/certs/oldproxy.example.test"
+printf 'cert\n' > "$TEST_ROOT/certs/oldproxy.example.test/fullchain.pem"
+printf 'key\n' > "$TEST_ROOT/certs/oldproxy.example.test/privkey.pem"
+cat > "$TEST_ROOT/nginx/available/oldproxy.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name oldproxy.example.test;
+    return 301 https://\$host\$request_uri;
+}
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name oldproxy.example.test;
+    access_log $TEST_ROOT/www/oldproxy_example_test/logs/access.log;
+    error_log $TEST_ROOT/www/oldproxy_example_test/logs/error.log;
+    ssl_certificate $TEST_ROOT/certs/oldproxy.example.test/fullchain.pem;
+    ssl_certificate_key $TEST_ROOT/certs/oldproxy.example.test/privkey.pem;
+    include /etc/nginx/snippets/global-error-location.conf;
+    error_page 502 503 504 /maintenance.html;
+    location = /maintenance.html {
+        internal;
+        root /opt/maintapp;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-Host \$host;
+        proxy_cache_bypass \$http_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_connect_timeout 3600s;
+        proxy_buffering off;
+        proxy_cache off;
+        client_max_body_size 0;
+        proxy_intercept_errors on;
+    }
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files \$uri =404;
+    }
+}
+EOF
+"$CLI" --adopt oldproxy.example.test proxy 127.0.0.1:3001 --yes >/dev/null || fail 'adopt proxy_cache off + plain error_page without force'
+conf="$TEST_ROOT/nginx/available/oldproxy.example.test.conf"
+grep -q '# NVM proxy-cache: off' "$conf" || fail 'adopt proxy-cache marker'
+grep -q 'proxy_cache off;' "$conf" || fail 'adopt proxy_cache render'
+grep -q '# NVM error-page: 502 503 504 =/maintenance.html' "$conf" || fail 'adopt plain error-page canonical marker'
 
 printf 'Server options integration tests passed.\n'

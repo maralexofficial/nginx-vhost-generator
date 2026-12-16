@@ -145,7 +145,7 @@ vhost_read_placeholders() {
     root_return_detected="$(awk '/^[[:space:]]*location \/ \{$/{inb=1;next} inb && /return [0-9]{3};/{match($0,/[0-9]{3}/); print substr($0,RSTART,3); exit} inb && /^    }$/{inb=0}' "$clean")"
     headers_detected="$(grep -E '^[[:space:]]*add_header[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*add_header[[:space:]]+//; s/[[:space:]]+always;$//; s/;$//' | sed -E -e 's/^([^ ]+) "(.*)"$/\1: \2/' -e 't' -e 's/^([^ ]+) (.*)$/\1: \2/' | sort -u | paste -sd$'\n' -)"
     local error_pages_detected='' error_root_detected=''
-    error_pages_detected="$(grep -E '^[[:space:]]*error_page[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*error_page[[:space:]]+//; s/;$//' | sort -u | paste -sd$'\n' -)"
+    error_pages_detected="$(grep -E '^[[:space:]]*error_page[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*error_page[[:space:]]+//; s/;$//; s# /# =/#' | sort -u | paste -sd$'\n' -)"
     error_root_detected="$(awk '
         /^[[:space:]]*location[[:space:]]+=[[:space:]]+\/[^[:space:]{]+[[:space:]]*\{/ { inb=1; internal=0; r=""; next }
         inb && /internal;/ { internal=1 }
@@ -256,6 +256,11 @@ vhost_read_placeholders() {
         _values[ERROR_SNIPPET]=off
     else
         _values[ERROR_SNIPPET]=on
+    fi
+    if grep -q -E '^# NVM proxy-cache: off$' "$config_file" || grep -q -E '^[[:space:]]*proxy_cache[[:space:]]+off;' "$config_file"; then
+        _values[PROXY_CACHE]=off
+    else
+        _values[PROXY_CACHE]=on
     fi
 }
 
@@ -368,7 +373,7 @@ vhost_normalize_config() {
     grep -v -E '^$' |
     grep -v -F -e 'include /etc/nginx/snippets/global-error-location.conf;' -e 'listen 443 ssl;' -e 'listen [::]:443 ssl;' -e 'listen 443 ssl http2;' -e 'listen [::]:443 ssl http2;' -e 'http2 on;' -e 'include /etc/letsencrypt/options-ssl-nginx.conf;' -e 'ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;' |
     grep -v -E '^listen \[::\]:443 ssl ipv6only=on;$' |
-    sed -E -e 's/proxy_set_header Host \$http_host;/proxy_set_header Host $host;/' -e 's/proxy_set_header Connection "upgrade";/proxy_set_header Connection '\''upgrade'\'';/' -e 's|^location /\.well-known/acme-challenge/ \{$|location ^~ /.well-known/acme-challenge/ {|' -e 's#location ~\* \^/[(]files[|]uploads[)]/.*\\.php\$ [{]#location ~* ^/(?:files|uploads)/.*\\.php(?:/|$) {#' |
+    sed -E -e 's#^(error_page [0-9 ]+) /#\1 =/#' -e 's/proxy_set_header Host \$http_host;/proxy_set_header Host $host;/' -e 's/proxy_set_header Connection "upgrade";/proxy_set_header Connection '\''upgrade'\'';/' -e 's|^location /\.well-known/acme-challenge/ \{$|location ^~ /.well-known/acme-challenge/ {|' -e 's#location ~\* \^/[(]files[|]uploads[)]/.*\\.php\$ [{]#location ~* ^/(?:files|uploads)/.*\\.php(?:/|$) {#' |
     sort -u
 }
 
