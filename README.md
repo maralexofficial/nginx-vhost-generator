@@ -413,6 +413,7 @@ sudo bash bin/nginx-vhost-generator --disable example.com
 sudo bash bin/nginx-vhost-generator --list
 sudo bash bin/nginx-vhost-generator --show example.com
 sudo bash bin/nginx-vhost-generator --ensure-logrotate
+sudo bash bin/nginx-vhost-generator --ensure-logrotate --logrotate-compress off
 sudo bash bin/nginx-vhost-generator --request-certificate example.com http admin@example.com
 sudo bash bin/nginx-vhost-generator --request-certificate example.com cloudflare admin@example.com
 sudo bash bin/nginx-vhost-generator --request-certificate example.com cloudflare admin@example.com --wildcard
@@ -467,9 +468,15 @@ portainer.example.com            proxy      yes       yes
 
 Per-VHost logs live in `/var/www/<domain_underscored>/logs/` and are
 rotated by the managed logrotate rule `/etc/logrotate.d/nginx-vhosts`
-(daily, 14 rotations, `create 0640 www-data adm`, `invoke-rc.d nginx
-rotate` after rotation). `--ensure-logrotate` creates or checks the
-rule; `--create` does the same best-effort for every new VHost. The
+(daily, 14 rotations, `missingok`, `notifempty`, `sharedscripts`,
+`create 0640 www-data adm`, `invoke-rc.d nginx rotate` after
+rotation). Compression is on by default (`compress` +
+`delaycompress`); `--logrotate-compress on|off` changes it globally,
+persisted in `/etc/nginx-vhost-generator/logrotate.conf` and
+respected by every later ensure/update (`off` renders explicit
+`nocompress`). The wizard prompts for it and `--show` lists it.
+`--ensure-logrotate` creates or checks the rule; `--create` does the
+same best-effort for every new VHost. The
 rule file is written even when the `logrotate` binary is not
 installed on the host — but then nothing is actually rotated: the
 tool warns loudly and `--ensure-logrotate` reports failure until

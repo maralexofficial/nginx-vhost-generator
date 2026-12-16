@@ -40,8 +40,17 @@ main() {
             vhost_show "$2"
             ;;
         --ensure-logrotate)
-            [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
-            logrotate_ensure_rule
+            if [[ $# -eq 1 ]]; then
+                logrotate_ensure_rule
+            elif [[ $# -eq 3 && "$2" == --logrotate-compress ]]; then
+                logrotate_ensure_rule "$3"
+            else
+                app_print_help >&2; return 2
+            fi
+            ;;
+        --logrotate-compress)
+            [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }
+            logrotate_ensure_rule "$2"
             ;;
         --request-certificate)
             [[ $# -eq 4 || ( $# -eq 5 && "$5" == --wildcard ) ]] || { app_print_help >&2; return 2; }

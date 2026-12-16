@@ -35,6 +35,12 @@ grep -q '^    rotate 14$' "$LOGROTATE_CONFIG" || {
     printf '%s\n' 'Logrotate rule should keep 14 rotations.' >&2
     exit 1
 }
+for directive in missingok notifempty compress delaycompress sharedscripts; do
+    grep -q "^    ${directive}$" "$LOGROTATE_CONFIG" || {
+        printf '%s\n' "Logrotate rule should render ${directive} by default." >&2
+        exit 1
+    }
+done
 
 # More VHosts, different types and states.
 vhost_create proxy.example.test proxy 127.0.0.1:9000
@@ -80,6 +86,10 @@ fi
 
 # --show on a TLS VHost reads back the certificate state.
 show_output="$(vhost_show example.test)"
+printf '%s\n' "$show_output" | grep -q '^Logrotate compress:[[:space:]]\+on$' || {
+    printf '%s\n' '--show should report logrotate compression on by default.' >&2
+    exit 1
+}
 printf '%s\n' "$show_output" | grep -q '^SSL:[[:space:]]\+yes$' || {
     printf '%s\n' '--show should report SSL for the TLS VHost.' >&2
     exit 1
@@ -154,6 +164,44 @@ printf '%s\n' "$cli_show" | grep -q '^SSL:[[:space:]]\+yes$' || {
     printf '%s\n' 'CLI --ensure-logrotate should succeed with logrotate installed.' >&2
     exit 1
 }
+# Persisted compression toggle via CLI, respected by later ensures.
+"$ROOT_DIR/bin/nginx-vhost-generator" --ensure-logrotate --logrotate-compress off || {
+    printf '%s\n' 'CLI --logrotate-compress off should succeed.' >&2
+    exit 1
+}
+grep -q '^logrotate_compress=off$' "$NVM_LOGROTATE_SETTINGS" || {
+    printf '%s\n' 'CLI must persist logrotate_compress=off.' >&2
+    exit 1
+}
+grep -q '^    nocompress$' "$LOGROTATE_CONFIG" || {
+    printf '%s\n' 'Rule must render nocompress after --logrotate-compress off.' >&2
+    exit 1
+}
+"$ROOT_DIR/bin/nginx-vhost-generator" --ensure-logrotate || {
+    printf '%s\n' 'CLI --ensure-logrotate should respect persisted off.' >&2
+    exit 1
+}
+grep -q '^    nocompress$' "$LOGROTATE_CONFIG" || {
+    printf '%s\n' 'Later ensure must not re-enable compression.' >&2
+    exit 1
+}
+show_off="$("$ROOT_DIR/bin/nginx-vhost-generator" --show example.test)"
+printf '%s\n' "$show_off" | grep -q '^Logrotate compress:[[:space:]]\+off$' || {
+    printf '%s\n' '--show should report persisted logrotate compression off.' >&2
+    exit 1
+}
+"$ROOT_DIR/bin/nginx-vhost-generator" --logrotate-compress on || {
+    printf '%s\n' 'CLI --logrotate-compress on should succeed.' >&2
+    exit 1
+}
+grep -q '^    compress$' "$LOGROTATE_CONFIG" || {
+    printf '%s\n' 'Rule must render compress after --logrotate-compress on.' >&2
+    exit 1
+}
+if "$ROOT_DIR/bin/nginx-vhost-generator" --logrotate-compress bogus >/dev/null 2>&1; then
+    printf '%s\n' 'CLI --logrotate-compress must refuse invalid values.' >&2
+    exit 1
+fi
 if "$ROOT_DIR/bin/nginx-vhost-generator" --show missing.example.test >/dev/null 2>&1; then
     printf '%s\n' 'CLI --show must refuse a missing VHost.' >&2
     exit 1

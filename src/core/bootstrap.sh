@@ -73,14 +73,16 @@ app_print_help() {
         "      [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations]" \
         "      [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden]" \
         "      [--server-tokens|--no-server-tokens] [--error-page 'CODE =/path' ...]" \
-        "      [--error-root PATH] [--error-snippet on|off] [--enable|--no-enable]" \
+        "      [--error-root PATH] [--error-snippet on|off] [--logrotate-compress on|off]" \
+        "      [--enable|--no-enable]" \
         "      [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
         "  nginx-vhost-generator --list-stubs" \
         "  nginx-vhost-generator --list" \
         "  nginx-vhost-generator --show DOMAIN" \
-        "  nginx-vhost-generator --ensure-logrotate" \
+        "  nginx-vhost-generator --ensure-logrotate [--logrotate-compress on|off]" \
+        "  nginx-vhost-generator --logrotate-compress on|off" \
         "  nginx-vhost-generator --request-certificate DOMAIN METHOD EMAIL [--wildcard]" \
         "  nginx-vhost-generator --enable-ssl DOMAIN" \
         "  nginx-vhost-generator --check-renewal" \
@@ -145,6 +147,9 @@ app_print_help() {
         "       (default: site root); --no-error-root clears" \
         "--error-snippet on|off: global error-location snippet include" \
         "       in the HTTPS block (default on)" \
+        "--logrotate-compress on|off: compress rotated logs (default on;" \
+        "       persisted in the config tree, respected by --ensure-logrotate," \
+        "       install/update and --create; off renders nocompress)" \
         "--parent: nest a subdomain under the parent site directory" \
         "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs})" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"

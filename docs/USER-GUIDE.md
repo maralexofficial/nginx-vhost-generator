@@ -43,7 +43,8 @@ symlink), sites `/var/www/<domain_underscored>/{files,htmldocs,logs}`
 `/var/www/<parent>/subdomains/<label>/`, certificates
 `/etc/letsencrypt/live/<domain>/`, shared ACME webroot
 `/var/www/letsencrypt/`, logrotate rule
-`/etc/logrotate.d/nginx-vhosts`, backups
+`/etc/logrotate.d/nginx-vhosts`, logrotate settings
+`/etc/nginx-vhost-generator/logrotate.conf`, backups
 `/var/backups/nginx-vhost-generator/`.
 
 ## Creating VHosts
@@ -55,6 +56,16 @@ full-parameter one-liner — every wizard field has a CLI equivalent:
 sudo nginx-vhost-generator --wizard
 sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:9000 \
   --websockets --enable --ssl --email admin@example.com --method http --yes
+```
+
+Rotated logs are compressed by default (`compress` +
+`delaycompress`, plus `missingok`/`notifempty`/`sharedscripts`).
+Turn it off globally — persisted in
+`/etc/nginx-vhost-generator/logrotate.conf` and respected by every
+later ensure/update — with:
+
+```bash
+sudo nginx-vhost-generator --ensure-logrotate --logrotate-compress off
 ```
 
 Types: `static`, `php`, `laravel` (document root `htmldocs/public`),

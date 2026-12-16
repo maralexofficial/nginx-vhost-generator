@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Generic logrotate compression toggle `--logrotate-compress on|off`
+  (default on): the managed rule now always renders `missingok`,
+  `notifempty` and `sharedscripts`; on adds `compress` +
+  `delaycompress`, off renders explicit `nocompress`. The setting is
+  persisted as data in `/etc/nginx-vhost-generator/logrotate.conf`
+  and respected by `--ensure-logrotate`, install/update/migrate and
+  `--create`; the wizard prompts for it, the `--create` one-liner
+  accepts it and `--show` lists it.
+
 ### Changed
 
 - Guard thresholds lowered to warn 250 / fail 400 lines. The three

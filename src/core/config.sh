@@ -29,4 +29,8 @@ readonly DEFAULT_BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/nginx-vhost-generator}
 # Custom stubs live in the configuration directory (not the program
 # tree), so updates never overwrite them. NVM_STUBS_DIR overrides the
 # directory, NVM_CONFIG_DIR relocates the whole configuration tree.
-readonly DEFAULT_CUSTOM_STUBS_DIR="${NVM_STUBS_DIR:-${NVM_CONFIG_DIR:-/etc/nginx-vhost-generator}/stubs}"
+readonly DEFAULT_CONFIG_DIR="${NVM_CONFIG_DIR:-/etc/nginx-vhost-generator}"
+readonly DEFAULT_CUSTOM_STUBS_DIR="${NVM_STUBS_DIR:-${DEFAULT_CONFIG_DIR}/stubs}"
+# Persisted global logrotate settings (parsed as data, never sourced).
+# NVM_LOGROTATE_SETTINGS overrides the file for tests/automation.
+readonly DEFAULT_LOGROTATE_SETTINGS="${NVM_LOGROTATE_SETTINGS:-${DEFAULT_CONFIG_DIR}/logrotate.conf}"

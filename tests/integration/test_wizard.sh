@@ -16,7 +16,7 @@ run_wizard() {
 
 # Proxy wizard: websockets declined, forwarded-for append, access log
 # on, parent empty, enable yes, SSL no.
-run_wizard wiz.example.test 4 '' 9000 n append '' '' y y 0 3600 n n '' '' '' '' '' '' y n n y n '' y n y \
+run_wizard wiz.example.test 4 '' 9000 n append '' '' y y 0 3600 n n y '' '' '' '' '' '' y n n y n '' y n y \
     || fail "proxy wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q 'proxy_pass http://127.0.0.1:9000;' \
     "$TEST_ROOT/nginx/available/wiz.example.test.conf" || fail 'wizard upstream'
@@ -28,7 +28,7 @@ fi
     || fail 'wizard enable=yes must enable'
 
 # Cancel at the summary: nothing is written.
-if run_wizard cancel.example.test 1 n n '' '' '' '' '' '' '' '' y n n y n '' y n n; then
+if run_wizard cancel.example.test 1 n n y '' '' '' '' '' '' '' '' y n n y n '' y n n; then
     fail 'cancelled wizard must not succeed'
 fi
 [[ ! -e "$TEST_ROOT/nginx/available/cancel.example.test.conf" ]] \
@@ -40,7 +40,7 @@ fi
 certbot_request_certificate() { printf 'certbot %s %s %s\n' "$1" "$2" "$3" >> "$TEST_ROOT/ssl.log"; }
 vhost_enable_ssl() { printf 'enable-ssl %s\n' "$1" >> "$TEST_ROOT/ssl.log"; }
 : > "$TEST_ROOT/ssl.log"
-run_wizard secure.example.test 1 n n '' '' '' '' '' '' '' '' y n n y n '' y y admin@example.test http y \
+run_wizard secure.example.test 1 n n y '' '' '' '' '' '' '' '' y n n y n '' y y admin@example.test http y \
     || fail "ssl wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q 'certbot secure.example.test http admin@example.test' "$TEST_ROOT/ssl.log" \
     || fail 'wizard must request the certificate'
@@ -78,7 +78,7 @@ fi
 
 # Wizard proxy with both independent toggles: access log off and
 # X-Forwarded-For overwrite, each marker-persisted.
-run_wizard auth.example.test 4 '' 8787 y overwrite '/healthz /metrics' 'GET =/oauth/callback; POST =/oauth/token' n n 10m 60 y y '' '' '' '' '' '' y n n y n '' y n y \
+run_wizard auth.example.test 4 '' 8787 y overwrite '/healthz /metrics' 'GET =/oauth/callback; POST =/oauth/token' n n 10m 60 y y n '' '' '' '' '' '' y n n y n '' y n y \
     || fail "sensitive wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q '^# NVM access-log: off$' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
     || fail 'wizard --no-access-log marker missing'
@@ -110,6 +110,10 @@ grep -q 'client_max_body_size 10m;' "$TEST_ROOT/nginx/available/auth.example.tes
     || fail 'max body size must render'
 grep -q 'proxy_read_timeout 60s;' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
     || fail 'proxy timeout must render'
+grep -q '^logrotate_compress=off$' "$NVM_LOGROTATE_SETTINGS" \
+    || fail 'wizard must persist logrotate compression off'
+grep -q '^    nocompress$' "$LOGROTATE_CONFIG" \
+    || fail 'wizard must refresh the rule to nocompress'
 grep -q '^# NVM error-log: off$' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
     || fail 'error-log marker missing'
 grep -q 'error_log off;' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
@@ -130,8 +134,15 @@ grep -q 'already up to date' "$TEST_ROOT/regen.out" \
     || fail 'regenerate must preserve access-log/forwarded-for markers'
 
 # One-liner parity: each flag independently, and toggling back.
-"$CLI" --create nolog.example.test proxy 127.0.0.1:9003 --no-access-log --yes >/dev/null \
+"$CLI" --create nolog.example.test proxy 127.0.0.1:9003 --no-access-log --logrotate-compress on --yes >/dev/null \
     || fail 'no-access-log one-liner'
+grep -q '^logrotate_compress=on$' "$NVM_LOGROTATE_SETTINGS" \
+    || fail 'one-liner must persist logrotate compression on'
+grep -q '^    compress$' "$LOGROTATE_CONFIG" \
+    || fail 'one-liner must refresh the rule to compress'
+if "$CLI" --create badcompress.example.test static --logrotate-compress bogus --yes >/dev/null 2>&1; then
+    fail '--logrotate-compress must refuse invalid values'
+fi
 grep -q 'access_log off;' "$TEST_ROOT/nginx/available/nolog.example.test.conf" \
     || fail '--no-access-log must render access_log off'
 grep -q 'proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;' \

@@ -49,7 +49,7 @@ app_create_full() {
     local enable="$6" ssl="$7" email="$8" method="$9"
     local access_log_mode="${10:-on}" forwarded_for="${11:-append}" local_paths="${12:-}"
     local error_log_mode="${13:-on}" allow_rules="${14:-}" intercept_errors="${15:-on}"
-    local max_body_size="${16:-0}" proxy_timeout="${17:-3600}"
+    local max_body_size="${16:-0}" proxy_timeout="${17:-3600}" logrotate_compress="${18:-}"
     local -a create_args=("$domain" "$type")
     [[ -n "$extra" ]] && create_args+=("$extra")
     [[ -n "$parent" ]] && create_args+=(--parent "$parent")
@@ -82,6 +82,14 @@ app_create_full() {
     [[ -n "${error_root:-}" ]] && create_args+=(--error-root "$error_root")
     [[ "${error_snippet:-on}" == off ]] && create_args+=(--error-snippet off)
     vhost_create "${create_args[@]}" || return 1
+    if [[ -n "$logrotate_compress" ]]; then
+        # Global setting, not a per-VHost marker: persist it in the
+        # config tree and refresh the managed rule to match.
+        if ! logrotate_set_compress "$logrotate_compress" || ! logrotate_write_rule; then
+            ui_error "VHost $domain was created, but the logrotate compression setting could not be applied."
+            return 1
+        fi
+    fi
     if [[ "$enable" == yes || "$ssl" == yes ]]; then
         vhost_enable "$domain" || return 1
     fi
@@ -104,7 +112,7 @@ app_create_cli() {
     local forwarded_for local_paths allow_rules intercept_errors max_body_size
     # shellcheck disable=SC2034
     local proxy_timeout local_paths_given allow_rules_given proxy_cache_mode proxy_cache_given
-    local exact_given headers_given server_tokens_mode deny_hidden deny_sensitive exact_locations charset_value custom_headers autoindex_mode root_return index_files www_mode error_pages error_root error_snippet error_pages_given
+    local exact_given headers_given server_tokens_mode deny_hidden deny_sensitive exact_locations charset_value custom_headers autoindex_mode root_return index_files www_mode error_pages error_root error_snippet error_pages_given logrotate_compress=''
     # shellcheck disable=SC2034
     vhost_option_defaults
     shift 2 2>/dev/null || true
@@ -119,6 +127,11 @@ app_create_cli() {
             --email) email="${1:-}"; shift 2>/dev/null || true ;;
             --method) method="${1:-}"; shift 2>/dev/null || true ;;
             --yes) ;;
+            --logrotate-compress)
+                logrotate_compress="${1:-}"; shift 2>/dev/null || true
+                [[ "$logrotate_compress" == on || "$logrotate_compress" == off ]] \
+                    || { ui_error "--logrotate-compress must be on or off."; return 2; }
+                ;;
             *)
                 rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
                 if [[ $rc -eq 3 ]]; then
@@ -143,7 +156,7 @@ app_create_cli() {
             || { ui_error "--method must be http or cloudflare."; return 2; }
     fi
     app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
-        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout"
+        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$logrotate_compress"
 }
 
 app_wizard_create() {
@@ -155,7 +168,7 @@ app_wizard_create() {
     local www_mode index_files root_return autoindex_mode custom_headers charset_value
     local exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
     vhost_server_option_defaults
-    local ssl=no email='' method=http host port suggested_parent
+    local ssl=no email='' method=http host port suggested_parent logrotate_compress logrotate_default
     wizard_say "Create a new VHost (Ctrl+C aborts; nothing is written before the summary confirmation)."
     while true; do
         wizard_ask "Domain name" '' || return 1
@@ -283,6 +296,14 @@ app_wizard_create() {
         [[ $? -eq 2 ]] && return 1
         error_log_mode=on
     fi
+    logrotate_default=yes
+    [[ "$(logrotate_compress_setting 2>/dev/null)" == off ]] && logrotate_default=no
+    if wizard_yes_no "Compress rotated logs (logrotate, global setting)?" "$logrotate_default"; then
+        logrotate_compress=on
+    else
+        [[ $? -eq 2 ]] && return 1
+        logrotate_compress=off
+    fi
     while true; do
         wizard_ask "WWW mode (none/alias/to-www/to-apex)" "none" || return 1
         www_mode="$WIZARD_ANSWER"
@@ -349,6 +370,7 @@ app_wizard_create() {
     [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  Websockets: $websockets"
     wizard_say "  Access log: $access_log_mode"
     wizard_say "  Error log:  $error_log_mode"
+    wizard_say "  Logrotate compress: $logrotate_compress (global)"
     [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  X-Forwarded-For: $forwarded_for"
     [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  Local paths: ${local_paths:-none}"
     [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  Allow rules: ${allow_rules:-none}"
@@ -367,5 +389,5 @@ app_wizard_create() {
         return 1
     fi
     app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
-        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout"
+        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$logrotate_compress"
 }

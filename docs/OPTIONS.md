@@ -22,7 +22,8 @@ Defaults need no marker.
 | `--request-certificate DOMAIN METHOD EMAIL [--wildcard]` | Certbot `certonly` |
 | `--enable-ssl DOMAIN` | Render the HTTPS block from the stub |
 | `--check-renewal` | `certbot renew --dry-run --no-random-sleep-on-renew` |
-| `--ensure-logrotate` | Install/refresh the logrotate rule |
+| `--ensure-logrotate [--logrotate-compress on\|off]` | Install/refresh the logrotate rule, optionally set compression |
+| `--logrotate-compress on\|off` | Set persisted logrotate compression and refresh the rule |
 
 Types: `static`, `php`, `laravel` (root `htmldocs/public`), `proxy`,
 `node` (EXTRA = upstream `host:port`), `redirect` (EXTRA = target URL).
@@ -106,6 +107,30 @@ sudo nginx-vhost-generator --list-stubs
 sudo nginx-vhost-generator --create app.example.com myapp 127.0.0.1:9000 \
   --no-access-log --local-path /healthz --enable --yes
 sudo nginx-vhost-generator --adopt old.example.com myapp --yes
+```
+
+## Log rotation
+
+The managed rule `/etc/logrotate.d/nginx-vhosts` rotates
+`<web root>/*/logs/*.log` daily, keeps 14 rotations and always renders
+`missingok`, `notifempty`, `sharedscripts`,
+`create 0640 www-data adm` and a `postrotate` nginx rotate.
+
+`--logrotate-compress on|off` is a global setting (not per VHost),
+default **on**: the rule renders `compress` + `delaycompress` (the
+newest rotation stays plain until the next cycle). `off` renders
+explicit `nocompress`, so a global `compress` in `logrotate.conf`
+cannot silently re-enable it. The choice is persisted as data in
+`/etc/nginx-vhost-generator/logrotate.conf`
+(`logrotate_compress=on|off`, mode `0600`, never sourced; invalid
+content fails closed) and is respected by `--ensure-logrotate`,
+install/update/migrate and the best-effort ensure on `--create`.
+The wizard prompts for it (default: current setting), the
+`--create` one-liner accepts it, and `--show` lists it.
+
+```bash
+sudo nginx-vhost-generator --ensure-logrotate --logrotate-compress off
+sudo nginx-vhost-generator --logrotate-compress on
 ```
 
 ## Layout options

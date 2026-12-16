@@ -132,7 +132,7 @@ grep -q 'already up to date' "$TEST_ROOT/regen-ssl.out" \
 # Wizard lists the custom type dynamically (selection 7 = myapp).
 export NVM_WIZARD_TTY="$TEST_ROOT/wizard-tty"
 printf '%s\n' wiz-custom.example.test 7 '' 9101 y append '' '' y y 0 3600 \
-    n n '' '' '' '' '' '' y n n y n '' y n y > "$NVM_WIZARD_TTY"
+    n n y '' '' '' '' '' '' y n n y n '' y n y > "$NVM_WIZARD_TTY"
 app_wizard_create > "$TEST_ROOT/wizard.out" 2>&1 \
     || fail "custom wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q '^# NVM type: myapp$' "$TEST_ROOT/nginx/available/wiz-custom.example.test.conf" \

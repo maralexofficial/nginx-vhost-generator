@@ -159,6 +159,8 @@ vhost_show() {
     value="$(grep -m1 -E '^# NVM error-root: ' "$config_file" | sed -E 's/^# NVM error-root: //' || true)"
     printf '%-17s %s\n' 'Error root:' "${value:-site root}"
     printf '%-17s %s\n' 'Error snippet:' "$(grep -q '^# NVM error-snippet: off$' "$config_file" && printf off || printf on)"
+    value="$(logrotate_compress_setting 2>/dev/null)" || value='invalid (see --ensure-logrotate)'
+    printf '%-17s %s\n' 'Logrotate compress:' "$value"
     case "$based_on" in
         proxy|node)
             value="$(config_directive_value "$config_file" proxy_pass)" || value='-'

@@ -38,6 +38,7 @@ test_export_sandbox_env() {
     export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
     export CERTBOT_LIVE_DIR="$TEST_ROOT/certs"
     export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
+    export NVM_LOGROTATE_SETTINGS="$TEST_ROOT/etc/nginx-vhost-generator/logrotate.conf"
     export BACKUP_ROOT="$TEST_ROOT/backups"
     export NVM_STUBS_DIR="$TEST_ROOT/etc/nginx-vhost-generator/stubs"
     mkdir -p "$NVM_STUBS_DIR/locations"

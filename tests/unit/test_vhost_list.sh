@@ -9,6 +9,7 @@ mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/certs/example.test"
 export NGINX_SITES_AVAILABLE="$TEST_ROOT/nginx/available"
 export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
 export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
+export NVM_LOGROTATE_SETTINGS="$TEST_ROOT/etc/nginx-vhost-generator/logrotate.conf"
 export WEB_ROOT_BASE="$TEST_ROOT/www"
 export APP_ROOT="$ROOT_DIR"
 mkdir -p "$NGINX_SITES_AVAILABLE" "$NGINX_SITES_ENABLED"
@@ -191,6 +192,9 @@ printf '%s\n' "$rule" | grep -q '^# Managed by nginx-vhost-generator' || fail "l
 printf '%s\n' "$rule" | grep -Fq "$TEST_ROOT/www/*/logs/*.log {" || fail "logrotate rule should cover the per-VHost logs"
 printf '%s\n' "$rule" | grep -q '^    daily$' || fail "logrotate rule should rotate daily"
 printf '%s\n' "$rule" | grep -q '^    rotate 14$' || fail "logrotate rule should keep 14 rotations"
+for directive in missingok notifempty compress delaycompress sharedscripts; do
+    printf '%s\n' "$rule" | grep -q "^    ${directive}$" || fail "logrotate rule should render ${directive} by default"
+done
 printf '%s\n' "$rule" | grep -q '^    create 0640 www-data adm$' || fail "logrotate rule should create logs as 0640 www-data adm"
 printf '%s\n' "$rule" | grep -q '^    postrotate$' || fail "logrotate rule should have a postrotate block"
 printf '%s\n' "$rule" | grep -q '^        invoke-rc.d nginx rotate$' || fail "logrotate rule should rotate nginx after rotation"
@@ -225,6 +229,41 @@ if logrotate_write_rule >/dev/null 2>&1; then
     fail "logrotate_write_rule must refuse a symlinked rule path"
 fi
 rm -- "$LOGROTATE_CONFIG"
+
+# --- logrotate compression setting: default on, persisted off/on ---
+[[ "$(logrotate_compress_setting)" == on ]] || fail "logrotate compression must default to on"
+logrotate_set_compress off || fail "logrotate_set_compress off should succeed"
+[[ "$(logrotate_compress_setting)" == off ]] || fail "logrotate compression off must persist"
+[[ "$(stat -c '%a' -- "$NVM_LOGROTATE_SETTINGS")" == '600' ]] || fail "logrotate settings should be mode 0600"
+rule_off="$(logrotate_rule_content)" || fail "logrotate_rule_content off should print"
+printf '%s\n' "$rule_off" | grep -q '^    nocompress$' || fail "off must render explicit nocompress"
+if printf '%s\n' "$rule_off" | grep -qE '^    (compress|delaycompress)$'; then
+    fail "off must not render compress/delaycompress"
+fi
+for directive in missingok notifempty sharedscripts; do
+    printf '%s\n' "$rule_off" | grep -q "^    ${directive}$" || fail "off rule should still render ${directive}"
+done
+logrotate_write_rule || fail "logrotate_write_rule should write the off rule"
+grep -q '^    nocompress$' "$LOGROTATE_CONFIG" || fail "written rule must respect persisted off"
+if logrotate_set_compress bogus >/dev/null 2>&1; then
+    fail "logrotate_set_compress must refuse invalid values"
+fi
+[[ "$(logrotate_compress_setting)" == off ]] || fail "invalid value must not change the setting"
+printf '%s\n' 'logrotate_compress=maybe' > "$NVM_LOGROTATE_SETTINGS"
+if logrotate_compress_setting >/dev/null 2>&1; then
+    fail "invalid persisted setting must fail closed"
+fi
+if logrotate_rule_content >/dev/null 2>&1; then
+    fail "invalid persisted setting must not render a rule"
+fi
+rm -- "$NVM_LOGROTATE_SETTINGS"
+ln -s -- /etc/passwd "$NVM_LOGROTATE_SETTINGS"
+if logrotate_compress_setting >/dev/null 2>&1; then
+    fail "symlinked logrotate settings must be refused"
+fi
+rm -- "$NVM_LOGROTATE_SETTINGS" "$LOGROTATE_CONFIG"
+logrotate_set_compress on || fail "logrotate_set_compress on should succeed"
+[[ "$(logrotate_compress_setting)" == on ]] || fail "logrotate compression on must persist"
 
 # --- logrotate binary detection (PATH-controlled) ---
 

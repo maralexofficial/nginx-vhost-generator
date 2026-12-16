@@ -117,7 +117,7 @@
   - Responsibility: List managed VHosts (domain, type, enabled state, SSL state) from the `# NVM type:` marker and the enable symlink; show one VHost's details (config path, type, document root / upstream / redirect target / PHP-FPM socket, log paths, server options from their markers, certificate state, enabled state). Read-only, no root required.
   - Dependencies: stub engine (type marker), helpers (directive reading).
 - **Log rotation (`src/modules/logrotate.sh`):**
-  - Responsibility: Create and check the managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `create 0640 www-data adm`, postrotate `invoke-rc.d nginx rotate`); refuse rule files without the managed header; back up changed managed rules; verify the `logrotate` binary exists and warn loudly when it is missing. The binary is a hard requirement: `install.sh`/`update.sh`/`migrate.sh` install it from APT after confirmation or abort before the first write (`src/modules/dependencies.sh`) — the CLI itself never installs packages.
+  - Responsibility: Create and check the managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `missingok`, `notifempty`, `sharedscripts`, `create 0640 www-data adm`, postrotate `invoke-rc.d nginx rotate`); compression is a persisted global setting (`--logrotate-compress on|off`, default on renders `compress`+`delaycompress`, off renders explicit `nocompress`) stored as data in `<config dir>/logrotate.conf` (0600, never sourced, invalid content fails closed) and respected by ensure/install/update/create; refuse rule files without the managed header; back up changed managed rules; verify the `logrotate` binary exists and warn loudly when it is missing. The binary is a hard requirement: `install.sh`/`update.sh`/`migrate.sh` install it from APT after confirmation or abort before the first write (`src/modules/dependencies.sh`) — the CLI itself never installs packages.
   - Dependencies: helpers.
 - **VHost backups (`src/modules/backup.sh`):**
   - Responsibility: Create per-VHost backup directories under `$BACKUP_ROOT/<domain>-<timestamp>/` (default `/var/backups/nginx-vhost-generator`, mode `0700`); copy the config (`cp -p`) and archive the site directory as a verified `site.tar.gz` (mode `0600`; symlinked site directories are refused). Backups are never deleted by the tool.
@@ -213,9 +213,11 @@ own marker (`# NVM www-mode:`, `# NVM index:`, `# NVM root-return:`,
    key paths are read from the config and each file is reported as
    present or missing. Nothing is changed.
 
-### Ensure log rotation (`--ensure-logrotate`)
+### Ensure log rotation (`--ensure-logrotate [--logrotate-compress on|off]`)
 
-1. Require root. Write or check the managed rule
+1. Require root. With `--logrotate-compress`, persist the setting
+   atomically in `<config dir>/logrotate.conf` first. Write or check
+   the managed rule
    `/etc/logrotate.d/nginx-vhosts` (see `src/modules/logrotate.sh`).
 2. A rule file without the managed header is refused unchanged; a
    changed managed rule is backed up (`<file>.bak-<timestamp>`) before
@@ -512,6 +514,7 @@ the nested `htmldocs/`, preserving the app layout.
 | `CERTBOT_WEBROOT` | No | HTTP-01 webroot override (wins over the shared default) | shared `/var/www/letsencrypt/` |
 | `CERTBOT_LIVE_DIR` | No | Certbot live directory | `/etc/letsencrypt/live` |
 | `LOGROTATE_CONFIG` | No | Managed logrotate rule file | `/etc/logrotate.d/nginx-vhosts` |
+| `NVM_LOGROTATE_SETTINGS` | No | Persisted logrotate settings file override | `$NVM_CONFIG_DIR/logrotate.conf` |
 | `CERTBOT_CONFIG_DIR` | No | Manager config directory | `/etc/nginx-vhost-generator` |
 | `NVM_CONFIG_DIR` | No | Configuration tree (custom stubs under `stubs/`) | `/etc/nginx-vhost-generator` |
 | `NVM_STUBS_DIR` | No | Custom stub types directory override | `$NVM_CONFIG_DIR/stubs` |
