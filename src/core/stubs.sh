@@ -55,6 +55,31 @@ vhost_https_redirect_location_path() {
     printf '%s/src/templates/locations/https-redirect.stub' "$APP_ROOT"
 }
 
+# Applies the --forwarded-for overwrite mode to a rendered proxy/node
+# location fragment: X-Forwarded-For is set to the immediate client
+# address instead of appending to a client-supplied chain, so an
+# upstream that trusts the first entry cannot be spoofed. Prints the
+# fragment unchanged in append mode (the default).
+# Usage: vhost_forwarded_for_location LOCATION MODE(append|overwrite)
+vhost_forwarded_for_location() {
+    if [[ "$2" == overwrite ]]; then
+        printf '%s' "${1//\$proxy_add_x_forwarded_for/\$remote_addr}"
+    else
+        printf '%s' "$1"
+    fi
+}
+
+# Prints the marker lines recording the independently toggleable
+# --no-access-log and --forwarded-for overwrite settings, so
+# --regenerate and --enable-ssl preserve each one. Defaults (access
+# log on, forwarded-for append) need no marker.
+# Usage: vhost_print_option_markers ACCESS_LOG(on|off) FORWARDED_FOR(append|overwrite)
+vhost_print_option_markers() {
+    [[ "$1" == off ]] && printf '# NVM access-log: off\n'
+    [[ "$2" == overwrite ]] && printf '# NVM forwarded-for: overwrite\n'
+    return 0
+}
+
 # Reads the VHost type from the `# NVM type:` marker of a generated config.
 vhost_type_from_config() {
     local config_file="$1" type

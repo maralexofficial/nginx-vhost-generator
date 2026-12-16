@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Two independently toggleable VHost options for sensitive
+  upstreams: `--no-access-log`/`--access-log` renders
+  `access_log off;` instead of the site log, and
+  `--forwarded-for append|overwrite` (proxy/node, default append)
+  sets `X-Forwarded-For` to the immediate client address instead
+  of appending to a client-supplied chain. Each is persisted in
+  its own marker (`# NVM access-log: off`,
+  `# NVM forwarded-for: overwrite`), preserved by `--regenerate`
+  and `--enable-ssl`, detected and kept by `--adopt` (which accepts
+  the same flags to set or toggle back), asked separately in the
+  wizard, and available in the full-parameter one-liner.
+
 - Interactive create wizard (`--wizard`, also dashboard menu):
   guided prompts for domain, type, upstream/target/socket,
   websockets (default yes), parent domain, enable and Certbot SSL,

@@ -22,8 +22,10 @@
 # from the stubs, shows the plan and the diff, and replaces the config
 # only after explicit confirmation.
 # Usage: vhost_adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]
+#        [--no-access-log|--access-log] [--forwarded-for append|overwrite]
 vhost_adopt() {
     local domain='' type_arg='' extra='' force=false yes=false arg parent=''
+    local access_log_flag='' forwarded_for_flag=''
     local -a positionals=()
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
@@ -31,6 +33,15 @@ vhost_adopt() {
             --force) force=true ;;
             --yes) yes=true ;;
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
+            --no-access-log) access_log_flag=off ;;
+            --access-log) access_log_flag=on ;;
+            --forwarded-for)
+                forwarded_for_flag="${1:-}"; shift 2>/dev/null || true
+                [[ "$forwarded_for_flag" == append || "$forwarded_for_flag" == overwrite ]] || {
+                    ui_error "--forwarded-for must be append or overwrite: ${forwarded_for_flag}"
+                    return 2
+                }
+                ;;
             --*) ui_error "Unknown option for --adopt: ${arg}"; return 2 ;;
             *) positionals+=("$arg") ;;
         esac
@@ -152,6 +163,15 @@ vhost_adopt() {
             ;;
     esac
 
+    # Toggleable options: explicit flags win; otherwise existing
+    # access_log off / X-Forwarded-For overwrite is kept (each alone).
+    local access_log_mode="${access_log_flag:-${values[ACCESS_LOG_MODE]}}"
+    local forwarded_for="${forwarded_for_flag:-${values[FORWARDED_FOR]}}"
+    if [[ "$forwarded_for" == overwrite && "$type" != proxy && "$type" != node ]]; then
+        ui_error "--forwarded-for overwrite only applies to proxy/node VHosts."
+        return 2
+    fi
+
     # TLS: the certificate files must exist — the rendered HTTPS stub
     # references them, and nginx -t fails without them.
     if [[ "$has_tls" == true ]]; then
@@ -225,7 +245,7 @@ vhost_adopt() {
     if ! vhost_render_full_config "$domain" "$type" "$has_tls" "$candidate" \
         "DOMAIN=${domain}" \
         "WEB_ROOT=${std_docroot}" \
-        "ACCESS_LOG=${target_dir}/logs/access.log" \
+        "ACCESS_LOG=$([[ "$access_log_mode" == off ]] && printf off || printf '%s/logs/access.log' "$target_dir")" \
         "ERROR_LOG=${target_dir}/logs/error.log" \
         "ACME_WEBROOT=${acme_webroot}" \
         "PHP_FPM_SOCKET=${php_socket}" \
@@ -233,7 +253,9 @@ vhost_adopt() {
         "REDIRECT_TARGET=${redirect_target}" \
         "SSL_CERTIFICATE=${ssl_cert}" \
         "SSL_CERTIFICATE_KEY=${ssl_key}" \
-        "PARENT_DOMAIN=${parent}"; then
+        "PARENT_DOMAIN=${parent}" \
+        "ACCESS_LOG_MODE=${access_log_mode}" \
+        "FORWARDED_FOR=${forwarded_for}"; then
         rm -f -- "$candidate"
         return 1
     fi
@@ -243,11 +265,11 @@ vhost_adopt() {
     # log and ACME paths) are rewritten in the comparison copy first so
     # they are not reported as lost.
     local compare_config=''
-    compare_config="$(vhost_rewrite_paths "$config_file" \
+    compare_config="$(vhost_adopt_compare_config "$config_file" \
         "$old_root" "$std_docroot" \
         "${values[ACME_WEBROOT]}" "$acme_webroot" \
-        "${values[ACCESS_LOG]}" "${target_dir}/logs/access.log" \
-        "${values[ERROR_LOG]}" "${target_dir}/logs/error.log")" || {
+        "${values[ACCESS_LOG]}" "$access_log_mode" "$target_dir" \
+        "${values[ERROR_LOG]}" "$forwarded_for")" || {
         rm -f -- "$candidate"
         return 1
     }
@@ -271,9 +293,8 @@ vhost_adopt() {
         type_note=" (detected: ${values[TYPE]})"
     fi
     ui_info "Adopt plan for ${domain}:"
-    ui_info "  Type: ${type}${type_note}"
-    ui_info "  TLS: $has_tls"
-    ui_info "  State: $([[ "$was_enabled" == true ]] && printf 'enabled' || printf 'disabled')"
+    ui_info "  Type: ${type}${type_note}, TLS: $has_tls, State: $([[ "$was_enabled" == true ]] && printf 'enabled' || printf 'disabled')"
+    ui_info "  Access log: $access_log_mode$([[ "$type" == proxy || "$type" == node ]] && printf ', X-Forwarded-For: %s' "$forwarded_for")"
     if [[ "$site_dir" == "$target_dir" ]]; then
         ui_info "  Site directory: ${site_dir} (already standard)"
     elif [[ -d "$site_dir" ]]; then
@@ -281,7 +302,7 @@ vhost_adopt() {
     else
         ui_info "  Site directory: ${target_dir} (created fresh; ${site_dir} does not exist)"
     fi
-    if [[ -n "${values[ACCESS_LOG]}" && "${values[ACCESS_LOG]}" != "${target_dir}/logs/access.log" ]]; then
+    if [[ "$access_log_mode" == on && -n "${values[ACCESS_LOG]}" && "${values[ACCESS_LOG]}" != "${target_dir}/logs/access.log" ]]; then
         if [[ "${values[ACCESS_LOG]}" == "${site_dir}/"* ]]; then
             ui_info "  Logs: move with the site directory to ${target_dir}/logs/"
         else

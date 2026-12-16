@@ -316,4 +316,72 @@ vhost_delete evil.example.test --yes >/dev/null || fail "foreign-root delete sho
 [[ ! -e "$NGINX_SITES_AVAILABLE/evil.example.test.conf" ]] || fail "foreign-root delete must remove the config"
 [[ -f "$TEST_ROOT/www/victim_example_test/htmldocs/keep.txt" ]] || fail "delete must never remove a foreign site directory"
 
+# --- 13. Adopt detects / sets access-log + forwarded-for toggles ----
+# Existing access_log off + X-Forwarded-For overwrite are detected and
+# preserved independently, without flags and without --force.
+mkdir -p "$TEST_ROOT/www/auth_example_test/logs"
+cat > "$NGINX_SITES_AVAILABLE/auth.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name auth.example.test;
+    root $TEST_ROOT/www/auth_example_test;
+    access_log off;
+    error_log $TEST_ROOT/www/auth_example_test/logs/error.log;
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+    }
+}
+EOF
+vhost_adopt auth.example.test proxy 127.0.0.1:8787 --yes --force >/dev/null || fail "adopt detecting toggles should succeed"
+grep -q '^# NVM access-log: off$' "$NGINX_SITES_AVAILABLE/auth.example.test.conf" || fail "adopt must record detected access_log off"
+grep -q '^# NVM forwarded-for: overwrite$' "$NGINX_SITES_AVAILABLE/auth.example.test.conf" || fail "adopt must record detected forwarded-for overwrite"
+grep -q 'access_log off;' "$NGINX_SITES_AVAILABLE/auth.example.test.conf" || fail "adopt must keep access_log off"
+grep -q 'proxy_set_header X-Forwarded-For \$remote_addr;' "$NGINX_SITES_AVAILABLE/auth.example.test.conf" || fail "adopt must keep X-Forwarded-For overwrite"
+# Regenerate after adopt is a no-op (markers preserved).
+vhost_regenerate auth.example.test --yes > "$TEST_ROOT/regen-auth.out" 2>&1 || fail "regenerate after adopt should succeed"
+grep -q 'already up to date' "$TEST_ROOT/regen-auth.out" || fail "regenerate must preserve adopted toggles"
+
+# Explicit flags on a plain proxy config set each toggle.
+mkdir -p "$TEST_ROOT/www/plain_example_test/logs"
+cat > "$NGINX_SITES_AVAILABLE/plain.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name plain.example.test;
+    root $TEST_ROOT/www/plain_example_test;
+    access_log $TEST_ROOT/www/plain_example_test/logs/access.log;
+    error_log $TEST_ROOT/www/plain_example_test/logs/error.log;
+    location / {
+        proxy_pass http://127.0.0.1:9006;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    }
+}
+EOF
+vhost_adopt plain.example.test proxy 127.0.0.1:9006 --no-access-log --forwarded-for overwrite --yes --force >/dev/null || fail "adopt with toggle flags should succeed"
+grep -q 'access_log off;' "$NGINX_SITES_AVAILABLE/plain.example.test.conf" || fail "adopt --no-access-log must render access_log off"
+grep -q 'proxy_set_header X-Forwarded-For \$remote_addr;' "$NGINX_SITES_AVAILABLE/plain.example.test.conf" || fail "adopt --forwarded-for overwrite must apply"
+
+# Toggling back explicitly: --access-log + --forwarded-for append on a
+# config that has both off/overwrite.
+mkdir -p "$TEST_ROOT/www/back_example_test/logs"
+cat > "$NGINX_SITES_AVAILABLE/back.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name back.example.test;
+    root $TEST_ROOT/www/back_example_test;
+    access_log off;
+    error_log $TEST_ROOT/www/back_example_test/logs/error.log;
+    location / {
+        proxy_pass http://127.0.0.1:9007;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+    }
+}
+EOF
+vhost_adopt back.example.test proxy 127.0.0.1:9007 --access-log --forwarded-for append --yes --force >/dev/null || fail "adopt toggling back should succeed"
+grep -q "access_log $TEST_ROOT/www/back_example_test/logs/access.log;" "$NGINX_SITES_AVAILABLE/back.example.test.conf" || fail "--access-log must restore the access log path"
+grep -q 'proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;' "$NGINX_SITES_AVAILABLE/back.example.test.conf" || fail "--forwarded-for append must restore appending"
+if grep -q '^# NVM access-log:' "$NGINX_SITES_AVAILABLE/back.example.test.conf"; then
+    fail "default access log needs no marker"
+fi
+
 printf '%s\n' 'VHost adopt/regenerate/delete integration tests passed.'

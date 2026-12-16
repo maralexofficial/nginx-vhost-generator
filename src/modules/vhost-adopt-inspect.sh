@@ -55,6 +55,11 @@ vhost_detect_type() {
 # type are empty.
 # Usage: vhost_read_placeholders VALUES CONFIG_FILE DOMAIN
 # PARENT is read from the '# NVM parent:' marker when present.
+# ACCESS_LOG_MODE (on|off) and FORWARDED_FOR (append|overwrite) are
+# read from their '# NVM access-log:' / '# NVM forwarded-for:' markers
+# when present (managed configs), otherwise detected from the
+# directives themselves (`access_log off;`, X-Forwarded-For set to
+# $remote_addr) so --adopt preserves them.
 vhost_read_placeholders() {
     local -n _values="$1"
     local config_file="$2"
@@ -105,6 +110,10 @@ vhost_read_placeholders() {
             return 1
         fi
     fi
+    local forwarded_detected=append
+    if grep -q -E 'proxy_set_header[[:space:]]+X-Forwarded-For[[:space:]]+\$remote_addr;' "$clean"; then
+        forwarded_detected=overwrite
+    fi
     rm -f -- "$clean"
     _values[TYPE]="$type"
     _values[HAS_TLS]="$has_tls"
@@ -118,6 +127,17 @@ vhost_read_placeholders() {
     _values[SSL_CERTIFICATE]="$ssl_cert"
     _values[SSL_CERTIFICATE_KEY]="$ssl_key"
     _values[PARENT]="$(grep -m1 -E '^# NVM parent: [A-Za-z0-9.-]+$' "$config_file" | sed -E 's/^# NVM parent: //' || true)"
+    if grep -q -E '^# NVM access-log: off$' "$config_file" || [[ "$access_log" == off ]]; then
+        _values[ACCESS_LOG_MODE]=off
+    else
+        _values[ACCESS_LOG_MODE]=on
+    fi
+    if grep -q -E '^# NVM forwarded-for: overwrite$' "$config_file" \
+        || [[ "$forwarded_detected" == overwrite ]]; then
+        _values[FORWARDED_FOR]=overwrite
+    else
+        _values[FORWARDED_FOR]=append
+    fi
 }
 
 # Normalizes a config for line comparison: drops Certbot's
@@ -170,6 +190,37 @@ vhost_rewrite_paths() {
         return 1
     }
     printf '%s' "$temp"
+}
+
+# Builds the adopt comparison copy: rewrites intended normalization
+# changes (standard paths, access-log / X-Forwarded-For option modes)
+# in the old config so they are not reported as lost directives.
+# Option rewrites use full-line literals, never bare words.
+# Usage: vhost_adopt_compare_config CONFIG OLD_ROOT STD_DOCROOT
+#        ACME_OLD ACME_NEW ACCESS_OLD ACCESS_MODE(on|off) TARGET_DIR
+#        ERROR_OLD FORWARDED_FOR(append|overwrite)
+vhost_adopt_compare_config() {
+    local config_file="$1" old_root="$2" std_docroot="$3"
+    local acme_old="$4" acme_new="$5" access_old="$6" access_mode="$7"
+    local target_dir="$8" error_old="$9" forwarded_for="${10}"
+    local -a rewrites=(
+        "$old_root" "$std_docroot"
+        "$acme_old" "$acme_new"
+        "$error_old" "${target_dir}/logs/error.log"
+    )
+    if [[ "$access_mode" == off ]]; then
+        rewrites+=("$access_old" "off")
+    elif [[ "$access_old" == off ]]; then
+        rewrites+=("access_log off;" "access_log ${target_dir}/logs/access.log;")
+    else
+        rewrites+=("$access_old" "${target_dir}/logs/access.log")
+    fi
+    if [[ "$forwarded_for" == overwrite ]]; then
+        rewrites+=('proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;' 'proxy_set_header X-Forwarded-For $remote_addr;')
+    else
+        rewrites+=('proxy_set_header X-Forwarded-For $remote_addr;' 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;')
+    fi
+    vhost_rewrite_paths "$config_file" "${rewrites[@]}"
 }
 
 # Prints the normalized lines of OLD_FILE that the rendered NEW_FILE

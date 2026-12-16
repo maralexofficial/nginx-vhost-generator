@@ -29,18 +29,33 @@ vhost_cleanup_new_site() {
 }
 
 # Usage: vhost_create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN] [--no-websockets]
+#        [--no-access-log|--access-log] [--forwarded-for append|overwrite]
 vhost_create() {
     local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg no_websockets=false
+    local access_log_mode=on forwarded_for=append
     shift 2 2>/dev/null || true
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
         case "$arg" in
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
             --no-websockets) no_websockets=true ;;
+            --no-access-log) access_log_mode=off ;;
+            --access-log) access_log_mode=on ;;
+            --forwarded-for)
+                forwarded_for="${1:-}"; shift 2>/dev/null || true
+                [[ "$forwarded_for" == append || "$forwarded_for" == overwrite ]] || {
+                    ui_error "--forwarded-for must be append or overwrite: ${forwarded_for}"
+                    return 2
+                }
+                ;;
             --*) ui_error "Unknown option for --create: ${arg}"; return 2 ;;
             *) [[ -z "$type_arg" ]] && type_arg="$arg" || { ui_error "Too many arguments for --create."; return 2; } ;;
         esac
     done
+    if [[ "$forwarded_for" == overwrite && "$type" != proxy && "$type" != node ]]; then
+        ui_error "--forwarded-for overwrite only applies to proxy/node VHosts."
+        return 2
+    fi
     local site_dir
     site_dir="$(vhost_site_dir_for "$domain" "$parent")" || {
         ui_error "--parent must be a parent domain of ${domain}: ${parent}"
@@ -170,7 +185,7 @@ vhost_create() {
         "PARENT_DOMAIN=${parent}"
         "DOMAIN=${domain}"
         "WEB_ROOT=${docroot}"
-        "ACCESS_LOG=${log_dir}/access.log"
+        "ACCESS_LOG=$([[ "$access_log_mode" == off ]] && printf off || printf '%s/access.log' "$log_dir")"
         "ERROR_LOG=${log_dir}/error.log"
         "ACME_WEBROOT=${acme_webroot}"
         "PHP_FPM_SOCKET=${php_socket}"
@@ -181,6 +196,7 @@ vhost_create() {
         vhost_cleanup_new_site "$site_dir"
         return 1
     }
+    main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for")"
     if [[ "$no_websockets" == true ]]; then
         main_location="$(printf '%s\n' "$main_location" | grep -v -e 'proxy_set_header Upgrade' -e "proxy_set_header Connection 'upgrade';" -e 'proxy_cache_bypass')"
     fi
@@ -193,6 +209,7 @@ vhost_create() {
     if ! {
         printf '# NVM type: %s\n' "$type"
         [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
+        vhost_print_option_markers "$access_log_mode" "$forwarded_for"
         stub_render "$template" "${placeholders[@]}"
     } > "$temp_config"; then
         rm -f -- "$temp_config"

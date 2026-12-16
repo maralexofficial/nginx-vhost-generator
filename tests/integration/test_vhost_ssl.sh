@@ -130,6 +130,26 @@ grep -q 'include /etc/nginx/snippets/global-error-location.conf;' "$TEST_ROOT/ng
 grep -q 'proxy_intercept_errors on;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
 grep -q 'proxy_buffering off;' "$TEST_ROOT/nginx/available/proxy.example.test.conf"
 
+# Proxy with both toggles: enable-ssl preserves markers, access_log
+# off in both blocks and X-Forwarded-For overwrite.
+mkdir -p "$TEST_ROOT/certs/auth.example.test"
+vhost_create auth.example.test proxy 127.0.0.1:8787 --no-access-log --forwarded-for overwrite
+vhost_enable auth.example.test
+printf '%s\n' 'test certificate' > "$TEST_ROOT/certs/auth.example.test/fullchain.pem"
+printf '%s\n' 'test private key' > "$TEST_ROOT/certs/auth.example.test/privkey.pem"
+vhost_enable_ssl auth.example.test
+grep -q '^# NVM access-log: off$' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
+    || fail 'enable-ssl must preserve the access-log marker'
+grep -q '^# NVM forwarded-for: overwrite$' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
+    || fail 'enable-ssl must preserve the forwarded-for marker'
+[[ "$(grep -c 'access_log off;' "$TEST_ROOT/nginx/available/auth.example.test.conf")" -eq 2 ]] \
+    || fail 'access_log off must render in HTTP and HTTPS blocks'
+grep -q 'proxy_set_header X-Forwarded-For \$remote_addr;' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
+    || fail 'enable-ssl must preserve X-Forwarded-For overwrite'
+if grep -q 'proxy_add_x_forwarded_for' "$TEST_ROOT/nginx/available/auth.example.test.conf"; then
+    fail 'enable-ssl must not restore X-Forwarded-For append'
+fi
+
 # Redirect VHost: TLS activation keeps the redirect target.
 mkdir -p "$TEST_ROOT/certs/go.example.test"
 vhost_create go.example.test redirect https://example.org/

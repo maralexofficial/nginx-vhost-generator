@@ -30,7 +30,7 @@ vhost_regenerate_one() {
     if ! vhost_render_full_config "$domain" "${values[TYPE]}" "${values[HAS_TLS]}" "$candidate" \
         "DOMAIN=${domain}" \
         "WEB_ROOT=${values[DOCROOT]}" \
-        "ACCESS_LOG=${values[ACCESS_LOG]}" \
+        "ACCESS_LOG=$([[ "${values[ACCESS_LOG_MODE]}" == off ]] && printf off || printf '%s' "${values[ACCESS_LOG]}")" \
         "ERROR_LOG=${values[ERROR_LOG]}" \
         "ACME_WEBROOT=${values[ACME_WEBROOT]}" \
         "PHP_FPM_SOCKET=${values[PHP_FPM_SOCKET]}" \
@@ -38,7 +38,9 @@ vhost_regenerate_one() {
         "REDIRECT_TARGET=${values[REDIRECT_TARGET]}" \
         "SSL_CERTIFICATE=${values[SSL_CERTIFICATE]}" \
         "SSL_CERTIFICATE_KEY=${values[SSL_CERTIFICATE_KEY]}" \
-        "PARENT_DOMAIN=${values[PARENT]}"; then
+        "PARENT_DOMAIN=${values[PARENT]}" \
+        "ACCESS_LOG_MODE=${values[ACCESS_LOG_MODE]}" \
+        "FORWARDED_FOR=${values[FORWARDED_FOR]}"; then
         rm -f -- "$candidate"
         return 1
     fi

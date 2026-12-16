@@ -96,6 +96,13 @@ vhost_show() {
     printf '%-17s %s\n' 'Document root:' "$docroot"
     access_log="$(config_directive_value "$config_file" access_log)" || access_log='-'
     printf '%-17s %s\n' 'Access log:' "$access_log"
+    if [[ "$type" == proxy || "$type" == node ]]; then
+        if grep -q -E '^# NVM forwarded-for: overwrite$' "$config_file"; then
+            printf '%-17s %s\n' 'X-Forwarded-For:' 'overwrite'
+        else
+            printf '%-17s %s\n' 'X-Forwarded-For:' 'append'
+        fi
+    fi
     error_log="$(config_directive_value "$config_file" error_log)" || error_log='-'
     printf '%-17s %s\n' 'Error log:' "$error_log"
     case "$type" in

@@ -40,15 +40,19 @@ wizard_yes_no() {
 }
 
 # app_create_full DOMAIN TYPE EXTRA PARENT WEBSOCKETS ENABLE SSL EMAIL METHOD
+#                 [ACCESS_LOG(on|off)] [FORWARDED_FOR(append|overwrite)]
 # Shared orchestration for wizard and one-liner: reuses vhost_create,
 # vhost_enable, certbot_request_certificate and vhost_enable_ssl.
 app_create_full() {
     local domain="$1" type="$2" extra="$3" parent="$4" websockets="$5"
     local enable="$6" ssl="$7" email="$8" method="$9"
+    local access_log_mode="${10:-on}" forwarded_for="${11:-append}"
     local -a create_args=("$domain" "$type")
     [[ -n "$extra" ]] && create_args+=("$extra")
     [[ -n "$parent" ]] && create_args+=(--parent "$parent")
     [[ "$websockets" == no ]] && create_args+=(--no-websockets)
+    [[ "$access_log_mode" == off ]] && create_args+=(--no-access-log)
+    [[ "$forwarded_for" == overwrite ]] && create_args+=(--forwarded-for overwrite)
     vhost_create "${create_args[@]}" || return 1
     if [[ "$enable" == yes || "$ssl" == yes ]]; then
         vhost_enable "$domain" || return 1
@@ -63,10 +67,12 @@ app_create_full() {
 }
 
 # --create DOMAIN TYPE [EXTRA] [--parent P] [--websockets|--no-websockets]
+#          [--no-access-log|--access-log] [--forwarded-for append|overwrite]
 #          [--enable|--no-enable] [--ssl --email E [--method http|cloudflare]] [--yes]
 app_create_cli() {
     local domain="${1:-}" type="${2:-}" extra='' parent='' websockets=yes
     local enable=yes ssl=no email='' method=http arg
+    local access_log_mode=on forwarded_for=append
     shift 2 2>/dev/null || true
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
@@ -74,6 +80,15 @@ app_create_cli() {
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
             --websockets) websockets=yes ;;
             --no-websockets) websockets=no ;;
+            --no-access-log) access_log_mode=off ;;
+            --access-log) access_log_mode=on ;;
+            --forwarded-for)
+                forwarded_for="${1:-}"; shift 2>/dev/null || true
+                [[ "$forwarded_for" == append || "$forwarded_for" == overwrite ]] || {
+                    ui_error "--forwarded-for must be append or overwrite: ${forwarded_for}"
+                    return 2
+                }
+                ;;
             --enable) enable=yes ;;
             --no-enable) enable=no ;;
             --ssl) ssl=yes ;;
@@ -91,13 +106,14 @@ app_create_cli() {
             || { ui_error "--method must be http or cloudflare."; return 2; }
     fi
     app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
-        "$enable" "$ssl" "$email" "$method"
+        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for"
 }
 
 app_wizard_create() {
     wizard_open_tty || return 1
     trap wizard_close_tty RETURN
     local domain type extra='' parent='' websockets=yes enable=yes
+    local access_log_mode=on forwarded_for=append
     local ssl=no email='' method=http host port suggested_parent
     wizard_say "Create a new VHost (Ctrl+C aborts; nothing is written before the summary confirmation)."
     while true; do
@@ -139,6 +155,12 @@ app_wizard_create() {
                 [[ $? -eq 2 ]] && return 1
                 websockets=no
             fi
+            while true; do
+                wizard_ask "X-Forwarded-For mode (append/overwrite)" "append" || return 1
+                forwarded_for="$WIZARD_ANSWER"
+                [[ "$forwarded_for" == append || "$forwarded_for" == overwrite ]] && break
+                wizard_say "Mode must be append or overwrite."
+            done
             ;;
         redirect)
             while true; do
@@ -155,6 +177,12 @@ app_wizard_create() {
             extra="$WIZARD_ANSWER"
             ;;
     esac
+    if wizard_yes_no "Disable access log (no request URLs in logs)?" no; then
+        access_log_mode=off
+    else
+        [[ $? -eq 2 ]] && return 1
+        access_log_mode=on
+    fi
     suggested_parent="${domain#*.}"
     [[ "$suggested_parent" == "$domain" || "$suggested_parent" != *.* ]] && suggested_parent=''
     wizard_ask "Parent domain for nested layout (empty for standard layout${suggested_parent:+, e.g. $suggested_parent})" '' || return 1
@@ -193,6 +221,8 @@ app_wizard_create() {
     wizard_say "  Type:       $type"
     [[ -n "$extra" ]] && wizard_say "  Extra:      $extra"
     [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Websockets: $websockets"
+    wizard_say "  Access log: $access_log_mode"
+    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  X-Forwarded-For: $forwarded_for"
     wizard_say "  Parent:     ${parent:-none (standard layout)}"
     wizard_say "  Enable:     $enable"
     wizard_say "  SSL:        $ssl${email:+ ($method, $email)}"
@@ -201,5 +231,5 @@ app_wizard_create() {
         return 1
     fi
     app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
-        "$enable" "$ssl" "$email" "$method"
+        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for"
 }

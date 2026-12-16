@@ -116,7 +116,7 @@
 
 ## 5. Data flow
 
-### Create a VHost (`--create DOMAIN TYPE [EXTRA]`)
+### Create a VHost (`--create DOMAIN TYPE [EXTRA] [--no-access-log|--access-log] [--forwarded-for append|overwrite]`)
 
 1. Validate domain and the type-specific argument: PHP-FPM socket path
    (PHP/Laravel), upstream `host:port` (proxy/node, required),
@@ -203,7 +203,7 @@
    package if needed, load the token from the root-owned `0600` `.env`
    file, write a `0600` credentials file, run Certbot non-interactively.
 
-### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]`)
+### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN] [--no-access-log|--access-log] [--forwarded-for append|overwrite]`)
 
 1. Require root and a valid domain; the config must be a regular file
    and must not already carry the `# NVM type:` marker (already-managed
@@ -241,6 +241,22 @@ Multi-VHost protection: a config file that also contains VHosts for
 other `server_name` entries (beyond the domain and its `www` alias) is
 refused, naming the foreign hosts. `--force` never bypasses this —
 split the file into one config per VHost first, then adopt each.
+
+Toggleable sensitive-upstream options (each independent):
+`--no-access-log` renders `access_log off;` instead of the site log
+(toggle back `--access-log`); `--forwarded-for overwrite`
+(proxy/node only, default `append`) sets `X-Forwarded-For` to
+`$remote_addr` instead of `$proxy_add_x_forwarded_for`, so a
+client-supplied chain cannot spoof an upstream that trusts the
+first entry. Each non-default setting is persisted in its own
+marker (`# NVM access-log: off`, `# NVM forwarded-for: overwrite`)
+and preserved by `--regenerate` and `--enable-ssl`. `--adopt`
+detects an existing `access_log off;` / X-Forwarded-For overwrite
+and keeps it; the same flags on `--adopt` set or toggle back each
+option explicitly (intended changes are normalization in the
+unrepresentable-directive comparison, not lost directives). The
+wizard asks for both separately; every field has a `--create`
+one-liner equivalent.
 
 Nested subdomain layout (`--parent PARENT_DOMAIN`, also on `--create`):
 a subdomain lives under the parent site directory but outside its

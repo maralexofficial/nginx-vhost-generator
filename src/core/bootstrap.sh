@@ -53,6 +53,7 @@ app_print_help() {
         "  nginx-vhost-generator [--help|--version]" \
         "  nginx-vhost-generator --wizard" \
         "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA] [--parent P] [--websockets|--no-websockets]" \
+        "      [--no-access-log|--access-log] [--forwarded-for append|overwrite]" \
         "      [--enable|--no-enable] [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
@@ -63,11 +64,16 @@ app_print_help() {
         "  nginx-vhost-generator --enable-ssl DOMAIN" \
         "  nginx-vhost-generator --check-renewal" \
         "  nginx-vhost-generator --adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]" \
+        "      [--no-access-log|--access-log] [--forwarded-for append|overwrite]" \
         "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
         "Types: static, php, laravel, proxy, node, redirect" "Methods: http, cloudflare" "" \
         "EXTRA: PHP-FPM socket (php/laravel), upstream host:port (proxy/node)," \
         "       redirect target URL (redirect)" \
+        "--no-access-log: render 'access_log off;' (toggle back with --access-log);" \
+        "       recorded in a marker, preserved by --regenerate/--enable-ssl" \
+        "--forwarded-for overwrite: proxy/node only; X-Forwarded-For is set to" \
+        "       the client address instead of appending (default: append)" \
         "--parent: nest a subdomain under the parent site directory" \
         "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs})" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"

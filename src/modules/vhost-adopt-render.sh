@@ -14,9 +14,14 @@ vhost_render_full_config() {
     local domain="$1" type="$2" has_tls="$3" output="$4"
     shift 4
     local http_block https_block main_location redirect_location parent='' ph
+    local access_log_mode=on forwarded_for=append
     local -a placeholders=("$@")
     for ph in "${placeholders[@]}"; do
-        [[ "$ph" == PARENT_DOMAIN=* ]] && parent="${ph#PARENT_DOMAIN=}"
+        case "$ph" in
+            PARENT_DOMAIN=*) parent="${ph#PARENT_DOMAIN=}" ;;
+            ACCESS_LOG_MODE=*) access_log_mode="${ph#ACCESS_LOG_MODE=}" ;;
+            FORWARDED_FOR=*) forwarded_for="${ph#FORWARDED_FOR=}" ;;
+        esac
     done
     http_block="$(mktemp)" || return 1
     https_block="$(mktemp)" || return 1
@@ -34,6 +39,7 @@ vhost_render_full_config() {
             rm -f -- "$http_block" "$https_block"
             return 1
         }
+        main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for")"
         if ! stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}" > "$https_block"; then
             rm -f -- "$http_block" "$https_block"
             ui_error "Could not render the HTTPS block from the stub."
@@ -42,6 +48,7 @@ vhost_render_full_config() {
         {
             printf '# NVM type: %s\n' "$type"
             [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
+            vhost_print_option_markers "$access_log_mode" "$forwarded_for"
             cat "$http_block"
             printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
             cat "$https_block"
@@ -55,9 +62,11 @@ vhost_render_full_config() {
             rm -f -- "$http_block" "$https_block"
             return 1
         }
+        main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for")"
         {
             printf '# NVM type: %s\n' "$type"
             [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
+            vhost_print_option_markers "$access_log_mode" "$forwarded_for"
             stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}"
         } > "$output" || {
             rm -f -- "$http_block" "$https_block"

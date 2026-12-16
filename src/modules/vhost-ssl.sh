@@ -152,6 +152,12 @@ vhost_enable_ssl() {
         return 1
     }
 
+    local forwarded_for_mode=append access_log_mode=on
+    grep -q -E '^# NVM forwarded-for: overwrite$' "$config_file" && forwarded_for_mode=overwrite
+    if grep -q -E '^# NVM access-log: off$' "$config_file"; then
+        access_log_mode=off
+        access_log=off
+    fi
     placeholders=(
         "DOMAIN=${domain}"
         "WEB_ROOT=${docroot}"
@@ -191,6 +197,7 @@ vhost_enable_ssl() {
         rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
         return 1
     }
+    main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for_mode")"
     if ! stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}" > "$https_block"; then
         rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
         ui_error "Could not render the HTTPS block from the stub."
@@ -212,6 +219,7 @@ vhost_enable_ssl() {
     {
         printf '# NVM type: %s\n' "$type"
         [[ -z "$parent_marker" ]] || printf '%s\n' "$parent_marker"
+        vhost_print_option_markers "$access_log_mode" "$forwarded_for_mode"
         cat "$http_block"
         printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
         cat "$https_block"

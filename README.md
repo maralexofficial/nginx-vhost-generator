@@ -95,11 +95,27 @@ full-parameter one-liner is fully non-interactive with `--yes`:
 sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:9000 --websockets --enable --ssl --email admin@example.com --method http --yes
 sudo nginx-vhost-generator --create cms.dev.example.com laravel --parent dev.example.com --no-ssl --yes
 sudo nginx-vhost-generator --create go.example.com redirect https://example.org/ --yes
+sudo nginx-vhost-generator --create auth.example.com proxy 127.0.0.1:8787 --no-access-log --forwarded-for overwrite --enable --ssl --email admin@example.com --method http --yes
 ```
 
 Options: `--parent`, `--websockets`/`--no-websockets`,
+`--no-access-log`/`--access-log`, `--forwarded-for append|overwrite`,
 `--enable`/`--no-enable`, `--ssl`/`--no-ssl` with `--email` and
 `--method http|cloudflare`, `--yes`.
+
+Two independently toggleable options protect sensitive upstreams
+(e.g. an OAuth broker whose callback URL carries a code in the query
+string): `--no-access-log` renders `access_log off;` instead of the
+site log (toggle back with `--access-log`), and
+`--forwarded-for overwrite` (proxy/node only) sets
+`X-Forwarded-For` to the immediate client address instead of
+appending to a client-supplied chain (default `append`). Each is
+recorded in its own marker (`# NVM access-log: off`,
+`# NVM forwarded-for: overwrite`) and preserved by `--regenerate`
+and `--enable-ssl`; `--adopt` detects an existing `access_log off;`
+or X-Forwarded-For overwrite and keeps it, and accepts the same
+flags to set or toggle back each option. The wizard asks for both
+separately.
 
 ## Installation
 
