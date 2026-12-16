@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 
-# Read-only renewal diagnosis: runs `certbot renew --dry-run` and
-# reports success/failure per certificate. It never performs a real
-# renewal and never touches any Nginx configuration. The only Certbot
-# invocation here is exactly `renew --dry-run`, enforced by the shared
-# guard (certbot_assert_allowed_args) before certbot is called.
+# Read-only renewal diagnosis: runs `certbot renew --dry-run
+# --no-random-sleep-on-renew` and reports success/failure per
+# certificate. It never performs a real renewal and never touches
+# any Nginx configuration. The only Certbot invocation here is
+# exactly that argument list, enforced by the shared guard
+# (certbot_assert_allowed_args) before certbot is called. The
+# --no-random-sleep-on-renew flag disables Certbot's random delay
+# of up to ~8 minutes per certificate in non-interactive renewal,
+# which otherwise makes this diagnosis look like it hangs.
 
 certbot_check_renewal() {
     local output exit_code line cert_name
@@ -15,12 +19,13 @@ certbot_check_renewal() {
     require_command certbot || return 1
 
     # The only renewal invocation this tool ever makes: exactly
-    # `renew --dry-run`. Any other argument list is refused here.
-    certbot_assert_allowed_args renew --dry-run || return 1
+    # `renew --dry-run --no-random-sleep-on-renew`. Any other
+    # argument list is refused here.
+    certbot_assert_allowed_args renew --dry-run --no-random-sleep-on-renew || return 1
 
     output="$(mktemp)" || return 1
     ui_info "Checking certificate renewal (dry run, read-only)..."
-    if certbot renew --dry-run >"$output" 2>&1; then
+    if certbot renew --dry-run --no-random-sleep-on-renew >"$output" 2>&1; then
         exit_code=0
     else
         exit_code=$?

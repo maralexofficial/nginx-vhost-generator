@@ -17,14 +17,14 @@ set -Eeuo pipefail
 #      use update.sh for updates.
 #   2. Validates the source checkout (CLI, VERSION, .env.example and
 #      the installer scripts must be present).
-#   3. Checks that nginx is installed (hard requirement) — before
-#      any move or copy: if nginx is missing, the migrator asks once
+#   3. Checks that nginx and logrotate are installed (hard requirements) — before
+#      any move or copy: if one is missing, the migrator asks once
 #      whether to install it from APT (explicit yes only, default
 #      No; the prompt reads from /dev/tty). Declining, or no
 #      terminal, aborts the migration with a clear error and
 #      nothing is moved or copied, so migrate.sh can simply be
-#      re-run after nginx is installed manually.
-#      NVM_AUTO_INSTALL_DEPS=true installs nginx without asking.
+#      re-run after it is installed manually.
+#      NVM_AUTO_INSTALL_DEPS=true installs them without asking.
 #      Without nginx the tool cannot do anything, so migrating it
 #      would only hide the real error.
 #   4. Copies the program files (excluding .git, .env, REPORT.md and
@@ -33,7 +33,7 @@ set -Eeuo pipefail
 #   5. Creates the CLI symlink and the configuration directory.
 #      An existing /etc/nginx-vhost-generator/.env is left untouched.
 #   6. Asks about the remaining (optional) missing dependencies
-#      (certbot, logrotate) and installs the chosen ones from APT —
+#      (certbot) and installs the chosen ones from APT —
 #      only after an explicit yes from the user (or
 #      NVM_AUTO_INSTALL_DEPS=true). Declining only warns. Then
 #      ensures the managed logrotate rule.
@@ -84,8 +84,7 @@ if [[ -f "$INSTALL_DIR/.nvm-install" && ! -L "$INSTALL_DIR/.nvm-install" && "$(h
 fi
 if [[ -e "$INSTALL_DIR" && ! -d "$INSTALL_DIR" ]]; then fail "Installation path exists but is not a directory: $INSTALL_DIR"; fi
 
-# nginx is a hard requirement: without it this tool cannot do
-# anything, so the gate runs here — after source validation and the
+# nginx and logrotate are hard requirements, so the gates run here — after source validation and the
 # already-installed refusal, before the first move or copy. A
 # failed gate leaves nothing behind, so migrate.sh can simply be
 # re-run after nginx is installed manually. The modules are sourced
@@ -95,6 +94,7 @@ if [[ -e "$INSTALL_DIR" && ! -d "$INSTALL_DIR" ]]; then fail "Installation path 
 nvm_installer_source_modules "$SOURCE_ROOT"
 # The gate prints the abort reason itself; nothing is moved yet.
 dependencies_require_nginx || exit 1
+dependencies_require_logrotate || exit 1
 
 info "Migrating $SOURCE_ROOT to $INSTALL_DIR..."
 install -d -m 0755 "$INSTALL_DIR"

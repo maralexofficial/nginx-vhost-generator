@@ -14,7 +14,8 @@ only this tool renders and edits VHost configurations.**
   authenticator temporarily rewrites VHost configs.
 - The only other Certbot invocation the tool makes is the read-only
   renewal diagnosis `--check-renewal`, which runs exactly
-  `certbot renew --dry-run` and nothing else. It never performs a real
+  `certbot renew --dry-run --no-random-sleep-on-renew` and nothing
+  else. It never performs a real
   renewal and never touches Nginx configuration. The guard allows
   exactly that two-word argument list and refuses `renew` with any
   extra argument.
@@ -30,7 +31,7 @@ only this tool renders and edits VHost configurations.**
 - The rule is guarded by `tests/unit/test_certbot_rule.sh`: a static scan
   of the shipped code for config-editing Certbot invocations plus a
   runtime assertion that the issued command starts with `certonly`, and
-  that the guard allows exactly `renew --dry-run` and refuses every
+  that the guard allows exactly that renewal diagnosis and refuses every
   other `renew` form and any `--nginx`/`--apache` installer mode.
 
 The manager checks Certbot availability at startup. During an interactive dashboard launch on Debian 13, a root user can opt into installation through APT.
@@ -89,7 +90,8 @@ directory with usable files is used, and the rendered
 sudo bash bin/nginx-vhost-generator --check-renewal
 ```
 
-Runs `certbot renew --dry-run` — a simulation only, never a real
+Runs `certbot renew --dry-run --no-random-sleep-on-renew` — a
+simulation only, never a real
 renewal — and reports one line per certificate (`OK: <name>` or
 `FAIL: <name>`) plus a summary. On failure it also prints Certbot's
 output so the cause is visible. It never touches Nginx configuration.

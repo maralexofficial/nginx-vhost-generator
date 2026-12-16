@@ -33,12 +33,12 @@ set -Eeuo pipefail
 #   3. Shows installed version -> new version; already up to date
 #      exits 0 without changing the installation.
 #   4. Refuses a downgrade unless --allow-downgrade is given.
-#   5. Checks that nginx is installed (hard requirement) — before
-#      the backup and before any write: if nginx is missing, the
+#   5. Checks that nginx and logrotate are installed (hard requirements) — before
+#      the backup and before any write: if one is missing, the
 #      updater asks once whether to install it from APT (explicit
 #      yes only, default No; the prompt reads from /dev/tty).
 #      Declining, or no terminal, aborts with a clear error and
-#      nothing is changed. NVM_AUTO_INSTALL_DEPS=true installs nginx
+#      nothing is changed. NVM_AUTO_INSTALL_DEPS=true installs them
 #      without asking.
 #   6. Backs up the previous program files (tarball), .env, VERSION
 #      and the ownership marker under backup/<timestamp>/.
@@ -47,7 +47,7 @@ set -Eeuo pipefail
 #      installed as <name>.stub.new, with a warning). The ownership
 #      marker records the new channel/version/tag/ref.
 #   8. Asks about the remaining (optional) missing dependencies
-#      (certbot, logrotate), installs chosen ones from APT only on
+#      (certbot), installs chosen ones from APT only on
 #      an explicit yes, then ensures the managed logrotate rule.
 #   9. Verifies the update with a real `nginx -t` and a `--list`
 #      smoke check; on failure the previous installation is restored.
@@ -148,13 +148,13 @@ if [[ "$comparison" == "1" && "$ALLOW_DOWNGRADE" != "true" ]]; then
 fi
 info "Updating Nginx VHost Manager: ${INSTALLED_VERSION} -> ${NEW_VERSION}"
 
-# nginx is a hard requirement: without it this tool cannot do
-# anything, so the gate runs here — after the version checks, before
+# nginx and logrotate are hard requirements, so the gates run here — after the version checks, before
 # the backup and before any write. A failed gate leaves the installed
 # version untouched. The modules are sourced exactly once.
 nvm_installer_source_modules "$SOURCE_ROOT"
 # The gate prints the abort reason itself; nothing is changed yet.
 dependencies_require_nginx || exit 1
+dependencies_require_logrotate || exit 1
 
 # Back up the previous installation first (tarball without backup/
 # itself, plus the small files for quick reference).

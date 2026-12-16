@@ -17,6 +17,10 @@ cat > "$TEST_ROOT/bin/apt-get" <<'SH'
 exit 0
 SH
 chmod +x "$TEST_ROOT/bin/apt-get"
+# logrotate is a hard requirement like nginx: provide it so the
+# installer gates pass deterministically on any host.
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_ROOT/bin/logrotate"
+chmod +x "$TEST_ROOT/bin/logrotate"
 
 export MOCK_CURL_LOG="$TEST_ROOT/curl.log"
 export MOCK_ASSET_FILE=""

@@ -27,6 +27,12 @@ exit 0
 SH
 chmod +x "$TEST_ROOT/bin/apt-get"
 test_export_sandbox_env
+# Deterministic dependency preconditions: exclude /usr/sbin (real
+# logrotate/nginx may live there) and provide a fake logrotate, a
+# hard requirement like nginx. Certbot stays missing (optional).
+export PATH="$TEST_ROOT/bin:/usr/bin:/bin"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_ROOT/bin/logrotate"
+chmod +x "$TEST_ROOT/bin/logrotate"
 CURRENT_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
 NEXT_VERSION="$(printf '%s' "$CURRENT_VERSION" | awk -F. '{printf "%d.%d.0", $1, $2 + 1}')"
 export FAKE_BIN="$TEST_ROOT/bin"
@@ -42,11 +48,12 @@ export NVM_TEST_INSTALL=true
 export NVM_TEST_UPDATE=true
 
 # --- 1. Fresh install from the local checkout -------------------------
-# No terminal and no NVM_AUTO_INSTALL_DEPS: missing dependencies are
+# No terminal and no NVM_AUTO_INSTALL_DEPS: hard requirements
+# (nginx, logrotate) are present; missing optional Certbot is
 # warned about, never installed silently, and the install succeeds.
 install_output="$(bash "$ROOT_DIR/install.sh")" || fail "install.sh should succeed"
 printf '%s\n' "$install_output" | grep -q 'Continuing without Certbot' || fail "install.sh should warn about the missing Certbot, got: $install_output"
-printf '%s\n' "$install_output" | grep -q 'Continuing without logrotate' || fail "install.sh should warn about the missing logrotate, got: $install_output"
+printf '%s\n' "$install_output" | grep -q 'Continuing without logrotate' && fail "install.sh must not treat logrotate as optional, got: $install_output"
 [[ ! -s "$FAKE_APT_LOG" ]] || fail "install.sh must not call APT without a terminal and without NVM_AUTO_INSTALL_DEPS"
 [[ -x "$INSTALL_DIR/bin/nginx-vhost-generator" ]] || fail "installed CLI should exist and be executable"
 [[ -f "$INSTALL_DIR/VERSION" ]] || fail "installed VERSION should exist"
@@ -73,6 +80,7 @@ export NVM_INSTALL_DIR="$INSTALL_DIR3"
 export NVM_BIN_DIR="$BIN_DIR3"
 export NVM_CONFIG_DIR="$CONFIG_DIR3"
 export NVM_AUTO_INSTALL_DEPS=true
+rm -f -- "$TEST_ROOT/bin/logrotate"
 bash "$ROOT_DIR/install.sh" || fail "install.sh with NVM_AUTO_INSTALL_DEPS should succeed"
 grep -q 'apt-get install --yes logrotate' "$FAKE_APT_LOG" || fail "NVM_AUTO_INSTALL_DEPS must install the missing logrotate from APT"
 grep -q 'apt-get install --yes certbot' "$FAKE_APT_LOG" || fail "NVM_AUTO_INSTALL_DEPS must install the missing Certbot from APT"
@@ -122,6 +130,28 @@ mv -- "$TEST_ROOT/bin/nginx.disabled" "$TEST_ROOT/bin/nginx"
 bash "$ROOT_DIR/install.sh" || fail "install.sh must succeed after nginx is installed manually"
 [[ -f "$INSTALL_DIR4/.nvm-install" ]] || fail "install after manual nginx install must write the ownership marker"
 "$BIN_DIR4/nginx-vhost-generator" --version | grep -q "^Nginx VHost Manager $CURRENT_VERSION$" || fail "install after manual nginx install must provide a working CLI"
+export NVM_INSTALL_DIR="$INSTALL_DIR"
+export NVM_BIN_DIR="$BIN_DIR"
+export NVM_CONFIG_DIR="$CONFIG_DIR"
+
+
+# --- 1c2. install.sh without logrotate: hard gate aborts before
+# the first write, like nginx.
+INSTALL_DIR4B="$TEST_ROOT/opt4b/nginx-vhost-generator"
+export NVM_INSTALL_DIR="$INSTALL_DIR4B"
+export NVM_BIN_DIR="$TEST_ROOT/usr4b/local/bin"
+export NVM_CONFIG_DIR="$TEST_ROOT/etc4b/nginx-vhost-generator"
+mv -- "$TEST_ROOT/bin/logrotate" "$TEST_ROOT/bin/logrotate.disabled"
+apt_before="$(apt_log_lines)"
+if bash "$ROOT_DIR/install.sh" >"$TEST_ROOT/install-no-logrotate.out" 2>&1; then
+    fail "install.sh without logrotate must abort"
+fi
+grep -q 'Aborting: logrotate is not installed' "$TEST_ROOT/install-no-logrotate.out" || fail "install.sh without logrotate must print the abort message, got: $(<"$TEST_ROOT/install-no-logrotate.out")"
+[[ ! -e "$INSTALL_DIR4B" ]] || fail "aborted install (logrotate) must not create the install directory"
+[[ "$(apt_log_lines)" == "$apt_before" ]] || fail "aborted install (logrotate) must not call APT"
+mv -- "$TEST_ROOT/bin/logrotate.disabled" "$TEST_ROOT/bin/logrotate"
+bash "$ROOT_DIR/install.sh" || fail "install.sh must succeed after logrotate is installed manually"
+[[ -f "$INSTALL_DIR4B/.nvm-install" ]] || fail "install after manual logrotate install must write the marker"
 export NVM_INSTALL_DIR="$INSTALL_DIR"
 export NVM_BIN_DIR="$BIN_DIR"
 export NVM_CONFIG_DIR="$CONFIG_DIR"

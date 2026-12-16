@@ -73,7 +73,8 @@ require_root() { return 0; }
 require_command() { return 0; }
 
 # All renewals succeed: one OK line per certificate, exit 0, and the
-# only Certbot invocation is exactly `renew --dry-run`.
+# only Certbot invocation is exactly
+# `renew --dry-run --no-random-sleep-on-renew`.
 cat > "$TEST_ROOT/dryrun-ok.txt" <<'EOF'
 Saving debug log to /var/log/letsencrypt/letsencrypt.log
 Processing /etc/letsencrypt/renewal/example.com.conf
@@ -89,7 +90,7 @@ export CERTBOT_DRYRUN_OUTPUT="$TEST_ROOT/dryrun-ok.txt" CERTBOT_DRYRUN_EXIT=0
 renewal_output="$(certbot_check_renewal)" || fail "renewal check should succeed when all renewals succeed"
 printf '%s\n' "$renewal_output" | grep -q '^OK: example.com$' || fail "renewal check should report example.com OK, got: $renewal_output"
 printf '%s\n' "$renewal_output" | grep -q '^OK: other.example.com$' || fail "renewal check should report other.example.com OK, got: $renewal_output"
-grep -q -x 'renew --dry-run' "$CERTBOT_ARGV_LOG" || fail "renewal check must invoke exactly 'certbot renew --dry-run'"
+grep -q -x 'renew --dry-run --no-random-sleep-on-renew' "$CERTBOT_ARGV_LOG" || fail "renewal check must invoke exactly 'certbot renew --dry-run --no-random-sleep-on-renew'"
 [[ "$(wc -l < "$CERTBOT_ARGV_LOG")" -eq 1 ]] || fail "renewal check must invoke certbot exactly once"
 
 # One renewal fails: FAIL for the broken cert, OK for the other,
@@ -110,7 +111,7 @@ fi
 printf '%s\n' "$renewal_output" | grep -q '^OK: example.com$' || fail "renewal check should still report example.com OK, got: $renewal_output"
 printf '%s\n' "$renewal_output" | grep -q '^FAIL: broken.example.com$' || fail "renewal check should report broken.example.com FAIL, got: $renewal_output"
 printf '%s\n' "$renewal_output" | grep -q 'The following simulated renewals failed:' || fail "renewal check should show the certbot output on failure"
-grep -q -x 'renew --dry-run' "$CERTBOT_ARGV_LOG" || fail "failed renewal check must still invoke exactly 'certbot renew --dry-run'"
+grep -q -x 'renew --dry-run --no-random-sleep-on-renew' "$CERTBOT_ARGV_LOG" || fail "failed renewal check must still invoke exactly 'certbot renew --dry-run --no-random-sleep-on-renew'"
 
 # No certificates at all: not an error.
 printf '%s\n' 'No renewals were attempted.' > "$TEST_ROOT/dryrun-empty.txt"

@@ -37,7 +37,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   silently dropping them. `--force` does not bypass this; split the
   file into one config per VHost first, then adopt each.
 
+### Changed
+
+- logrotate is now a hard requirement like nginx: `install.sh`,
+  `update.sh` and `migrate.sh` check it before their first write
+  and abort with guidance when it is missing and not installed on
+  request (interactive yes, or `NVM_AUTO_INSTALL_DEPS=true`
+  without asking; no terminal aborts instead of hanging). Certbot
+  remains the only optional dependency (prompt + warn-and-continue).
+
 ### Fixed
+
+- `--check-renewal` now passes `--no-random-sleep-on-renew` to
+  `certbot renew --dry-run`, skipping Certbot's random delay of up
+  to ~8 minutes per certificate in non-interactive renewal that
+  made the diagnosis look like it hangs. The Certbot guard allows
+  exactly this argument list and refuses every other `renew` form.
 
 - Audit fixes: `--delete` derives the site directory from the domain
   (and parent marker) instead of trusting the config `root`, so a

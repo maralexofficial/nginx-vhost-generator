@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 # Unit tests for src/modules/dependencies.sh: interactive dependency
-# prompts for install.sh / update.sh / migrate.sh, and the nginx
-# hard-requirement gate (`dependencies_require_nginx`) those scripts
+# prompts for install.sh / update.sh / migrate.sh, and the nginx +
+# logrotate hard-requirement gates those scripts
 # run before their first write.
 #
 # Covered: binary already present (no prompt, no APT call);
@@ -17,9 +17,9 @@ set -Eeuo pipefail
 # code 1, no APT call); nginx missing + no terminal (abort, exit
 # code 1, no APT call, no hang); nginx missing + auto-install (no
 # prompt, proceed); APT failure after yes (abort, exit code 1).
-# `dependencies_ensure_optional` covers only certbot + logrotate —
-# nginx is settled by the gate before it runs, so it must never
-# mention or install nginx.
+# `dependencies_ensure_optional` covers only certbot — nginx and
+# logrotate are settled by the gates before it runs, so it must
+# never mention or install either.
 #
 # The prompt reads from /dev/tty, so the interactive cases run in
 # subprocesses: `script` provides the PTY, `setsid` removes the
@@ -141,7 +141,7 @@ SH
 setsid bash "$TEST_ROOT/case-notty-all.sh" < /dev/null > /dev/null 2>&1 || fail "no-TTY ensure-optional case must not fail the script itself"
 [[ "$(<"$TEST_ROOT/notty-all.code")" == "0" ]] || fail "ensure-optional must return 0 even when every dependency is declined"
 grep -q 'Continuing without Certbot' "$TEST_ROOT/notty-all.out" || fail "ensure-optional must warn about Certbot"
-grep -q 'Continuing without logrotate' "$TEST_ROOT/notty-all.out" || fail "ensure-optional must warn about logrotate"
+grep -q 'logrotate' "$TEST_ROOT/notty-all.out" && fail "ensure-optional must never mention logrotate (the gate settles it)"
 grep -q 'nginx' "$TEST_ROOT/notty-all.out" && fail "ensure-optional must never mention nginx (the gate settles it)"
 [[ "$(apt_install_calls)" == "0" ]] || fail "no-TTY ensure-optional must not call APT"
 
@@ -178,23 +178,22 @@ grep -q 'Continuing without nginx' "$TEST_ROOT/pty-no.out" || fail "PTY no-answe
 grep -q 'starts the nginx service immediately and binds ports 80/443' "$TEST_ROOT/pty-no.out" || fail "PTY nginx prompt must warn that installing nginx starts the service and binds ports 80/443"
 [[ "$(apt_install_calls)" == "0" ]] || fail "PTY no-answer must not call APT"
 
-# 4c. Mixed answers for the optional dependencies at once (certbot
-# no, logrotate yes): one prompt per dependency, each answer
-# respected. nginx is not asked about here — the gate settles it.
+# 4c. Optional dependency declined (certbot no): the answer is
+# respected. nginx/logrotate are not asked about here — the hard
+# gates settle them before this runs.
 write_case "$TEST_ROOT/case-pty-mixed.sh"
 cat >> "$TEST_ROOT/case-pty-mixed.sh" <<'SH'
 dependencies_ensure_optional > "$TEST_ROOT/pty-mixed.out" 2>&1
 printf '%s' "$?" > "$TEST_ROOT/pty-mixed.code"
 SH
-printf 'n\ny\n' | script -qec "bash $TEST_ROOT/case-pty-mixed.sh" /dev/null > /dev/null 2>&1 || true
+printf 'n\n' | script -qec "bash $TEST_ROOT/case-pty-mixed.sh" /dev/null > /dev/null 2>&1 || true
 [[ "$(<"$TEST_ROOT/pty-mixed.code")" == "0" ]] || fail "PTY mixed-answers ensure-optional must return 0"
-grep -q '^install --yes logrotate$' "$APT_LOG" || fail "PTY mixed answers must install logrotate (yes)"
-grep -q '^install --yes certbot$' "$APT_LOG" && fail "PTY mixed answers must NOT install certbot (no)"
-grep -q '^install --yes nginx$' "$APT_LOG" && fail "PTY mixed answers must NOT install nginx (the gate settles it)"
+[[ -f "$APT_LOG" ]] && grep -q '^install --yes logrotate$' "$APT_LOG" && fail "PTY mixed answers must NOT install logrotate (the gate settles it)"
+[[ -f "$APT_LOG" ]] && grep -q '^install --yes certbot$' "$APT_LOG" && fail "PTY mixed answers must NOT install certbot (no)"
+[[ -f "$APT_LOG" ]] && grep -q '^install --yes nginx$' "$APT_LOG" && fail "PTY mixed answers must NOT install nginx (the gate settles it)"
 grep -q 'Continuing without Certbot' "$TEST_ROOT/pty-mixed.out" || fail "PTY mixed answers must warn about the declined Certbot"
 grep -q 'nginx' "$TEST_ROOT/pty-mixed.out" && fail "PTY mixed answers must never mention nginx (the gate settles it)"
-[[ "$(grep -c '^update$' "$APT_LOG")" == "1" ]] || fail "APT metadata must be refreshed exactly once per process"
-[[ -x "$TEST_ROOT/bin/logrotate" ]] || fail "PTY mixed answers must provide the logrotate binary"
+[[ ! -e "$TEST_ROOT/bin/logrotate" ]] || fail "PTY mixed answers must not provide a logrotate binary"
 [[ ! -e "$TEST_ROOT/bin/certbot" ]] || fail "PTY mixed answers must not provide a certbot binary"
 [[ ! -e "$TEST_ROOT/bin/nginx" ]] || fail "PTY mixed answers must not provide an nginx binary"
 rm -f -- "$TEST_ROOT/bin/logrotate" "$APT_LOG"
@@ -283,5 +282,50 @@ printf 'y\n' | script -qec "bash $TEST_ROOT/case-gate-apt-fail.sh" /dev/null > /
 grep -q 'nginx installation failed' "$TEST_ROOT/gate-apt-fail.out" || fail "gate with failing APT must report the failed installation"
 grep -q 'Install nginx first' "$TEST_ROOT/gate-apt-fail.out" || fail "gate with failing APT must tell the user to install nginx first and re-run"
 [[ ! -e "$TEST_ROOT/bin/nginx" ]] || fail "gate with failing APT must not provide an nginx binary"
+
+
+# --- 6. logrotate hard-requirement gate ------------------------------
+# Same semantics as nginx: present proceeds silently, missing +
+# no terminal aborts, auto-install installs, PTY no aborts,
+# PTY yes installs.
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_ROOT/bin/logrotate"
+chmod +x "$TEST_ROOT/bin/logrotate"
+gate_out="$(dependencies_require_logrotate 2>&1)" || fail "logrotate gate with binary present must return 0"
+[[ -z "$gate_out" ]] || fail "logrotate gate with binary present must stay silent, got: $gate_out"
+rm -f -- "$TEST_ROOT/bin/logrotate" "$APT_LOG"
+
+write_case "$TEST_ROOT/case-lr-notty.sh"
+cat >> "$TEST_ROOT/case-lr-notty.sh" <<'SH'
+dependencies_require_logrotate > "$TEST_ROOT/lr-notty.out" 2>&1 || code=$?
+code="${code:-0}"
+printf '%s' "$code" > "$TEST_ROOT/lr-notty.code"
+SH
+setsid bash "$TEST_ROOT/case-lr-notty.sh" < /dev/null > /dev/null 2>&1 || fail "logrotate gate no-TTY case must not fail the script itself"
+[[ "$(<"$TEST_ROOT/lr-notty.code")" == "1" ]] || fail "logrotate gate no-TTY must return 1"
+grep -q 'Aborting: logrotate is not installed' "$TEST_ROOT/lr-notty.out" || fail "logrotate gate no-TTY must print the abort message"
+grep -q 'Install logrotate first' "$TEST_ROOT/lr-notty.out" || fail "logrotate gate must tell the user to install logrotate first"
+[[ "$(apt_install_calls)" == "0" ]] || fail "logrotate gate no-TTY must not call APT"
+
+export NVM_AUTO_INSTALL_DEPS=true
+dependencies_require_logrotate || fail "logrotate gate auto-install must return 0"
+[[ -x "$TEST_ROOT/bin/logrotate" ]] || fail "logrotate gate auto-install must provide the binary"
+grep -q '^install --yes logrotate$' "$APT_LOG" || fail "logrotate gate auto-install must call apt-get install --yes logrotate"
+rm -f -- "$TEST_ROOT/bin/logrotate" "$APT_LOG"
+unset NVM_AUTO_INSTALL_DEPS
+
+write_case "$TEST_ROOT/case-lr-pty.sh"
+cat >> "$TEST_ROOT/case-lr-pty.sh" <<'SH'
+dependencies_require_logrotate > "$TEST_ROOT/lr-pty.out" 2>&1 || code=$?
+code="${code:-0}"
+printf '%s' "$code" > "$TEST_ROOT/lr-pty.code"
+SH
+printf 'n\n' | script -qec "bash $TEST_ROOT/case-lr-pty.sh" /dev/null > /dev/null 2>&1 || true
+[[ "$(<"$TEST_ROOT/lr-pty.code")" == "1" ]] || fail "logrotate gate PTY no-answer must return 1"
+grep -q 'Aborting: logrotate is required' "$TEST_ROOT/lr-pty.out" || fail "logrotate gate PTY no must print the abort message"
+[[ "$(apt_install_calls)" == "0" ]] || fail "logrotate gate PTY no must not call APT"
+printf 'y\n' | script -qec "bash $TEST_ROOT/case-lr-pty.sh" /dev/null > /dev/null 2>&1 || true
+[[ "$(<"$TEST_ROOT/lr-pty.code")" == "0" ]] || fail "logrotate gate PTY yes-answer must return 0"
+[[ -x "$TEST_ROOT/bin/logrotate" ]] || fail "logrotate gate PTY yes must provide the binary"
+rm -f -- "$TEST_ROOT/bin/logrotate" "$APT_LOG"
 
 printf '%s\n' 'Dependency prompt unit tests passed.'

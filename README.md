@@ -63,17 +63,18 @@ generated VHosts to their own needs before generating.
 - Debian 13, Bash 5+, root privileges for system changes
 - Nginx 1.25.1 or newer (HTTPS stubs use the `http2 on;` directive;
   older nginx rejects it and `nginx -t` fails closed before reload)
-- Nginx is a hard requirement: without it this tool cannot do
-  anything, so `install.sh`, `update.sh` and `migrate.sh` abort
-  before writing anything when nginx is missing and not installed
-  on request — install nginx first and re-run the script, or answer
-  yes, or set `NVM_AUTO_INSTALL_DEPS=true` to install it without
-  asking.
-- Certbot (certificate issuance) and logrotate (rotating the
-  per-VHost logs) are optional: the installer asks interactively
-  before installing any missing one from APT (default answer: No;
-  declining only warns). Set `NVM_AUTO_INSTALL_DEPS=true` to
-  install them without asking, for example for automation.
+- Nginx and logrotate are hard requirements: without nginx this
+  tool cannot do anything, and without logrotate the per-VHost
+  logs are never rotated. So `install.sh`, `update.sh` and
+  `migrate.sh` abort before writing anything when either is
+  missing and not installed on request — install it first and
+  re-run the script, or answer yes, or set
+  `NVM_AUTO_INSTALL_DEPS=true` to install it without asking.
+- Certbot (certificate issuance) is optional: the installer asks
+  interactively before installing it from APT when missing
+  (default answer: No; declining only warns). Set
+  `NVM_AUTO_INSTALL_DEPS=true` to install it without asking, for
+  example for automation.
 - PHP-FPM and its Unix socket for PHP-FPM and Laravel virtual hosts
 - Certbot for certificate issuance; the Cloudflare DNS authenticator
   is installed from APT when required
@@ -141,25 +142,25 @@ sudo bash install.sh
 The installer copies the tool to `/opt/nginx-vhost-generator`, creates
 the CLI symlink `/usr/local/bin/nginx-vhost-generator`, creates
 `/etc/nginx-vhost-generator/.env` from the template when missing, and
-ensures the logrotate rule. nginx is a hard requirement and is
-checked first, before anything is written: if nginx is missing,
-the installer asks once whether to install it from APT (explicit
-yes only, default No). Declining, or no terminal, aborts the
-installation with a clear error and nothing is written, so
-install.sh can simply be re-run after nginx is installed manually.
-The remaining missing dependencies (certbot, logrotate) are never
-installed silently: for each missing one the installer asks first
-(one prompt per dependency, default No) and installs it from APT
-only on an explicit yes. Declining one of those only warns about
-what will not work; the tool is installed either way. The nginx
+ensures the logrotate rule. nginx and logrotate are hard
+requirements and are checked first, before anything is written:
+if one is missing, the installer asks once whether to install it
+from APT (explicit yes only, default No). Declining, or no
+terminal, aborts the installation with a clear error and nothing
+is written, so install.sh can simply be re-run after it is
+installed manually. The remaining optional dependency (certbot)
+is never installed silently: the installer asks first (default
+No) and installs it from APT only on an explicit yes. Declining
+only warns about what will not work; the tool is installed either
+way. The nginx
 prompt additionally warns that installing nginx from APT
 starts the nginx service immediately and binds ports 80/443 — on a
 host where nginx is deliberately absent or another web server runs,
 that changes the running system, it is not just a package install.
 Without
 a terminal (non-interactive run, CI) the installer warns instead of
-asking about the optional dependencies and aborts when nginx is
-missing; `NVM_AUTO_INSTALL_DEPS=true` installs missing dependencies
+asking about the optional dependency and aborts when nginx or
+logrotate is missing; `NVM_AUTO_INSTALL_DEPS=true` installs missing dependencies
 without asking. See [logrotate](#listing-inspecting-and-log-rotation)
 for what the logrotate rule covers.
 
@@ -325,12 +326,12 @@ rotated by the managed logrotate rule `/etc/logrotate.d/nginx-vhosts`
 (daily, 14 rotations, `create 0640 www-data adm`, `invoke-rc.d nginx
 rotate` after rotation). `--ensure-logrotate` creates or checks the
 rule; `--create` does the same best-effort for every new VHost. The
-rule file is written even when the `logrotate` binary is not installed
-on the host — but then nothing is actually rotated: the tool warns
-loudly and `--ensure-logrotate` reports failure until logrotate is
-installed. The installer, updater and migrator ask interactively
-before installing `logrotate` from APT (default No); until it is
-installed, the rule file waits for the binary.
+rule file is written even when the `logrotate` binary is not
+installed on the host — but then nothing is actually rotated: the
+tool warns loudly and `--ensure-logrotate` reports failure until
+logrotate is installed. logrotate is a hard requirement for the
+installer, updater and migrator (like nginx): they abort before
+writing anything when it is missing and not installed on request.
 
 ## Adopting, regenerating and deleting VHosts
 
@@ -415,13 +416,15 @@ See [TLS activation](docs/tls-activation.md).
   Nginx configuration — `certbot --nginx` is forbidden and guarded by a
   test (`tests/unit/test_certbot_rule.sh`). The only other Certbot
   invocation is the read-only renewal diagnosis `--check-renewal`
-  (exactly `certbot renew --dry-run`, never a real renewal).
+  (exactly `certbot renew --dry-run --no-random-sleep-on-renew`,
+  never a real renewal; the flag skips Certbot's random delay of
+  up to ~8 minutes per certificate).
 - The logrotate rule `/etc/logrotate.d/nginx-vhosts` is managed by the
   tool; a foreign rule file is refused unchanged, a changed managed rule
   is backed up before replacement; a missing `logrotate` binary is
   warned about loudly instead of silently pretending rotation works —
-  the installer, updater and migrator ask before installing logrotate
-  from APT (default No) and never install packages silently
+  logrotate is a hard requirement for install/update/migrate (like
+  nginx), and no package is ever installed silently
 - `--adopt` backs up before changing anything and replaces a config only
   after confirmation; directives the stubs cannot represent are refused
   unless `--force` is given; `--delete` only removes managed VHosts and

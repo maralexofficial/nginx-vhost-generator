@@ -60,8 +60,8 @@
 | `src/modules/certbot.sh` | Certbot availability check, optional APT install (Debian 13 only) |
 | `src/modules/certbot-issue.sh` | `--request-certificate`: HTTP-01 webroot / Cloudflare DNS-01 |
 | `src/modules/vhost-list.sh` | `--list`/`--show`: managed VHosts, details, enabled/SSL state |
-| `src/modules/dependencies.sh` | Interactive dependency handling for `install.sh`/`update.sh`/`migrate.sh`: `dependencies_require_nginx()` is the hard-requirement gate (runs before the first write in all three scripts, aborts with guidance when nginx is missing and not installed on request); `dependencies_prompt_install()` asks per optional missing dependency (certbot, logrotate) and installs from APT only on an explicit yes; `NVM_AUTO_INSTALL_DEPS=true` installs without asking |
-| `src/modules/logrotate.sh` | `--ensure-logrotate`: managed rule; the binary is installed only after explicit confirmation (see `dependencies.sh`) — the CLI itself never installs packages |
+| `src/modules/dependencies.sh` | Interactive dependency handling for `install.sh`/`update.sh`/`migrate.sh`: `dependencies_require_nginx()` and `dependencies_require_logrotate()` are the hard-requirement gates (run before the first write in all three scripts, abort with guidance when nginx/logrotate is missing and not installed on request); `dependencies_prompt_install()` asks for the optional missing dependency (certbot) and installs from APT only on an explicit yes; `NVM_AUTO_INSTALL_DEPS=true` installs without asking |
+| `src/modules/logrotate.sh` | `--ensure-logrotate`: managed rule; the binary is a hard requirement enforced by `install.sh`/`update.sh`/`migrate.sh` (see `dependencies.sh`) — the CLI itself never installs packages |
 | `src/modules/backup.sh` | `vhost_backup_dir`, `vhost_backup_config`, `vhost_backup_site` (config copy + verified site tarball under `$BACKUP_ROOT/<domain>-<timestamp>/`) |
 | `src/modules/vhost-adopt-inspect.sh` | Existing-config inspection: comment stripping, type detection, placeholder reading, Certbot normalization helpers, unrepresentable-directive detection |
 | `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation, atomic replace with rollback, site-directory alignment |
@@ -105,7 +105,7 @@
   - Responsibility: List managed VHosts (domain, type, enabled state, SSL state) from the `# NVM type:` marker and the enable symlink; show one VHost's details (config path, type, document root / upstream / redirect target / PHP-FPM socket, log paths, certificate state, enabled state). Read-only, no root required.
   - Dependencies: stub engine (type marker), helpers (directive reading).
 - **Log rotation (`src/modules/logrotate.sh`):**
-  - Responsibility: Create and check the managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `create 0640 www-data adm`, postrotate `invoke-rc.d nginx rotate`); refuse rule files without the managed header; back up changed managed rules; verify the `logrotate` binary exists and warn loudly when it is missing. The binary itself is installed only by `install.sh`/`update.sh`/`migrate.sh` after explicit confirmation (`src/modules/dependencies.sh`) — the CLI itself never installs packages.
+  - Responsibility: Create and check the managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `create 0640 www-data adm`, postrotate `invoke-rc.d nginx rotate`); refuse rule files without the managed header; back up changed managed rules; verify the `logrotate` binary exists and warn loudly when it is missing. The binary is a hard requirement: `install.sh`/`update.sh`/`migrate.sh` install it from APT after confirmation or abort before the first write (`src/modules/dependencies.sh`) — the CLI itself never installs packages.
   - Dependencies: helpers.
 - **VHost backups (`src/modules/backup.sh`):**
   - Responsibility: Create per-VHost backup directories under `$BACKUP_ROOT/<domain>-<timestamp>/` (default `/var/backups/nginx-vhost-generator`, mode `0700`); copy the config (`cp -p`) and archive the site directory as a verified `site.tar.gz` (mode `0600`; symlinked site directories are refused). Backups are never deleted by the tool.
@@ -284,8 +284,8 @@ the nested `htmldocs/`, preserving the app layout.
    release by default, pinned release, explicit dev branch, or local
    checkout without a selection), copy the tree to
    `/opt/nginx-vhost-generator`, create the CLI symlinks, create `.env` from the template
-   when missing, ask about missing dependencies (nginx, certbot,
-   logrotate) and install the confirmed ones from APT, then ensure
+   when missing, enforce the hard requirements (nginx, logrotate), ask about the
+   optional certbot dependency, then ensure
    the logrotate rule, then verify with `--version` + `--list`.
 2. `update.sh`: refuse without the marker; resolve and verify the
    selected source first (Stable downloads/verifies even for a no-op);
@@ -295,8 +295,8 @@ the nested `htmldocs/`, preserving the app layout.
    `.env`; a stub whose installed checksum differs from the old
    `.stub-manifest` entry is user-edited: it is kept and the new
    version is installed as `<name>.stub.new` with a warning; regenerate
-   the manifest; ask about missing dependencies and install the
-   confirmed ones from APT, then ensure the logrotate rule;
+   the manifest; enforce the hard requirements (nginx, logrotate), ask about
+   optional certbot, then ensure the logrotate rule;
    verify with `nginx -t` + `--list` and roll back from the backup
    tarball on failure.
 3. `migrate.sh`: copy a clone checkout into the canonical layout
@@ -478,9 +478,9 @@ bash tests/unit/test_release_channel.sh
   `/var/www/<domain_underscored>/logs/` (see `docs/tls-activation.md`); the tool
   itself writes only to stdout/stderr. The logs are rotated by the managed
   rule `/etc/logrotate.d/nginx-vhosts` (`--ensure-logrotate`); the
-  installer, updater and migrator ask before installing the
-  `logrotate` binary from APT (default No), so a tool-managed host
-  has it only when the user confirmed the install.
+  installer, updater and migrator treat the `logrotate` binary as a
+  hard requirement like nginx: install from APT after confirmation
+  (or `NVM_AUTO_INSTALL_DEPS=true`), otherwise abort before writing.
 - **Monitoring / alerting:** none.
 - **Backup / restore:** per-VHost backups under
   `/var/backups/nginx-vhost-generator/<domain>-<timestamp>/` (config +
@@ -539,8 +539,9 @@ bash tests/unit/test_release_channel.sh
   shipped code for config-editing Certbot invocations and asserts the
   issued command starts with `certonly` (mocked Certbot, DNS-01 and
   HTTP-01 including the `CERTBOT_WEBROOT` override and the shared
-  default); it also asserts the guard allows exactly `renew --dry-run`
-  and refuses `renew`, extra arguments and any `--nginx`/`--apache`
+  default); it also asserts the guard allows exactly
+  `renew --dry-run --no-random-sleep-on-renew` and refuses `renew`,
+  the same without the no-random-sleep flag, extra arguments and any `--nginx`/`--apache`
   installer mode.
 - **Reference check:** a proxy VHost for `portainer.maralexno.de`
   (upstream `127.0.0.1:9000`) rendered through the real CLI must contain
@@ -583,6 +584,8 @@ bash tests/unit/test_release_channel.sh
 | 2026-12-10 | nginx is a hard requirement in `install.sh`/`update.sh`/`migrate.sh`: `dependencies_require_nginx()` runs before the first write in all three scripts; missing nginx + declined install (or no terminal) aborts with guidance and nothing written, so the script can simply be re-run after nginx is installed manually; `NVM_AUTO_INSTALL_DEPS=true` installs without asking; certbot/logrotate stay optional (prompt + warn-and-continue) | Without nginx no command works, so installing, updating or migrating a tool that cannot run hides the real error (missing nginx); the gate forces the fix at the right moment, and aborting before the first write keeps a failed run re-runnable | Supersedes the warn-and-continue nginx part of the 2026-12-10 interactive-prompts row above (kept as history); the `update.sh` `nginx -t` skip from that build is reverted — verification stays mandatory with rollback on failure; `dependencies_ensure_all()` renamed to `dependencies_ensure_optional()` (certbot + logrotate only); the modules are sourced once from the source tree at the gate (config.sh declares readonly variables, so a second source would fail); covered by `tests/unit/test_dependencies.sh` (new gate cases) + `tests/integration/test_install.sh` (abort + clean re-run for all three scripts) |
 | 2026-12-10 | `--enable-ssl`/`--show` tolerate `-NNNN` certificate directories: exact `<domain>/` preferred, otherwise the highest-numbered `<domain>-NNNN/` with usable files (`certbot_certificate_dir`) | Certbot creates suffixed directories when the requested name is taken; refusing them left working certificates unusable | The rendered `ssl_certificate` lines point at the directory actually found |
 | 2026-12-10 | `--check-renewal` runs exactly `certbot renew --dry-run` (read-only diagnosis, per-certificate OK/FAIL); the Certbot guard is extended narrowly to allow exactly that invocation, and refuses `renew` with any extra argument and any `--nginx`/`--apache` installer mode even with `certonly` | `certbot renew` reuses the stored authenticator and never touches Nginx config, so a dry run is safe; a narrow allowlist keeps the hard rule enforceable | Only `certbot_check_renewal` constructs a `renew` command; `certbot_request_certificate` still builds `certonly` only; `tests/unit/test_certbot_rule.sh` + `tests/unit/test_certbot_renewal.sh` assert both |
+| 2026-12-16 | `--check-renewal` passes `--no-random-sleep-on-renew` | Certbot's non-interactive renewal delay (up to ~8 minutes per certificate) made the diagnosis look like it hangs on a host with many certificates | Guard allowlist updated to exactly `renew --dry-run --no-random-sleep-on-renew`; every other `renew` form still refused |
+| 2026-12-16 | logrotate is a hard requirement like nginx in `install.sh`/`update.sh`/`migrate.sh` (`dependencies_require_logrotate()`, shared `dependencies_require_hard`); certbot stays optional | Per-site logs grow unbounded without rotation; the rule file alone does nothing when the binary is missing (found live on node1) | Supersedes the optional-logrotate part of the 2026-12-10 rows above (kept as history); covered by `tests/unit/test_dependencies.sh` + `tests/integration/test_install.sh` |
 
 ## 14. Known constraints and technical debt
 

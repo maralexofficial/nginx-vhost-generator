@@ -144,12 +144,13 @@ nvm_installer_install_links() {
 }
 
 # nvm_installer_ensure_optional INSTALL_DIR TARGET
-# Optional dependencies (certbot, logrotate) are never installed
-# silently: dependencies_ensure_optional asks first (default No,
-# prompt on /dev/tty, NVM_AUTO_INSTALL_DEPS=true installs without
-# asking) and declining only warns. The managed logrotate rule is
-# ensured either way. nginx is settled by the hard-requirement gate
-# before this runs and is not asked about again.
+# The optional dependency (certbot) is never installed silently:
+# dependencies_ensure_optional asks first (default No, prompt on
+# /dev/tty, NVM_AUTO_INSTALL_DEPS=true installs without asking)
+# and declining only warns. The managed logrotate rule is ensured
+# either way. nginx and logrotate are settled by the
+# hard-requirement gates before this runs and are not asked about
+# again.
 nvm_installer_ensure_optional() {
     APP_ROOT="$1"
     export APP_ROOT

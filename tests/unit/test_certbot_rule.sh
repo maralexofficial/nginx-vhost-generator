@@ -5,7 +5,8 @@ set -Eeuo pipefail
 # (`certbot certonly`). It must never edit Nginx configuration — only this
 # tool renders and edits VHost configurations. The only other Certbot
 # invocations in the shipped code are read-only queries (`--version`,
-# `plugins`) and exactly `renew --dry-run` for the renewal diagnosis
+# `plugins`) and exactly `renew --dry-run --no-random-sleep-on-renew`
+# for the renewal diagnosis
 # (`--check-renewal`, see tests/unit/test_certbot_renewal.sh); `certbot
 # renew` does not edit Nginx configuration either (it reuses the stored
 # webroot/DNS-01 authenticator), but no other renew code may exist —
@@ -108,11 +109,12 @@ grep -Fq -- "--webroot-path $TEST_ROOT/www/custom-webroot" "$CERTBOT_ARGV_LOG" |
 if grep -q -- '--nginx' "$CERTBOT_ARGV_LOG"; then fail "certbot must never be invoked with --nginx"; fi
 unset CERTBOT_WEBROOT
 
-# --- Guard: only certonly and exactly `renew --dry-run` are allowed.
+# --- Guard: only certonly and the exact renewal diagnosis are allowed.
 certbot_assert_allowed_args certonly --non-interactive --agree-tos || fail "certonly must be allowed by the guard"
-certbot_assert_allowed_args renew --dry-run || fail "exactly 'renew --dry-run' must be allowed by the guard"
+certbot_assert_allowed_args renew --dry-run --no-random-sleep-on-renew || fail "exactly 'renew --dry-run --no-random-sleep-on-renew' must be allowed by the guard"
+if certbot_assert_allowed_args renew --dry-run; then fail "'renew --dry-run' without --no-random-sleep-on-renew must be refused by the guard"; fi
 if certbot_assert_allowed_args renew; then fail "bare 'renew' must be refused by the guard"; fi
-if certbot_assert_allowed_args renew --dry-run --force-renewal; then fail "'renew --dry-run' with extra arguments must be refused by the guard"; fi
+if certbot_assert_allowed_args renew --dry-run --no-random-sleep-on-renew --force-renewal; then fail "renewal diagnosis with extra arguments must be refused by the guard"; fi
 if certbot_assert_allowed_args --nginx; then fail "'--nginx' must be refused by the guard"; fi
 if certbot_assert_allowed_args certonly --nginx; then fail "'certonly --nginx' must be refused by the guard"; fi
 if certbot_assert_allowed_args run --dry-run; then fail "'run' must be refused by the guard"; fi

@@ -3,18 +3,21 @@
 # Interactive dependency handling for install.sh, update.sh and
 # migrate.sh.
 #
-# nginx is a HARD requirement: without it this tool cannot do
-# anything (--create, --adopt, --enable-ssl and --list all need
-# nginx), so `dependencies_require_nginx()` runs in all three
-# scripts BEFORE their first write. When nginx is missing it asks
-# once whether to install it from APT; declining, or no terminal,
+# nginx and logrotate are HARD requirements: without nginx this
+# tool cannot do anything (--create, --adopt, --enable-ssl and
+# --list all need nginx), and without logrotate the per-VHost logs
+# are never rotated. So `dependencies_require_nginx()` and
+# `dependencies_require_logrotate()` run in all three scripts
+# BEFORE their first write. When one is missing it asks once
+# whether to install it from APT; declining, or no terminal,
 # aborts the script with a clear error and nothing written, so the
-# script can simply be re-run after nginx is installed manually.
+# script can simply be re-run after it is installed manually.
+# NVM_AUTO_INSTALL_DEPS=true installs without asking.
 #
-# certbot and logrotate are OPTIONAL: for each missing one the
-# installer asks first and installs the package from APT only on an
-# explicit yes (default answer: No). Declining only warns — the run
-# continues either way; the warning states what will not work.
+# certbot is OPTIONAL: when it is missing the installer asks first
+# and installs the package from APT only on an explicit yes
+# (default answer: No). Declining only warns — the run continues
+# either way; the warning states what will not work.
 # No dependency is ever installed silently.
 #
 # The prompt reads from /dev/tty, never from stdin: the installer is
@@ -23,8 +26,8 @@
 # redirected away — an invisible prompt is worse than a skipped
 # install. When no terminal is available (non-interactive run, CI,
 # piped without a TTY) the installer does not hang and does not
-# prompt: the optional prompts warn and continue, the nginx gate
-# aborts with guidance instead.
+# prompt: the optional prompt warns and continues, the hard gates
+# abort with guidance instead.
 #
 # Automation and tests can opt into unattended installation with
 # NVM_AUTO_INSTALL_DEPS=true (also accepts 1/yes). There is no CLI
@@ -99,7 +102,7 @@ dependencies_ask_yes_no() {
 # an explicit yes.
 #
 # Usage: dependencies_prompt_install BINARY PACKAGE PURPOSE CONSEQUENCE
-#   BINARY      command to check (nginx, certbot, logrotate)
+#   BINARY      command to check (certbot)
 #   PACKAGE     APT package to install (same name here)
 #   PURPOSE     what the dependency is needed for
 #   CONSEQUENCE what will not work without it (shown when declined)
@@ -108,7 +111,7 @@ dependencies_ask_yes_no() {
 # starts the nginx service immediately and binds ports 80/443: on a
 # host where nginx is deliberately absent or another web server runs,
 # that changes the running system — it is not just a package install.
-# Certbot and logrotate carry no such note (no service, no ports).
+# Certbot carries no such note (no service, no ports).
 #
 # Returns 0 when the binary is available afterwards, 1 otherwise
 # (missing and declined, no terminal, or installation failed).
@@ -150,77 +153,88 @@ dependencies_prompt_install() {
     return 1
 }
 
-# Hard-requirement gate for nginx. Called by install.sh, update.sh
-# and migrate.sh BEFORE their first write, so a failed gate leaves
-# nothing behind and the script can simply be re-run after nginx
-# is installed manually.
+# Hard-requirement gate, shared by nginx and logrotate. Called by
+# install.sh, update.sh and migrate.sh BEFORE their first write, so
+# a failed gate leaves nothing behind and the script can simply be
+# re-run after the dependency is installed manually.
 #
-#   nginx present                     -> returns 0, silently.
-#   nginx missing + auto-install      -> installs from APT without
+#   binary present                    -> returns 0, silently.
+#   missing + auto-install            -> installs from APT without
 #                                        asking; returns 0 on success.
-#   nginx missing + terminal + yes    -> installs from APT, verifies
+#   missing + terminal + yes          -> installs from APT, verifies
 #                                        the binary, returns 0.
-#   nginx missing + terminal + no     -> prints the abort reason and
-#                                        what to do, returns 1.
-#   nginx missing + no terminal       -> prints the abort reason and
-#                                        what to do, returns 1 (never
-#                                        hangs, never prompts).
-#   APT install fails / binary still  -> prints an error, returns 1.
+#   missing + terminal + no           -> abort reason + guidance, 1.
+#   missing + no terminal             -> abort reason + guidance, 1
+#                                        (never hangs, never prompts).
+#   APT install fails / binary still  -> error + guidance, 1.
 #     missing
 #
-# The abort message always states the consequence first — without
-# nginx this tool cannot do anything: --create, --adopt,
-# --enable-ssl and --list all need nginx — and then what to do:
-# install nginx first and run the script again, or run it
-# interactively and answer yes, or set NVM_AUTO_INSTALL_DEPS=true.
-# The nginx service warning (APT starts the service immediately and
-# binds ports 80/443) is printed with the interactive prompt, as in
-# dependencies_prompt_install().
-#
+# Usage: dependencies_require_hard BINARY REASON CANNOT
+#   REASON  why the binary is required (shown before the prompt)
+#   CANNOT  what the tool cannot do without it (abort messages)
+# The nginx gate additionally warns that installing nginx from APT
+# starts the service immediately and binds ports 80/443.
 # The caller aborts on a non-zero return (for example
 # `dependencies_require_nginx || exit 1`); this function only
 # prints the reason, it never exits itself, so it stays testable.
-dependencies_require_nginx() {
-    if command_exists nginx; then
+dependencies_require_hard() {
+    local binary="$1" reason="$2" cannot="$3"
+    if command_exists "$binary"; then
         return 0
     fi
     if dependencies_auto_install_enabled; then
-        ui_info "nginx is missing; installing it from APT (NVM_AUTO_INSTALL_DEPS is set)..."
-        if dependencies_apt_install nginx && command_exists nginx; then
-            ui_success "nginx is installed."
+        ui_info "${binary} is missing; installing it from APT (NVM_AUTO_INSTALL_DEPS is set)..."
+        if dependencies_apt_install "$binary" && command_exists "$binary"; then
+            ui_success "${binary} is installed."
             return 0
         fi
-        ui_error "nginx installation failed. This tool manages Nginx virtual hosts and cannot do anything without nginx."
-        ui_error "Install nginx first (for example: apt-get install nginx) and run this script again."
+        ui_error "${binary} installation failed. ${cannot}"
+        ui_error "Install ${binary} first (for example: apt-get install ${binary}) and run this script again."
         return 1
     fi
     if ! dependencies_has_tty; then
-        ui_error "Aborting: nginx is not installed. This tool manages Nginx virtual hosts: without nginx, no command works (--create, --adopt, --enable-ssl and --list all need nginx), so this script will not proceed."
-        ui_error "Install nginx first (for example: apt-get install nginx) and run this script again — or run it interactively and answer yes, or set NVM_AUTO_INSTALL_DEPS=true to install nginx without asking. No terminal is available, so this script did not ask."
+        ui_error "Aborting: ${binary} is not installed. ${reason}, so this script will not proceed."
+        ui_error "Install ${binary} first (for example: apt-get install ${binary}) and run this script again — or run it interactively and answer yes, or set NVM_AUTO_INSTALL_DEPS=true to install ${binary} without asking. No terminal is available, so this script did not ask."
         return 1
     fi
-    printf '%s\n' "nginx is not installed. This tool manages Nginx virtual hosts: without nginx, no command works (--create, --adopt, --enable-ssl and --list all need nginx) — without nginx this script will not proceed." >&2
-    printf '%s\n' "Note: installing nginx from APT starts the nginx service immediately and binds ports 80/443. On a host where nginx is deliberately absent or another web server is running, this changes the running system — it is not just a package install." >&2
-    if dependencies_ask_yes_no "Install nginx from APT now? [y/N]: "; then
-        if dependencies_apt_install nginx && command_exists nginx; then
-            ui_success "nginx is installed."
+    printf '%s\n' "${binary} is not installed. ${reason} — without ${binary} this script will not proceed." >&2
+    if [[ "$binary" == "nginx" ]]; then
+        printf '%s\n' "Note: installing nginx from APT starts the nginx service immediately and binds ports 80/443. On a host where nginx is deliberately absent or another web server is running, this changes the running system — it is not just a package install." >&2
+    fi
+    if dependencies_ask_yes_no "Install ${binary} from APT now? [y/N]: "; then
+        if dependencies_apt_install "$binary" && command_exists "$binary"; then
+            ui_success "${binary} is installed."
             return 0
         fi
-        ui_error "nginx installation failed. This tool manages Nginx virtual hosts and cannot do anything without nginx."
-        ui_error "Install nginx first (for example: apt-get install nginx) and run this script again."
+        ui_error "${binary} installation failed. ${cannot}"
+        ui_error "Install ${binary} first (for example: apt-get install ${binary}) and run this script again."
         return 1
     fi
-    ui_error "Aborting: nginx is required but was not installed. This tool manages Nginx virtual hosts and cannot do anything without nginx."
-    ui_error "Install nginx first (for example: apt-get install nginx) and run this script again — or run this script again and answer yes, or set NVM_AUTO_INSTALL_DEPS=true to install nginx without asking."
+    ui_error "Aborting: ${binary} is required but was not installed. ${cannot}"
+    ui_error "Install ${binary} first (for example: apt-get install ${binary}) and run this script again — or run this script again and answer yes, or set NVM_AUTO_INSTALL_DEPS=true to install ${binary} without asking."
     return 1
 }
 
-# Asks about every OPTIONAL missing dependency (certbot, logrotate).
-# nginx is NOT handled here: it is a hard requirement enforced by
-# dependencies_require_nginx() before the first write in install.sh,
+# nginx gate: without nginx no command works.
+dependencies_require_nginx() {
+    dependencies_require_hard nginx \
+        "This tool manages Nginx virtual hosts: without nginx, no command works (--create, --adopt, --enable-ssl and --list all need nginx)" \
+        "This tool manages Nginx virtual hosts and cannot do anything without nginx."
+}
+
+# logrotate gate: without logrotate the per-VHost logs this tool
+# creates are never rotated, so it is a hard requirement like nginx.
+dependencies_require_logrotate() {
+    dependencies_require_hard logrotate \
+        "This tool manages per-VHost logs: without logrotate, VHost logs are never rotated" \
+        "This tool manages per-VHost logs and cannot rotate them without logrotate."
+}
+
+# Asks about the OPTIONAL missing dependency (certbot). nginx and
+# logrotate are NOT handled here: they are hard requirements
+# enforced by the gates before the first write in install.sh,
 # update.sh and migrate.sh. Always returns 0: a declined optional
 # dependency only warns and never fails the run.
 dependencies_ensure_optional() {
     dependencies_prompt_install certbot certbot "certificate issuance (certbot certonly)" "Continuing without Certbot: certificate requests (--request-certificate) will not work until Certbot is installed." || true
-    dependencies_prompt_install logrotate logrotate "rotating the per-VHost logs" "Continuing without logrotate: VHost logs will not be rotated until it is installed." || true
 }

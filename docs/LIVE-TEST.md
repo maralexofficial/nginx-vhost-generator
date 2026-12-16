@@ -30,7 +30,8 @@ ls -l /etc/logrotate.d/nginx-vhosts 2>/dev/null || echo "no managed rule yet"
 ```
 
 Expected: on a host without logrotate, the first line prints
-`logrotate is MISSING`. The installer (step 2) asks whether to
+`logrotate is MISSING`. logrotate is a hard requirement (like
+nginx): the installer (step 2) asks whether to
 install it from APT (answer yes) and ensures the rule — this closes
 the open question from 2026-12-08.
 
@@ -50,10 +51,12 @@ Expected output ends with:
 ```
 
 During the install the installer asks about any missing dependency
-(nginx and Certbot should already be present on node1; logrotate
+(nginx and Certbot should already be present on node1; logrotate is
+a hard requirement like nginx,
 may be missing — answer yes to install it from APT). Declining
 nginx aborts the installation before anything is written;
-declining certbot or logrotate only warns.
+declining logrotate aborts before any write; declining certbot
+only warns.
 
 Check the install:
 
@@ -156,7 +159,7 @@ after the first one proves stable.
 ## 7. Remaining open checks (same session)
 
 ```bash
-sudo certbot renew --dry-run
+sudo certbot renew --dry-run --no-random-sleep-on-renew
 ```
 
 This closes the open renewal check for the three manual-SSL VHosts

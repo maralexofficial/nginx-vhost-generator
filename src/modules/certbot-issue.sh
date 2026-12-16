@@ -62,13 +62,14 @@ certbot_install_cloudflare_plugin() {
 }
 
 # Hard rule: Certbot only fetches certificates (certonly) or simulates
-# renewal (exactly `renew --dry-run`, read-only diagnosis via
+# renewal (exactly `renew --dry-run --no-random-sleep-on-renew`,
+# read-only diagnosis via
 # --check-renewal). It must never edit Nginx configuration — only this
 # tool renders and edits VHost configurations. Never run Certbot with
 # the nginx installer or any Certbot mode that installs into Nginx.
 # This is the single place that decides which Certbot invocations are
 # allowed; every call site checks its arguments here before invoking
-# certbot. A `renew --dry-run` may only be constructed by
+# certbot. That renewal diagnosis may only be constructed by
 # certbot_check_renewal; certbot_request_certificate builds certonly
 # commands and nothing else.
 certbot_assert_allowed_args() {
@@ -95,7 +96,7 @@ certbot_assert_allowed_args() {
     if [[ "${args[0]:-}" == certonly ]]; then
         return 0
     fi
-    if [[ "${#args[@]}" -eq 2 && "${args[0]}" == renew && "${args[1]}" == --dry-run ]]; then
+    if [[ "${#args[@]}" -eq 3 && "${args[0]}" == renew && "${args[1]}" == --dry-run && "${args[2]}" == --no-random-sleep-on-renew ]]; then
         return 0
     fi
     ui_error "Refusing to run Certbot with unsupported arguments."

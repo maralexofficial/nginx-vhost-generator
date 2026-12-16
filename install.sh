@@ -24,13 +24,13 @@ set -Eeuo pipefail
 #   1. Refuses when the tool is already installed (ownership marker);
 #      use update.sh for updates.
 #   2. Obtains and validates the selected source tree.
-#   3. Checks that nginx is installed (hard requirement) — before
-#      any installation write: if nginx is missing, the installer
+#   3. Checks that nginx and logrotate are installed (hard requirements) — before
+#      any installation write: if one is missing, the installer
 #      asks once whether to install it from APT (explicit yes only,
 #      default No; the prompt reads from /dev/tty). Declining, or no
 #      terminal, aborts with a clear error and nothing is written,
-#      so install.sh can simply be re-run after nginx is installed
-#      manually. NVM_AUTO_INSTALL_DEPS=true installs nginx without
+#      so install.sh can simply be re-run after it is installed
+#      manually. NVM_AUTO_INSTALL_DEPS=true installs them without
 #      asking.
 #   4. Copies the program files (excluding .git, .env, REPORT.md and
 #      tests/), writes the ownership marker (with channel/version)
@@ -39,7 +39,7 @@ set -Eeuo pipefail
 #      copies .env.example to /etc/nginx-vhost-generator/.env when
 #      no .env exists yet (0600, root-owned).
 #   6. Asks about the remaining (optional) missing dependencies
-#      (certbot, logrotate) and installs the chosen ones from APT —
+#      (certbot) and installs the chosen ones from APT —
 #      only after an explicit yes (or NVM_AUTO_INSTALL_DEPS=true).
 #      Declining only warns. Then ensures the managed logrotate rule.
 #   7. Verifies the installation with `--version` and a `--list`
@@ -113,14 +113,14 @@ nvm_installer_resolve_source "${BASH_SOURCE[0]:-}" "$INSTALL_DIR" "Installing"
 nvm_installer_load_validated_source "$SOURCE_ROOT" "$SOURCE_CHANNEL"
 SOURCE_VERSION="$NVM_INSTALLER_SOURCE_VERSION"
 
-# nginx is a hard requirement: without it this tool cannot do
-# anything, so the gate runs here — after source validation, before
+# nginx and logrotate are hard requirements, so the gates run here — after source validation, before
 # the first installation write. A failed gate leaves nothing behind,
 # so install.sh can simply be re-run after nginx is installed
 # manually. The modules are sourced exactly once.
 nvm_installer_source_modules "$SOURCE_ROOT"
 # The gate prints the abort reason itself; nothing is written yet.
 dependencies_require_nginx || exit 1
+dependencies_require_logrotate || exit 1
 
 info "Preparing installation directory: $INSTALL_DIR"
 install -d -m 0755 "$INSTALL_DIR"
