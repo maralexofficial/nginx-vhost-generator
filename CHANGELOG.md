@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Interactive create wizard (`--wizard`, also dashboard menu):
+  guided prompts for domain, type, upstream/target/socket,
+  websockets (default yes), parent domain, enable and Certbot SSL,
+  with per-input validation, summary and confirmation before
+  writing; prompts read from `/dev/tty`. Every wizard field has a
+  `--create` CLI equivalent (`--websockets`/`--no-websockets`,
+  `--enable`/`--no-enable`, `--ssl --email --method`, `--parent`,
+  `--yes`) for fully non-interactive one-liners.
+
 - `bootstrap.sh` as the single online entry point
   (`install|update|migrate`): channel logic lives exactly there
   (stable default, SHA256-verified, fail-closed; `--version` pin;

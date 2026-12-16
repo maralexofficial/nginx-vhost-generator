@@ -78,6 +78,28 @@ generated VHosts to their own needs before generating.
 - Certbot for certificate issuance; the Cloudflare DNS authenticator
   is installed from APT when required
 
+## Creating VHosts: wizard or one-liner
+
+Guided wizard (prompts on the terminal, summary + confirmation
+before anything is written):
+
+```bash
+sudo nginx-vhost-generator --wizard
+```
+
+The wizard is optional: every field has a CLI equivalent, and the
+full-parameter one-liner is fully non-interactive with `--yes`:
+
+```bash
+sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:9000 --websockets --enable --ssl --email admin@example.com --method http --yes
+sudo nginx-vhost-generator --create cms.dev.example.com laravel --parent dev.example.com --no-ssl --yes
+sudo nginx-vhost-generator --create go.example.com redirect https://example.org/ --yes
+```
+
+Options: `--parent`, `--websockets`/`--no-websockets`,
+`--enable`/`--no-enable`, `--ssl`/`--no-ssl` with `--email` and
+`--method http|cloudflare`, `--yes`.
+
 ## Installation
 
 Install the latest stable GitHub Release directly:

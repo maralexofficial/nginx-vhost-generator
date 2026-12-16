@@ -10,10 +10,14 @@ main() {
     case "${1:-}" in
         --help|-h) app_print_help ;;
         --version|-V) printf '%s\n' "${APP_NAME} ${APP_VERSION}" ;;
+        --wizard)
+            [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
+            app_wizard_create
+            ;;
         --create)
-            [[ $# -ge 3 && $# -le 6 ]] || { app_print_help >&2; return 2; }
+            [[ $# -ge 3 && $# -le 16 ]] || { app_print_help >&2; return 2; }
             shift
-            vhost_create "$@"
+            app_create_cli "$@"
             ;;
         --enable)
             [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }

@@ -20,6 +20,8 @@ source "${APP_ROOT}/src/modules/certbot-renewal.sh"
 source "${APP_ROOT}/src/modules/vhost-ssl.sh"
 # shellcheck source=../modules/vhost-create.sh
 source "${APP_ROOT}/src/modules/vhost-create.sh"
+# shellcheck source=../modules/vhost-wizard.sh
+source "${APP_ROOT}/src/modules/vhost-wizard.sh"
 # shellcheck source=../modules/vhost-enable.sh
 source "${APP_ROOT}/src/modules/vhost-enable.sh"
 # shellcheck source=../modules/vhost-disable.sh
@@ -49,7 +51,9 @@ app_print_help() {
     printf '%s\n' "${APP_NAME} ${APP_VERSION}" "" "${APP_DESCRIPTION}" "" \
         "Usage:" \
         "  nginx-vhost-generator [--help|--version]" \
-        "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN]" \
+        "  nginx-vhost-generator --wizard" \
+        "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA] [--parent P] [--websockets|--no-websockets]" \
+        "      [--enable|--no-enable] [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
         "  nginx-vhost-generator --list" \
@@ -125,11 +129,9 @@ app_prompt_type_extra() {
 }
 
 app_prompt_create() {
-    local domain
-    domain="$(app_prompt_domain)"
-    app_prompt_type_extra create || return 1
-    vhost_create "$domain" "$APP_PROMPT_TYPE" "$APP_PROMPT_EXTRA"
+    app_wizard_create
 }
+
 
 app_prompt_adopt() {
     local domain

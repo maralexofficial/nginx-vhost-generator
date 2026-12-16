@@ -28,14 +28,15 @@ vhost_cleanup_new_site() {
     rmdir -- "${site_dir}/htmldocs/public" "${site_dir}/htmldocs" "${site_dir}/logs" "${site_dir}/files" "$site_dir" 2>/dev/null || true
 }
 
-# Usage: vhost_create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN]
+# Usage: vhost_create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN] [--no-websockets]
 vhost_create() {
-    local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg
+    local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg no_websockets=false
     shift 2 2>/dev/null || true
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
         case "$arg" in
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
+            --no-websockets) no_websockets=true ;;
             --*) ui_error "Unknown option for --create: ${arg}"; return 2 ;;
             *) [[ -z "$type_arg" ]] && type_arg="$arg" || { ui_error "Too many arguments for --create."; return 2; } ;;
         esac
@@ -180,6 +181,9 @@ vhost_create() {
         vhost_cleanup_new_site "$site_dir"
         return 1
     }
+    if [[ "$no_websockets" == true ]]; then
+        main_location="$(printf '%s\n' "$main_location" | grep -v -e 'proxy_set_header Upgrade' -e "proxy_set_header Connection 'upgrade';" -e 'proxy_cache_bypass')"
+    fi
     placeholders+=("MAIN_LOCATION=${main_location}")
 
     if ! temp_config="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.XXXXXX")"; then
