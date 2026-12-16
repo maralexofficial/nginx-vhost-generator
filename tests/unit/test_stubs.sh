@@ -168,4 +168,38 @@ for stub in php.http php.https laravel.http laravel.https; do
     fi
 done
 
+# --local-path validation and rendering.
+for good in /healthz /internal/status /a-b_c.d~e; do
+    validate_local_path "$good" || fail "validate_local_path should accept $good"
+done
+for bad in healthz '/healthz?x=1' '/health*' / /a//b /a/../b '/a b' '/$uri' '/a\\b' ''; do
+    if validate_local_path "$bad"; then
+        fail "validate_local_path must refuse: $bad"
+    fi
+done
+local_rendered="$(vhost_local_path_locations 127.0.0.1:8787 '/healthz /metrics')"
+[[ "$local_rendered" == *'location = /healthz {'* ]] || fail 'local location must render exact match'
+[[ "$local_rendered" == *'allow 127.0.0.1;'* && "$local_rendered" == *'allow ::1;'* && "$local_rendered" == *'deny all;'* ]] \
+    || fail 'local location must be loopback-only'
+[[ "$local_rendered" == *'proxy_pass http://127.0.0.1:8787;'* ]] || fail 'local location must proxy to upstream'
+[[ "$(vhost_local_paths_add '/healthz' /healthz)" == '/healthz' ]] || fail 'local path list must deduplicate'
+[[ "$(vhost_local_paths_add '/healthz' /metrics)" == '/healthz /metrics' ]] || fail 'local path list must append'
+markers="$(vhost_print_option_markers on append '/healthz /metrics')"
+[[ "$markers" == *'# NVM local-path: /healthz'* && "$markers" == *'# NVM local-path: /metrics'* ]] \
+    || fail 'local path markers must render per path'
+
+# --allow / --max-body-size / --proxy-timeout validation.
+[[ "$(validate_allow_rule 'GET =/oauth/callback')" == 'GET =/oauth/callback' ]] || fail 'allow exact rule'
+[[ "$(validate_allow_rule 'GET /updates/')" == 'GET /updates/' ]] || fail 'allow prefix rule'
+for bad in 'FETCH =/x' 'GET /x' 'GET =x' 'get =/x' 'GET' 'GET =/x extra'; do
+    if validate_allow_rule "$bad" >/dev/null; then fail "validate_allow_rule must refuse: $bad"; fi
+done
+for good in 0 512k 10m 1g 1024; do validate_max_body_size "$good" || fail "max body should accept $good"; done
+for bad in 10x -1 '' 1.5m; do
+    if validate_max_body_size "$bad"; then fail "max body must refuse: $bad"; fi
+done
+[[ "$(validate_proxy_timeout 60s)" == 60 ]] || fail 'timeout accepts suffix'
+if validate_proxy_timeout 0 >/dev/null; then fail 'timeout must refuse 0'; fi
+if validate_proxy_timeout 99999 >/dev/null; then fail 'timeout must refuse >86400'; fi
+
 printf '%s\n' "All stub tests passed."

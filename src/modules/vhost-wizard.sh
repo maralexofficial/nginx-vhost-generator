@@ -41,18 +41,30 @@ wizard_yes_no() {
 
 # app_create_full DOMAIN TYPE EXTRA PARENT WEBSOCKETS ENABLE SSL EMAIL METHOD
 #                 [ACCESS_LOG(on|off)] [FORWARDED_FOR(append|overwrite)]
+#                 [LOCAL_PATHS(space-separated)]
 # Shared orchestration for wizard and one-liner: reuses vhost_create,
 # vhost_enable, certbot_request_certificate and vhost_enable_ssl.
 app_create_full() {
     local domain="$1" type="$2" extra="$3" parent="$4" websockets="$5"
     local enable="$6" ssl="$7" email="$8" method="$9"
-    local access_log_mode="${10:-on}" forwarded_for="${11:-append}"
+    local access_log_mode="${10:-on}" forwarded_for="${11:-append}" local_paths="${12:-}"
+    local error_log_mode="${13:-on}" allow_rules="${14:-}" intercept_errors="${15:-on}"
+    local max_body_size="${16:-0}" proxy_timeout="${17:-3600}"
     local -a create_args=("$domain" "$type")
     [[ -n "$extra" ]] && create_args+=("$extra")
     [[ -n "$parent" ]] && create_args+=(--parent "$parent")
     [[ "$websockets" == no ]] && create_args+=(--no-websockets)
     [[ "$access_log_mode" == off ]] && create_args+=(--no-access-log)
+    [[ "$error_log_mode" == off ]] && create_args+=(--no-error-log)
+    [[ "$intercept_errors" == off ]] && create_args+=(--no-intercept-errors)
+    [[ "$max_body_size" != 0 ]] && create_args+=(--max-body-size "$max_body_size")
+    [[ "$proxy_timeout" != 3600 ]] && create_args+=(--proxy-timeout "$proxy_timeout")
+    local rule; local IFS=';'
+    for rule in $allow_rules; do create_args+=(--allow "$rule"); done
+    unset IFS
     [[ "$forwarded_for" == overwrite ]] && create_args+=(--forwarded-for overwrite)
+    local lp
+    for lp in $local_paths; do create_args+=(--local-path "$lp"); done
     vhost_create "${create_args[@]}" || return 1
     if [[ "$enable" == yes || "$ssl" == yes ]]; then
         vhost_enable "$domain" || return 1
@@ -68,27 +80,21 @@ app_create_full() {
 
 # --create DOMAIN TYPE [EXTRA] [--parent P] [--websockets|--no-websockets]
 #          [--no-access-log|--access-log] [--forwarded-for append|overwrite]
+#          [--local-path /path ...]
 #          [--enable|--no-enable] [--ssl --email E [--method http|cloudflare]] [--yes]
 app_create_cli() {
     local domain="${1:-}" type="${2:-}" extra='' parent='' websockets=yes
-    local enable=yes ssl=no email='' method=http arg
-    local access_log_mode=on forwarded_for=append
+    local enable=yes ssl=no email='' method=http arg access_log_mode error_log_mode
+    local forwarded_for local_paths allow_rules intercept_errors max_body_size
+    # shellcheck disable=SC2034
+    local proxy_timeout local_paths_given allow_rules_given
+    # shellcheck disable=SC2034
+    vhost_option_defaults
     shift 2 2>/dev/null || true
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
         case "$arg" in
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
-            --websockets) websockets=yes ;;
-            --no-websockets) websockets=no ;;
-            --no-access-log) access_log_mode=off ;;
-            --access-log) access_log_mode=on ;;
-            --forwarded-for)
-                forwarded_for="${1:-}"; shift 2>/dev/null || true
-                [[ "$forwarded_for" == append || "$forwarded_for" == overwrite ]] || {
-                    ui_error "--forwarded-for must be append or overwrite: ${forwarded_for}"
-                    return 2
-                }
-                ;;
             --enable) enable=yes ;;
             --no-enable) enable=no ;;
             --ssl) ssl=yes ;;
@@ -96,8 +102,20 @@ app_create_cli() {
             --email) email="${1:-}"; shift 2>/dev/null || true ;;
             --method) method="${1:-}"; shift 2>/dev/null || true ;;
             --yes) ;;
-            --*) ui_error "Unknown option for --create: ${arg}"; return 2 ;;
-            *) [[ -z "$extra" ]] && extra="$arg" || { ui_error "Too many arguments for --create."; return 2; } ;;
+            *)
+                if vhost_option_is_flag "$arg"; then
+                    vhost_parse_common_option "$arg"
+                elif vhost_option_takes_value "$arg"; then
+                    vhost_parse_common_option "$arg" "${1:-}" || return 2
+                    shift 2>/dev/null || true
+                elif [[ "$arg" == --* ]]; then
+                    ui_error "Unknown option for --create: ${arg}"; return 2
+                elif [[ -z "$extra" ]]; then
+                    extra="$arg"
+                else
+                    ui_error "Too many arguments for --create."; return 2
+                fi
+                ;;
         esac
     done
     if [[ "$ssl" == yes ]]; then
@@ -106,14 +124,15 @@ app_create_cli() {
             || { ui_error "--method must be http or cloudflare."; return 2; }
     fi
     app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
-        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for"
+        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout"
 }
 
 app_wizard_create() {
     wizard_open_tty || return 1
     trap wizard_close_tty RETURN
     local domain type extra='' parent='' websockets=yes enable=yes
-    local access_log_mode=on forwarded_for=append
+    local access_log_mode=on error_log_mode=on forwarded_for=append local_paths=''
+    local allow_rules='' intercept_errors=on max_body_size=0 proxy_timeout=3600
     local ssl=no email='' method=http host port suggested_parent
     wizard_say "Create a new VHost (Ctrl+C aborts; nothing is written before the summary confirmation)."
     while true; do
@@ -161,6 +180,48 @@ app_wizard_create() {
                 [[ "$forwarded_for" == append || "$forwarded_for" == overwrite ]] && break
                 wizard_say "Mode must be append or overwrite."
             done
+            while true; do
+                wizard_ask "Local-only paths, space-separated (empty for none, e.g. /healthz)" '' || return 1
+                local_paths=''
+                local lp valid=true
+                for lp in $WIZARD_ANSWER; do
+                    validate_local_path "$lp" || { valid=false; break; }
+                    local_paths="$(vhost_local_paths_add "$local_paths" "$lp")"
+                done
+                [[ "$valid" == true ]] && break
+                wizard_say "Each local path must be an absolute exact path without query or wildcards."
+            done
+            while true; do
+                wizard_ask "Allow rules, semicolon-separated (empty for none, e.g. GET =/callback; POST =/token; GET /updates/)" '' || return 1
+                allow_rules=''
+                local rule valid_rule=true
+                local IFS=';'
+                for rule in $WIZARD_ANSWER; do
+                    rule="$(trim_whitespace "$rule")"
+                    [[ -z "$rule" ]] && continue
+                    allow_rules="$(vhost_allow_rules_add_validated "$allow_rules" "$rule" 2>/dev/null)" || { valid_rule=false; break; }
+                done
+                unset IFS
+                [[ "$valid_rule" == true ]] && break
+                wizard_say "Each allow rule must be 'METHOD =/exact/path' or 'METHOD /prefix/'."
+            done
+            if wizard_yes_no "Intercept upstream errors (proxy_intercept_errors)?" yes; then
+                intercept_errors=on
+            else
+                [[ $? -eq 2 ]] && return 1
+                intercept_errors=off
+            fi
+            while true; do
+                wizard_ask "Max body size (0 = unlimited, e.g. 10m)" "0" || return 1
+                max_body_size="$WIZARD_ANSWER"
+                validate_max_body_size "$max_body_size" && break
+                wizard_say "Size must be 0 or like 512k, 10m, 1g."
+            done
+            while true; do
+                wizard_ask "Proxy timeout in seconds" "3600" || return 1
+                proxy_timeout="$(validate_proxy_timeout "$WIZARD_ANSWER")" && break
+                wizard_say "Timeout must be 1-86400 seconds."
+            done
             ;;
         redirect)
             while true; do
@@ -182,6 +243,12 @@ app_wizard_create() {
     else
         [[ $? -eq 2 ]] && return 1
         access_log_mode=on
+    fi
+    if wizard_yes_no "Disable error log?" no; then
+        error_log_mode=off
+    else
+        [[ $? -eq 2 ]] && return 1
+        error_log_mode=on
     fi
     suggested_parent="${domain#*.}"
     [[ "$suggested_parent" == "$domain" || "$suggested_parent" != *.* ]] && suggested_parent=''
@@ -222,7 +289,11 @@ app_wizard_create() {
     [[ -n "$extra" ]] && wizard_say "  Extra:      $extra"
     [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Websockets: $websockets"
     wizard_say "  Access log: $access_log_mode"
+    wizard_say "  Error log:  $error_log_mode"
     [[ "$type" == proxy || "$type" == node ]] && wizard_say "  X-Forwarded-For: $forwarded_for"
+    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Local paths: ${local_paths:-none}"
+    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Allow rules: ${allow_rules:-none}"
+    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Intercept:  $intercept_errors, Max body: $max_body_size, Timeout: ${proxy_timeout}s"
     wizard_say "  Parent:     ${parent:-none (standard layout)}"
     wizard_say "  Enable:     $enable"
     wizard_say "  SSL:        $ssl${email:+ ($method, $email)}"
@@ -231,5 +302,5 @@ app_wizard_create() {
         return 1
     fi
     app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
-        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for"
+        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout"
 }

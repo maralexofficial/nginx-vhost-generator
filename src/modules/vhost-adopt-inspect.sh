@@ -59,7 +59,9 @@ vhost_detect_type() {
 # read from their '# NVM access-log:' / '# NVM forwarded-for:' markers
 # when present (managed configs), otherwise detected from the
 # directives themselves (`access_log off;`, X-Forwarded-For set to
-# $remote_addr) so --adopt preserves them.
+# $remote_addr) so --adopt preserves them. LOCAL_PATHS (space-separated)
+# likewise comes from '# NVM local-path:' markers or from detected
+# exact-match loopback-only location blocks.
 vhost_read_placeholders() {
     local -n _values="$1"
     local config_file="$2"
@@ -110,6 +112,13 @@ vhost_read_placeholders() {
             return 1
         fi
     fi
+    local local_detected='' allow_detected='' max_body_detected=0 timeout_detected=3600
+    local_detected="$(vhost_detect_local_paths "$clean")"
+    allow_detected="$(vhost_detect_allow_rules "$clean")"
+    max_body_detected="$(config_directive_value "$clean" client_max_body_size)" || max_body_detected=0
+    validate_max_body_size "$max_body_detected" || max_body_detected=0
+    timeout_detected="$(config_directive_value "$clean" proxy_read_timeout)" || timeout_detected=3600
+    timeout_detected="$(validate_proxy_timeout "$timeout_detected")" || timeout_detected=3600
     local forwarded_detected=append
     if grep -q -E 'proxy_set_header[[:space:]]+X-Forwarded-For[[:space:]]+\$remote_addr;' "$clean"; then
         forwarded_detected=overwrite
@@ -138,6 +147,118 @@ vhost_read_placeholders() {
     else
         _values[FORWARDED_FOR]=append
     fi
+    _values[LOCAL_PATHS]="$(vhost_local_paths_from_markers "$config_file")"
+    [[ -n "${_values[LOCAL_PATHS]}" ]] || _values[LOCAL_PATHS]="$local_detected"
+    if grep -q -E '^# NVM error-log: off$' "$config_file" || [[ "$error_log" == off ]]; then
+        _values[ERROR_LOG_MODE]=off
+    else
+        _values[ERROR_LOG_MODE]=on
+    fi
+    if grep -q -E '^# NVM intercept-errors: off$' "$config_file" \
+        || grep -q -E '^[[:space:]]*proxy_intercept_errors[[:space:]]+off;' "$config_file"; then
+        _values[INTERCEPT_ERRORS]=off
+    else
+        _values[INTERCEPT_ERRORS]=on
+    fi
+    _values[ALLOW_RULES]="$(grep -E '^# NVM allow: [A-Z]+ (=/[^[:space:]]+|/[^[:space:]]+/)$' "$config_file" | sed -E 's/^# NVM allow: //' | paste -sd';' - || true)"
+    [[ -n "${_values[ALLOW_RULES]}" ]] || _values[ALLOW_RULES]="$allow_detected"
+    _values[MAX_BODY_SIZE]="$(grep -m1 -E '^# NVM max-body-size: [0-9]+[kKmMgG]?$' "$config_file" | sed -E 's/^# NVM max-body-size: //' || true)"
+    [[ -n "${_values[MAX_BODY_SIZE]}" ]] || _values[MAX_BODY_SIZE]="$max_body_detected"
+    _values[PROXY_TIMEOUT]="$(grep -m1 -E '^# NVM proxy-timeout: [0-9]+$' "$config_file" | sed -E 's/^# NVM proxy-timeout: //' || true)"
+    [[ -n "${_values[PROXY_TIMEOUT]}" ]] || _values[PROXY_TIMEOUT]="$timeout_detected"
+    if grep -q -E '^# NVM websockets: off$' "$config_file" \
+        || { [[ "$type" == proxy || "$type" == node ]] && ! grep -q 'proxy_set_header Upgrade' "$config_file"; }; then
+        _values[WEBSOCKETS]=no
+    else
+        _values[WEBSOCKETS]=yes
+    fi
+}
+
+# Detects exact-match loopback-only location blocks
+# (location = /path { allow 127.0.0.1; ... deny all; proxy_pass ...; })
+# in a comment-stripped config and prints their paths space-separated,
+# deduplicated in first-seen order.
+vhost_detect_local_paths() {
+    awk '
+        /^[[:space:]]*location[[:space:]]+=[[:space:]]+\/[^[:space:]{]+[[:space:]]*\{/ {
+            path = $3; in_block = 1; allow = 0; deny = 0; proxy = 0; next
+        }
+        in_block && /allow[[:space:]]+127\.0\.0\.1;/ { allow = 1 }
+        in_block && /deny[[:space:]]+all;/ { deny = 1 }
+        in_block && /proxy_pass[[:space:]]+http:\/\// { proxy = 1 }
+        in_block && /^[[:space:]]*\}/ {
+            if (allow && deny && proxy && !(path in seen)) {
+                seen[path] = 1; out = out (out ? " " : "") path
+            }
+            in_block = 0
+        }
+        END { print out }
+    ' "$1"
+}
+
+# Detects --allow locations (exact or prefix location with
+# limit_except METHOD { deny all; } and proxy_pass) and prints the
+# rules semicolon-separated, deduplicated in first-seen order.
+vhost_detect_allow_rules() {
+    awk '
+        /^[[:space:]]*location[[:space:]]+(=[[:space:]]+)?\/[^[:space:]{]*[[:space:]]*\{/ {
+            if ($2 == "=") path = "=" $3; else path = $2
+            in_block = 1; method = ""; proxy = 0; next
+        }
+        in_block && /limit_except[[:space:]]+[A-Z]+[[:space:]]*\{[[:space:]]*deny all;/ {
+            match($0, /limit_except[[:space:]]+[A-Z]+/)
+            method = substr($0, RSTART, RLENGTH); sub(/limit_except[[:space:]]+/, "", method)
+        }
+        in_block && /proxy_pass[[:space:]]+http:\/\// { proxy = 1 }
+        in_block && /^[[:space:]]*\}/ {
+            if (method != "" && proxy && path != "/") {
+                rule = method " " path
+                if (!(rule in seen)) { seen[rule] = 1; out = out (out ? ";" : "") rule }
+            }
+            in_block = 0
+        }
+        END { print out }
+    ' "$1"
+}
+
+# Removes the standard lines of loopback-only location blocks from a
+# config copy (keeping any extra directives inside them, so they are
+# still reported as unrepresentable) and prints the temp file path.
+# Adopt comparison uses it: local paths are represented via markers,
+# and explicitly adding/removing them is an intended change.
+vhost_strip_local_path_blocks() {
+    local temp
+    temp="$(mktemp)" || return 1
+    awk '
+        /^[[:space:]]*location[[:space:]]+\/[[:space:]]*\{[[:space:]]*return 404;[[:space:]]*\}/ { next }
+        /^[[:space:]]*location[[:space:]]+(=[[:space:]]+)?\/[^[:space:]{]*[[:space:]]*\{/ {
+            if ($2 == "=" || $2 ~ /\/$/) {
+                in_block = 1; loc = $0; all = ""; extra = ""
+                allow = 0; deny = 0; proxy = 0; limit = 0; next
+            }
+            print; next
+        }
+        in_block {
+            all = all $0 "\n"
+            if (/allow[[:space:]]+127\.0\.0\.1;/) { allow = 1; next }
+            if (/allow[[:space:]]+::1;/) next
+            if (/deny[[:space:]]+all;/) { deny = 1; next }
+            if (/limit_except[[:space:]]+[A-Z]+[[:space:]]*\{[[:space:]]*deny all;/) { limit = 1; next }
+            if (/proxy_pass[[:space:]]+http:\/\//) { proxy = 1; next }
+            if (/^[[:space:]]*\}/) {
+                if (((allow && deny) || limit) && proxy) {
+                    printf "%s", extra
+                } else {
+                    print loc; printf "%s", all
+                }
+                in_block = 0; next
+            }
+            if ($0 ~ /proxy_http_version|proxy_set_header (Upgrade|Connection|Host|X-Real-IP|X-Forwarded-For|X-Forwarded-Proto|X-Forwarded-Host)|proxy_cache_bypass|proxy_(read|send|connect)_timeout|proxy_buffering|client_max_body_size|proxy_intercept_errors/) next
+            extra = extra $0 "\n"; next
+        }
+        { print }
+    ' "$1" > "$temp" || { rm -f -- "$temp"; return 1; }
+    printf '%s' "$temp"
 }
 
 # Normalizes a config for line comparison: drops Certbot's
@@ -198,16 +319,25 @@ vhost_rewrite_paths() {
 # Option rewrites use full-line literals, never bare words.
 # Usage: vhost_adopt_compare_config CONFIG OLD_ROOT STD_DOCROOT
 #        ACME_OLD ACME_NEW ACCESS_OLD ACCESS_MODE(on|off) TARGET_DIR
-#        ERROR_OLD FORWARDED_FOR(append|overwrite)
+#        ERROR_OLD FORWARDED_FOR [INTERCEPT] [MAX_BODY] [TIMEOUT]
+#        [WEBSOCKETS] [ERROR_MODE]
 vhost_adopt_compare_config() {
     local config_file="$1" old_root="$2" std_docroot="$3"
     local acme_old="$4" acme_new="$5" access_old="$6" access_mode="$7"
     local target_dir="$8" error_old="$9" forwarded_for="${10}"
+    local intercept="${11:-on}" max_body="${12:-0}" timeout="${13:-3600}"
+    local websockets="${14:-yes}" error_mode="${15:-on}"
     local -a rewrites=(
         "$old_root" "$std_docroot"
         "$acme_old" "$acme_new"
-        "$error_old" "${target_dir}/logs/error.log"
     )
+    if [[ "$error_mode" == off ]]; then
+        rewrites+=("$error_old" "off")
+    elif [[ "$error_old" == off ]]; then
+        rewrites+=("error_log off;" "error_log ${target_dir}/logs/error.log;")
+    else
+        rewrites+=("$error_old" "${target_dir}/logs/error.log")
+    fi
     if [[ "$access_mode" == off ]]; then
         rewrites+=("$access_old" "off")
     elif [[ "$access_old" == off ]]; then
@@ -220,7 +350,26 @@ vhost_adopt_compare_config() {
     else
         rewrites+=('proxy_set_header X-Forwarded-For $remote_addr;' 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;')
     fi
-    vhost_rewrite_paths "$config_file" "${rewrites[@]}"
+    local rewritten stripped normalized
+    rewritten="$(vhost_rewrite_paths "$config_file" "${rewrites[@]}")" || return 1
+    normalized="$(mktemp)" || { rm -f -- "$rewritten"; return 1; }
+    sed -E \
+        -e "s/proxy_intercept_errors[[:space:]]+(on|off);/proxy_intercept_errors ${intercept};/" \
+        -e "s/client_max_body_size[[:space:]]+[^;]+;/client_max_body_size ${max_body};/" \
+        -e "s/(proxy_(read|send|connect)_timeout)[[:space:]]+[^;]+;/\1 ${timeout}s;/" \
+        -e 's/proxy_set_header X-Forwarded-Host [^;]+;/proxy_set_header X-Forwarded-Host $host;/' \
+        "$rewritten" > "$normalized" || { rm -f -- "$rewritten" "$normalized"; return 1; }
+    rm -f -- "$rewritten"; rewritten="$normalized"
+    if [[ "$websockets" == no ]]; then
+        normalized="$(mktemp)" || { rm -f -- "$rewritten"; return 1; }
+        grep -v -e 'proxy_set_header Upgrade' -e "proxy_set_header Connection 'upgrade';" -e 'proxy_cache_bypass' "$rewritten" > "$normalized" || true
+        rm -f -- "$rewritten"; rewritten="$normalized"
+    fi
+    stripped="$(vhost_strip_local_path_blocks "$rewritten")" || {
+        rm -f -- "$rewritten"; return 1
+    }
+    rm -f -- "$rewritten"
+    printf '%s' "$stripped"
 }
 
 # Prints the normalized lines of OLD_FILE that the rendered NEW_FILE

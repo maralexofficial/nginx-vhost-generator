@@ -7,6 +7,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- More independently toggleable, marker-persisted VHost options
+  (regenerate/enable-ssl preserve, adopt detects, wizard asks,
+  one-liner parity): repeatable `--allow 'METHOD =/exact/path'` /
+  `--allow 'METHOD /prefix/'` (proxy/node; main location returns
+  404, only allowed routes proxy via `limit_except`;
+  `--no-allow` clears on adopt), `--no-intercept-errors`/
+  `--intercept-errors`, validated `--max-body-size SIZE`,
+  `--proxy-timeout SECONDS`, `--no-error-log`/`--error-log`, and
+  marker persistence for `--no-websockets` (regenerate no longer
+  restores Upgrade headers). Proxy stubs now set
+  `X-Forwarded-Host $host`.
+
+- Repeatable `--local-path /path` (proxy/node): renders an
+  exact-match location that only answers loopback clients
+  (`allow 127.0.0.1; allow ::1; deny all;`) and proxies to the same
+  upstream, e.g. `--local-path /healthz` keeps a health endpoint
+  local. Absolute exact paths only (no query/wildcards). Persisted
+  per path in `# NVM local-path:` markers, preserved by
+  `--regenerate` and `--enable-ssl`, detected and kept by `--adopt`
+  (`--local-path` sets the list, `--no-local-paths` clears it),
+  asked optionally in the wizard, one-liner parity.
+
 - Two independently toggleable VHost options for sensitive
   upstreams: `--no-access-log`/`--access-log` renders
   `access_log off;` instead of the site log, and

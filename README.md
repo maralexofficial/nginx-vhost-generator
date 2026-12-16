@@ -95,11 +95,15 @@ full-parameter one-liner is fully non-interactive with `--yes`:
 sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:9000 --websockets --enable --ssl --email admin@example.com --method http --yes
 sudo nginx-vhost-generator --create cms.dev.example.com laravel --parent dev.example.com --no-ssl --yes
 sudo nginx-vhost-generator --create go.example.com redirect https://example.org/ --yes
-sudo nginx-vhost-generator --create auth.example.com proxy 127.0.0.1:8787 --no-access-log --forwarded-for overwrite --enable --ssl --email admin@example.com --method http --yes
+sudo nginx-vhost-generator --create auth.example.com proxy 127.0.0.1:8787 --no-access-log --forwarded-for overwrite --local-path /healthz --allow 'GET =/oauth/callback' --allow 'POST =/oauth/token' --allow 'GET /updates/' --enable --ssl --email admin@example.com --method http --yes
 ```
 
 Options: `--parent`, `--websockets`/`--no-websockets`,
 `--no-access-log`/`--access-log`, `--forwarded-for append|overwrite`,
+`--local-path /path` (repeatable), `--allow 'METHOD =/path'`
+(repeatable), `--no-intercept-errors`/`--intercept-errors`,
+`--max-body-size SIZE`, `--proxy-timeout SECONDS`,
+`--no-error-log`/`--error-log`,
 `--enable`/`--no-enable`, `--ssl`/`--no-ssl` with `--email` and
 `--method http|cloudflare`, `--yes`.
 
@@ -116,6 +120,33 @@ and `--enable-ssl`; `--adopt` detects an existing `access_log off;`
 or X-Forwarded-For overwrite and keeps it, and accepts the same
 flags to set or toggle back each option. The wizard asks for both
 separately.
+
+`--local-path /path` (proxy/node only, repeatable) renders an
+exact-match location that only answers loopback clients
+(`allow 127.0.0.1; allow ::1; deny all;`) and proxies to the same
+upstream — for endpoints that must stay local, e.g. a health check
+(`--local-path /healthz`). Paths must be absolute exact paths without
+query string or wildcards. Each path is recorded in its own
+`# NVM local-path:` marker and preserved by `--regenerate` and
+`--enable-ssl`; `--adopt` detects existing loopback-only locations
+and keeps them, accepts `--local-path` to set the list explicitly,
+and `--no-local-paths` to clear it. The wizard asks for local paths
+optionally (space-separated).
+
+Further independently toggleable options, each marker-persisted and
+preserved by `--regenerate`/`--enable-ssl`, detected by `--adopt`,
+asked in the wizard, one-liner parity: `--allow 'METHOD =/exact'`
+or `--allow 'METHOD /prefix/'` (proxy/node, repeatable) makes the
+main location return 404 and only the allowed method+path locations
+proxy (`limit_except METHOD { deny all; }`); `--no-allow` on
+`--adopt` clears detected rules. `--no-intercept-errors` renders
+`proxy_intercept_errors off;`. `--max-body-size SIZE` (validated,
+e.g. `10m`; default `0` unlimited) and `--proxy-timeout SECONDS`
+(1–86400; default 3600, applied to read/send/connect) tune the
+proxy. `--no-websockets` is now marker-persisted too, so regenerate
+no longer restores the Upgrade headers. `--no-error-log` renders
+`error_log off;` (all types). The proxy stubs also set
+`X-Forwarded-Host $host` (overwrite, never client-supplied).
 
 ## Installation
 

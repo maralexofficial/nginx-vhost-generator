@@ -14,13 +14,23 @@ vhost_render_full_config() {
     local domain="$1" type="$2" has_tls="$3" output="$4"
     shift 4
     local http_block https_block main_location redirect_location parent='' ph
-    local access_log_mode=on forwarded_for=append
+    local access_log_mode=on forwarded_for=append local_paths='' upstream=''
+    local error_log_mode=on allow_rules='' intercept_errors=on
+    local max_body_size=0 proxy_timeout=3600 websockets=yes
     local -a placeholders=("$@")
     for ph in "${placeholders[@]}"; do
         case "$ph" in
             PARENT_DOMAIN=*) parent="${ph#PARENT_DOMAIN=}" ;;
             ACCESS_LOG_MODE=*) access_log_mode="${ph#ACCESS_LOG_MODE=}" ;;
             FORWARDED_FOR=*) forwarded_for="${ph#FORWARDED_FOR=}" ;;
+            LOCAL_PATHS=*) local_paths="${ph#LOCAL_PATHS=}" ;;
+            UPSTREAM=*) upstream="${ph#UPSTREAM=}" ;;
+            ERROR_LOG_MODE=*) error_log_mode="${ph#ERROR_LOG_MODE=}" ;;
+            ALLOW_RULES=*) allow_rules="${ph#ALLOW_RULES=}" ;;
+            INTERCEPT_ERRORS=*) intercept_errors="${ph#INTERCEPT_ERRORS=}" ;;
+            MAX_BODY_SIZE=*) max_body_size="${ph#MAX_BODY_SIZE=}" ;;
+            PROXY_TIMEOUT=*) proxy_timeout="${ph#PROXY_TIMEOUT=}" ;;
+            WEBSOCKETS=*) websockets="${ph#WEBSOCKETS=}" ;;
         esac
     done
     http_block="$(mktemp)" || return 1
@@ -39,7 +49,7 @@ vhost_render_full_config() {
             rm -f -- "$http_block" "$https_block"
             return 1
         }
-        main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for")"
+        main_location="$(vhost_apply_proxy_options "$main_location" "$upstream" "$forwarded_for" "$websockets" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$local_paths" "$allow_rules")"
         if ! stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}" > "$https_block"; then
             rm -f -- "$http_block" "$https_block"
             ui_error "Could not render the HTTPS block from the stub."
@@ -48,7 +58,7 @@ vhost_render_full_config() {
         {
             printf '# NVM type: %s\n' "$type"
             [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
-            vhost_print_option_markers "$access_log_mode" "$forwarded_for"
+            vhost_print_option_markers "$access_log_mode" "$forwarded_for" "$local_paths" "$intercept_errors" "$allow_rules" "$max_body_size" "$websockets" "$proxy_timeout" "$error_log_mode"
             cat "$http_block"
             printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
             cat "$https_block"
@@ -62,11 +72,11 @@ vhost_render_full_config() {
             rm -f -- "$http_block" "$https_block"
             return 1
         }
-        main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for")"
+        main_location="$(vhost_apply_proxy_options "$main_location" "$upstream" "$forwarded_for" "$websockets" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$local_paths" "$allow_rules")"
         {
             printf '# NVM type: %s\n' "$type"
             [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
-            vhost_print_option_markers "$access_log_mode" "$forwarded_for"
+            vhost_print_option_markers "$access_log_mode" "$forwarded_for" "$local_paths" "$intercept_errors" "$allow_rules" "$max_body_size" "$websockets" "$proxy_timeout" "$error_log_mode"
             stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}"
         } > "$output" || {
             rm -f -- "$http_block" "$https_block"

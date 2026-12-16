@@ -102,6 +102,16 @@ vhost_show() {
         else
             printf '%-17s %s\n' 'X-Forwarded-For:' 'append'
         fi
+        value="$(vhost_local_paths_from_markers "$config_file")"
+        printf '%-17s %s\n' 'Local paths:' "${value:-none}"
+        value="$(grep -E '^# NVM allow: ' "$config_file" | sed -E 's/^# NVM allow: //' | paste -sd';' - || true)"
+        printf '%-17s %s\n' 'Allow rules:' "${value:-none}"
+        printf '%-17s %s\n' 'Websockets:' "$(grep -q '^# NVM websockets: off$' "$config_file" && printf no || printf yes)"
+        printf '%-17s %s\n' 'Intercept errors:' "$(grep -q '^# NVM intercept-errors: off$' "$config_file" && printf off || printf on)"
+        value="$(config_directive_value "$config_file" client_max_body_size)" || value=0
+        printf '%-17s %s\n' 'Max body size:' "$value"
+        value="$(config_directive_value "$config_file" proxy_read_timeout)" || value=3600s
+        printf '%-17s %s\n' 'Proxy timeout:' "$value"
     fi
     error_log="$(config_directive_value "$config_file" error_log)" || error_log='-'
     printf '%-17s %s\n' 'Error log:' "$error_log"

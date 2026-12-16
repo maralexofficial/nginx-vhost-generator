@@ -31,7 +31,7 @@ vhost_regenerate_one() {
         "DOMAIN=${domain}" \
         "WEB_ROOT=${values[DOCROOT]}" \
         "ACCESS_LOG=$([[ "${values[ACCESS_LOG_MODE]}" == off ]] && printf off || printf '%s' "${values[ACCESS_LOG]}")" \
-        "ERROR_LOG=${values[ERROR_LOG]}" \
+        "ERROR_LOG=$([[ "${values[ERROR_LOG_MODE]:-on}" == off ]] && printf off || printf '%s' "${values[ERROR_LOG]}")" \
         "ACME_WEBROOT=${values[ACME_WEBROOT]}" \
         "PHP_FPM_SOCKET=${values[PHP_FPM_SOCKET]}" \
         "UPSTREAM=${values[UPSTREAM]}" \
@@ -40,7 +40,14 @@ vhost_regenerate_one() {
         "SSL_CERTIFICATE_KEY=${values[SSL_CERTIFICATE_KEY]}" \
         "PARENT_DOMAIN=${values[PARENT]}" \
         "ACCESS_LOG_MODE=${values[ACCESS_LOG_MODE]}" \
-        "FORWARDED_FOR=${values[FORWARDED_FOR]}"; then
+        "FORWARDED_FOR=${values[FORWARDED_FOR]}" \
+        "LOCAL_PATHS=${values[LOCAL_PATHS]:-}" \
+        "ERROR_LOG_MODE=${values[ERROR_LOG_MODE]:-on}" \
+        "ALLOW_RULES=${values[ALLOW_RULES]:-}" \
+        "INTERCEPT_ERRORS=${values[INTERCEPT_ERRORS]:-on}" \
+        "MAX_BODY_SIZE=${values[MAX_BODY_SIZE]:-0}" \
+        "PROXY_TIMEOUT=${values[PROXY_TIMEOUT]:-3600}" \
+        "WEBSOCKETS=${values[WEBSOCKETS]:-yes}"; then
         rm -f -- "$candidate"
         return 1
     fi

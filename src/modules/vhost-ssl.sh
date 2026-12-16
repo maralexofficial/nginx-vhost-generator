@@ -152,12 +152,23 @@ vhost_enable_ssl() {
         return 1
     }
 
-    local forwarded_for_mode=append access_log_mode=on
-    grep -q -E '^# NVM forwarded-for: overwrite$' "$config_file" && forwarded_for_mode=overwrite
-    if grep -q -E '^# NVM access-log: off$' "$config_file"; then
-        access_log_mode=off
-        access_log=off
-    fi
+    local -A opt_values
+    vhost_read_placeholders opt_values "$config_file" "$domain" || {
+        rm -f -- "$temp_config" "$backup_config"
+        ui_error "Cannot read options from ${config_file}."
+        return 1
+    }
+    local forwarded_for_mode="${opt_values[FORWARDED_FOR]}"
+    local access_log_mode="${opt_values[ACCESS_LOG_MODE]}"
+    local error_log_mode="${opt_values[ERROR_LOG_MODE]:-on}"
+    local local_paths="${opt_values[LOCAL_PATHS]:-}"
+    local allow_rules="${opt_values[ALLOW_RULES]:-}"
+    local intercept_errors="${opt_values[INTERCEPT_ERRORS]:-on}"
+    local max_body_size="${opt_values[MAX_BODY_SIZE]:-0}"
+    local proxy_timeout="${opt_values[PROXY_TIMEOUT]:-3600}"
+    local websockets="${opt_values[WEBSOCKETS]:-yes}"
+    [[ "$access_log_mode" == off ]] && access_log=off
+    [[ "$error_log_mode" == off ]] && error_log=off
     placeholders=(
         "DOMAIN=${domain}"
         "WEB_ROOT=${docroot}"
@@ -197,7 +208,7 @@ vhost_enable_ssl() {
         rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
         return 1
     }
-    main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for_mode")"
+    main_location="$(vhost_apply_proxy_options "$main_location" "$upstream" "$forwarded_for_mode" "$websockets" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$local_paths" "$allow_rules")"
     if ! stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}" > "$https_block"; then
         rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
         ui_error "Could not render the HTTPS block from the stub."
@@ -219,7 +230,7 @@ vhost_enable_ssl() {
     {
         printf '# NVM type: %s\n' "$type"
         [[ -z "$parent_marker" ]] || printf '%s\n' "$parent_marker"
-        vhost_print_option_markers "$access_log_mode" "$forwarded_for_mode"
+        vhost_print_option_markers "$access_log_mode" "$forwarded_for_mode" "$local_paths" "$intercept_errors" "$allow_rules" "$max_body_size" "$websockets" "$proxy_timeout" "$error_log_mode"
         cat "$http_block"
         printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
         cat "$https_block"

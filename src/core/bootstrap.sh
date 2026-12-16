@@ -54,7 +54,10 @@ app_print_help() {
         "  nginx-vhost-generator --wizard" \
         "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA] [--parent P] [--websockets|--no-websockets]" \
         "      [--no-access-log|--access-log] [--forwarded-for append|overwrite]" \
-        "      [--enable|--no-enable] [--ssl --email E [--method http|cloudflare]] [--yes]" \
+        "      [--local-path /path ...] [--allow 'METHOD =/path' ...]" \
+        "      [--no-intercept-errors] [--max-body-size SIZE] [--proxy-timeout SEC]" \
+        "      [--no-error-log|--error-log] [--enable|--no-enable]" \
+        "      [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
         "  nginx-vhost-generator --list" \
@@ -65,6 +68,9 @@ app_print_help() {
         "  nginx-vhost-generator --check-renewal" \
         "  nginx-vhost-generator --adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]" \
         "      [--no-access-log|--access-log] [--forwarded-for append|overwrite]" \
+        "      [--local-path /path ...] [--allow 'METHOD =/path' ...] [--no-allow]" \
+        "      [--no-intercept-errors] [--max-body-size SIZE] [--proxy-timeout SEC]" \
+        "      [--no-error-log|--error-log] [--websockets|--no-websockets]" \
         "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
         "Types: static, php, laravel, proxy, node, redirect" "Methods: http, cloudflare" "" \
@@ -74,6 +80,13 @@ app_print_help() {
         "       recorded in a marker, preserved by --regenerate/--enable-ssl" \
         "--forwarded-for overwrite: proxy/node only; X-Forwarded-For is set to" \
         "       the client address instead of appending (default: append)" \
+        "--local-path /path: proxy/node only, repeatable; exact-match location" \
+        "       that only answers loopback clients (e.g. /healthz stays local)" \
+        "--allow 'METHOD =/path'|'METHOD /prefix/': proxy/node only, repeatable;" \
+        "       main location returns 404, only allowed routes proxy" \
+        "--no-intercept-errors / --max-body-size SIZE / --proxy-timeout SEC:" \
+        "       proxy/node tuning (defaults: intercept on, body 0, timeout 3600)" \
+        "--no-error-log: render 'error_log off;' (toggle back with --error-log)" \
         "--parent: nest a subdomain under the parent site directory" \
         "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs})" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"

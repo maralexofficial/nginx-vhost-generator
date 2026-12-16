@@ -116,7 +116,7 @@
 
 ## 5. Data flow
 
-### Create a VHost (`--create DOMAIN TYPE [EXTRA] [--no-access-log|--access-log] [--forwarded-for append|overwrite]`)
+### Create a VHost (`--create DOMAIN TYPE [EXTRA] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...]`)
 
 1. Validate domain and the type-specific argument: PHP-FPM socket path
    (PHP/Laravel), upstream `host:port` (proxy/node, required),
@@ -203,7 +203,7 @@
    package if needed, load the token from the root-owned `0600` `.env`
    file, write a `0600` credentials file, run Certbot non-interactively.
 
-### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN] [--no-access-log|--access-log] [--forwarded-for append|overwrite]`)
+### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...] [--no-local-paths]`)
 
 1. Require root and a valid domain; the config must be a regular file
    and must not already carry the `# NVM type:` marker (already-managed
@@ -257,6 +257,37 @@ option explicitly (intended changes are normalization in the
 unrepresentable-directive comparison, not lost directives). The
 wizard asks for both separately; every field has a `--create`
 one-liner equivalent.
+
+Local-only paths (`--local-path /path`, proxy/node only, repeatable):
+each renders `location = /path { allow 127.0.0.1; allow ::1;
+deny all; proxy_pass http://<upstream>; }` after the main location,
+so e.g. a health endpoint stays loopback-only while the rest of the
+VHost is public. Only absolute exact paths are accepted (no query,
+wildcards, regex, variables, dot segments; `/` itself is refused).
+Each path is persisted in its own `# NVM local-path:` marker and
+preserved by `--regenerate` and `--enable-ssl`. `--adopt` detects
+existing exact-match loopback-only locations and keeps them;
+explicit `--local-path` flags replace the detected list and
+`--no-local-paths` clears it (intended changes are normalization in
+the comparison, extra directives inside such a block are still
+reported as unrepresentable). The wizard asks optionally
+(space-separated); `--show` lists the paths.
+
+Further toggleable options (same marker/preserve/detect/wizard/
+one-liner contract, shared parser `vhost_parse_common_option`,
+shared renderer `vhost_apply_proxy_options`): `--allow
+'METHOD =/exact'` / `--allow 'METHOD /prefix/'` (proxy/node,
+repeatable; main `location /` returns 404, each allowed route is a
+location with `limit_except METHOD { deny all; }` proxying with the
+full proxy settings; `--no-allow` clears on adopt);
+`--no-intercept-errors` (`proxy_intercept_errors off;`);
+`--max-body-size SIZE` (validated `0` or `512k`/`10m`/`1g`);
+`--proxy-timeout SECONDS` (1–86400, read/send/connect);
+`--no-websockets` marker-persisted (`# NVM websockets: off`, adopt
+detects a missing Upgrade header); `--no-error-log`
+(`error_log off;`, all types). Proxy/node stubs set
+`X-Forwarded-Host $host` so the upstream never sees a
+client-supplied forwarded host.
 
 Nested subdomain layout (`--parent PARENT_DOMAIN`, also on `--create`):
 a subdomain lives under the parent site directory but outside its

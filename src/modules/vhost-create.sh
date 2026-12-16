@@ -28,32 +28,41 @@ vhost_cleanup_new_site() {
     rmdir -- "${site_dir}/htmldocs/public" "${site_dir}/htmldocs" "${site_dir}/logs" "${site_dir}/files" "$site_dir" 2>/dev/null || true
 }
 
-# Usage: vhost_create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN] [--no-websockets]
-#        [--no-access-log|--access-log] [--forwarded-for append|overwrite]
+# Usage: vhost_create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN] [options]
+# Options: --no-access-log|--access-log --no-error-log|--error-log and,
+# proxy/node only: --forwarded-for, --local-path, --allow,
+# --intercept-errors, --max-body-size, --proxy-timeout, --websockets.
 vhost_create() {
-    local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg no_websockets=false
-    local access_log_mode=on forwarded_for=append
+    local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg websockets=yes
+    local access_log_mode error_log_mode forwarded_for local_paths allow_rules
+    # shellcheck disable=SC2034
+    local intercept_errors max_body_size proxy_timeout local_paths_given allow_rules_given
+    # shellcheck disable=SC2034
+    vhost_option_defaults
     shift 2 2>/dev/null || true
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
         case "$arg" in
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
-            --no-websockets) no_websockets=true ;;
-            --no-access-log) access_log_mode=off ;;
-            --access-log) access_log_mode=on ;;
-            --forwarded-for)
-                forwarded_for="${1:-}"; shift 2>/dev/null || true
-                [[ "$forwarded_for" == append || "$forwarded_for" == overwrite ]] || {
-                    ui_error "--forwarded-for must be append or overwrite: ${forwarded_for}"
-                    return 2
-                }
-                ;;
+            --no-access-log|--access-log|--no-error-log|--error-log|--no-intercept-errors|--intercept-errors|--no-websockets|--websockets|--no-local-paths|--no-allow)
+                vhost_parse_common_option "$arg" ;;
+            --forwarded-for|--local-path|--allow|--max-body-size|--proxy-timeout)
+                vhost_parse_common_option "$arg" "${1:-}" || return 2
+                shift 2>/dev/null || true ;;
             --*) ui_error "Unknown option for --create: ${arg}"; return 2 ;;
             *) [[ -z "$type_arg" ]] && type_arg="$arg" || { ui_error "Too many arguments for --create."; return 2; } ;;
         esac
     done
     if [[ "$forwarded_for" == overwrite && "$type" != proxy && "$type" != node ]]; then
         ui_error "--forwarded-for overwrite only applies to proxy/node VHosts."
+        return 2
+    fi
+    if [[ -n "$local_paths" && "$type" != proxy && "$type" != node ]]; then
+        ui_error "--local-path only applies to proxy/node VHosts."
+        return 2
+    fi
+    if [[ "$type" != proxy && "$type" != node ]] && { [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]]; }; then
+        ui_error "--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets only apply to proxy/node VHosts."
         return 2
     fi
     local site_dir
@@ -186,7 +195,7 @@ vhost_create() {
         "DOMAIN=${domain}"
         "WEB_ROOT=${docroot}"
         "ACCESS_LOG=$([[ "$access_log_mode" == off ]] && printf off || printf '%s/access.log' "$log_dir")"
-        "ERROR_LOG=${log_dir}/error.log"
+        "ERROR_LOG=$([[ "$error_log_mode" == off ]] && printf off || printf '%s/error.log' "$log_dir")"
         "ACME_WEBROOT=${acme_webroot}"
         "PHP_FPM_SOCKET=${php_socket}"
         "UPSTREAM=${upstream}"
@@ -196,10 +205,7 @@ vhost_create() {
         vhost_cleanup_new_site "$site_dir"
         return 1
     }
-    main_location="$(vhost_forwarded_for_location "$main_location" "$forwarded_for")"
-    if [[ "$no_websockets" == true ]]; then
-        main_location="$(printf '%s\n' "$main_location" | grep -v -e 'proxy_set_header Upgrade' -e "proxy_set_header Connection 'upgrade';" -e 'proxy_cache_bypass')"
-    fi
+    main_location="$(vhost_apply_proxy_options "$main_location" "$upstream" "$forwarded_for" "$websockets" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$local_paths" "$allow_rules")"
     placeholders+=("MAIN_LOCATION=${main_location}")
 
     if ! temp_config="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.XXXXXX")"; then
@@ -209,7 +215,7 @@ vhost_create() {
     if ! {
         printf '# NVM type: %s\n' "$type"
         [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
-        vhost_print_option_markers "$access_log_mode" "$forwarded_for"
+        vhost_print_option_markers "$access_log_mode" "$forwarded_for" "$local_paths" "$intercept_errors" "$allow_rules" "$max_body_size" "$websockets" "$proxy_timeout" "$error_log_mode"
         stub_render "$template" "${placeholders[@]}"
     } > "$temp_config"; then
         rm -f -- "$temp_config"

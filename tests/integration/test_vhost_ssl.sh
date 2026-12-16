@@ -133,7 +133,7 @@ grep -q 'proxy_buffering off;' "$TEST_ROOT/nginx/available/proxy.example.test.co
 # Proxy with both toggles: enable-ssl preserves markers, access_log
 # off in both blocks and X-Forwarded-For overwrite.
 mkdir -p "$TEST_ROOT/certs/auth.example.test"
-vhost_create auth.example.test proxy 127.0.0.1:8787 --no-access-log --forwarded-for overwrite
+vhost_create auth.example.test proxy 127.0.0.1:8787 --no-access-log --no-error-log --forwarded-for overwrite --local-path /healthz --allow 'GET =/oauth/callback' --no-intercept-errors --max-body-size 10m --proxy-timeout 60 --no-websockets
 vhost_enable auth.example.test
 printf '%s\n' 'test certificate' > "$TEST_ROOT/certs/auth.example.test/fullchain.pem"
 printf '%s\n' 'test private key' > "$TEST_ROOT/certs/auth.example.test/privkey.pem"
@@ -148,6 +148,19 @@ grep -q 'proxy_set_header X-Forwarded-For \$remote_addr;' "$TEST_ROOT/nginx/avai
     || fail 'enable-ssl must preserve X-Forwarded-For overwrite'
 if grep -q 'proxy_add_x_forwarded_for' "$TEST_ROOT/nginx/available/auth.example.test.conf"; then
     fail 'enable-ssl must not restore X-Forwarded-For append'
+fi
+grep -q '^# NVM local-path: /healthz$' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
+    || fail 'enable-ssl must preserve the local-path marker'
+[[ "$(grep -c 'location = /healthz {' "$TEST_ROOT/nginx/available/auth.example.test.conf")" -eq 1 ]] \
+    || fail 'local-only location must render once (HTTPS block, not the redirect block)'
+for marker in '# NVM allow: GET =/oauth/callback' '# NVM intercept-errors: off' '# NVM max-body-size: 10m' '# NVM proxy-timeout: 60' '# NVM websockets: off' '# NVM error-log: off'; do
+    grep -q "^${marker}$" "$TEST_ROOT/nginx/available/auth.example.test.conf" \
+        || fail "enable-ssl must preserve marker: $marker"
+done
+grep -q 'location / { return 404; }' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
+    || fail 'enable-ssl must preserve allow main-location 404'
+if grep -q 'proxy_set_header Upgrade' "$TEST_ROOT/nginx/available/auth.example.test.conf"; then
+    fail 'enable-ssl must preserve websockets off'
 fi
 
 # Redirect VHost: TLS activation keeps the redirect target.

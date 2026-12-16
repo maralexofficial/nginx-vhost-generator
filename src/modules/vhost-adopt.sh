@@ -22,10 +22,15 @@
 # from the stubs, shows the plan and the diff, and replaces the config
 # only after explicit confirmation.
 # Usage: vhost_adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]
-#        [--no-access-log|--access-log] [--forwarded-for append|overwrite]
+#        [toggleable options: --no-access-log|--access-log
+#         --no-error-log|--error-log and proxy/node only --forwarded-for,
+#         --local-path, --allow, --intercept-errors, --max-body-size,
+#         --proxy-timeout, --websockets]
 vhost_adopt() {
     local domain='' type_arg='' extra='' force=false yes=false arg parent=''
-    local access_log_flag='' forwarded_for_flag=''
+    local access_log_mode='' error_log_mode='' forwarded_for='' local_paths=''
+    local allow_rules='' intercept_errors='' max_body_size='' proxy_timeout='' websockets=''
+    local local_paths_given=false allow_rules_given=false
     local -a positionals=()
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
@@ -33,15 +38,11 @@ vhost_adopt() {
             --force) force=true ;;
             --yes) yes=true ;;
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
-            --no-access-log) access_log_flag=off ;;
-            --access-log) access_log_flag=on ;;
-            --forwarded-for)
-                forwarded_for_flag="${1:-}"; shift 2>/dev/null || true
-                [[ "$forwarded_for_flag" == append || "$forwarded_for_flag" == overwrite ]] || {
-                    ui_error "--forwarded-for must be append or overwrite: ${forwarded_for_flag}"
-                    return 2
-                }
-                ;;
+            --no-access-log|--access-log|--no-error-log|--error-log|--no-intercept-errors|--intercept-errors|--no-websockets|--websockets|--no-local-paths|--no-allow)
+                vhost_parse_common_option "$arg" ;;
+            --forwarded-for|--local-path|--allow|--max-body-size|--proxy-timeout)
+                vhost_parse_common_option "$arg" "${1:-}" || return 2
+                shift 2>/dev/null || true ;;
             --*) ui_error "Unknown option for --adopt: ${arg}"; return 2 ;;
             *) positionals+=("$arg") ;;
         esac
@@ -163,12 +164,19 @@ vhost_adopt() {
             ;;
     esac
 
-    # Toggleable options: explicit flags win; otherwise existing
-    # access_log off / X-Forwarded-For overwrite is kept (each alone).
-    local access_log_mode="${access_log_flag:-${values[ACCESS_LOG_MODE]}}"
-    local forwarded_for="${forwarded_for_flag:-${values[FORWARDED_FOR]}}"
-    if [[ "$forwarded_for" == overwrite && "$type" != proxy && "$type" != node ]]; then
-        ui_error "--forwarded-for overwrite only applies to proxy/node VHosts."
+    # Toggleable options: explicit flags win; otherwise the existing
+    # config's settings are kept (each option independently).
+    access_log_mode="${access_log_mode:-${values[ACCESS_LOG_MODE]}}"
+    error_log_mode="${error_log_mode:-${values[ERROR_LOG_MODE]:-on}}"
+    forwarded_for="${forwarded_for:-${values[FORWARDED_FOR]}}"
+    [[ "$local_paths_given" == true ]] || local_paths="${values[LOCAL_PATHS]:-}"
+    [[ "$allow_rules_given" == true ]] || allow_rules="${values[ALLOW_RULES]:-}"
+    intercept_errors="${intercept_errors:-${values[INTERCEPT_ERRORS]:-on}}"
+    max_body_size="${max_body_size:-${values[MAX_BODY_SIZE]:-0}}"
+    proxy_timeout="${proxy_timeout:-${values[PROXY_TIMEOUT]:-3600}}"
+    websockets="${websockets:-${values[WEBSOCKETS]:-yes}}"
+    if [[ "$type" != proxy && "$type" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]]; }; then
+        ui_error "Proxy options (--forwarded-for/--local-path/--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets) only apply to proxy/node VHosts."
         return 2
     fi
 
@@ -246,7 +254,7 @@ vhost_adopt() {
         "DOMAIN=${domain}" \
         "WEB_ROOT=${std_docroot}" \
         "ACCESS_LOG=$([[ "$access_log_mode" == off ]] && printf off || printf '%s/logs/access.log' "$target_dir")" \
-        "ERROR_LOG=${target_dir}/logs/error.log" \
+        "ERROR_LOG=$([[ "$error_log_mode" == off ]] && printf off || printf '%s/logs/error.log' "$target_dir")" \
         "ACME_WEBROOT=${acme_webroot}" \
         "PHP_FPM_SOCKET=${php_socket}" \
         "UPSTREAM=${upstream}" \
@@ -255,7 +263,14 @@ vhost_adopt() {
         "SSL_CERTIFICATE_KEY=${ssl_key}" \
         "PARENT_DOMAIN=${parent}" \
         "ACCESS_LOG_MODE=${access_log_mode}" \
-        "FORWARDED_FOR=${forwarded_for}"; then
+        "FORWARDED_FOR=${forwarded_for}" \
+        "LOCAL_PATHS=${local_paths}" \
+        "ERROR_LOG_MODE=${error_log_mode}" \
+        "ALLOW_RULES=${allow_rules}" \
+        "INTERCEPT_ERRORS=${intercept_errors}" \
+        "MAX_BODY_SIZE=${max_body_size}" \
+        "PROXY_TIMEOUT=${proxy_timeout}" \
+        "WEBSOCKETS=${websockets}"; then
         rm -f -- "$candidate"
         return 1
     fi
@@ -269,7 +284,9 @@ vhost_adopt() {
         "$old_root" "$std_docroot" \
         "${values[ACME_WEBROOT]}" "$acme_webroot" \
         "${values[ACCESS_LOG]}" "$access_log_mode" "$target_dir" \
-        "${values[ERROR_LOG]}" "$forwarded_for")" || {
+        "${values[ERROR_LOG]}" "$forwarded_for" \
+        "$intercept_errors" "$max_body_size" "$proxy_timeout" \
+        "$websockets" "$error_log_mode")" || {
         rm -f -- "$candidate"
         return 1
     }
@@ -295,6 +312,12 @@ vhost_adopt() {
     ui_info "Adopt plan for ${domain}:"
     ui_info "  Type: ${type}${type_note}, TLS: $has_tls, State: $([[ "$was_enabled" == true ]] && printf 'enabled' || printf 'disabled')"
     ui_info "  Access log: $access_log_mode$([[ "$type" == proxy || "$type" == node ]] && printf ', X-Forwarded-For: %s' "$forwarded_for")"
+    [[ -z "$local_paths" ]] || ui_info "  Local-only paths: $local_paths"
+    [[ -z "$allow_rules" ]] || ui_info "  Allow rules: $allow_rules (main location returns 404)"
+    if [[ "$type" == proxy || "$type" == node ]]; then
+        ui_info "  Websockets: $websockets, Intercept errors: $intercept_errors, Max body: $max_body_size, Proxy timeout: ${proxy_timeout}s"
+    fi
+    ui_info "  Error log: $error_log_mode"
     if [[ "$site_dir" == "$target_dir" ]]; then
         ui_info "  Site directory: ${site_dir} (already standard)"
     elif [[ -d "$site_dir" ]]; then
