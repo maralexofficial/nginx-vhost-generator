@@ -105,7 +105,7 @@ nvm_installer_chmod_entrypoints "$INSTALL_DIR"
 nvm_installer_write_marker "$INSTALL_DIR" "migrate" "local" "$SOURCE_VERSION" "" ""
 nvm_installer_write_stub_manifest "$INSTALL_DIR"
 nvm_installer_install_links "$INSTALL_DIR" "$BIN_DIR"
-install -d -o root -g root -m 0700 "$CONFIG_DIR"
+nvm_installer_ensure_config_dirs "$CONFIG_DIR"
 if [[ ! -e "$CONFIG_DIR/.env" ]]; then
     install -o root -g root -m 0600 "$INSTALL_DIR/.env.example" "$CONFIG_DIR/.env"
     info "Created $CONFIG_DIR/.env from the template — edit it to set CLOUDFLARE_API_TOKEN for DNS-01 certificates."

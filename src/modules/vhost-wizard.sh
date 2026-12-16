@@ -164,22 +164,32 @@ app_wizard_create() {
         wizard_say "Invalid domain name: $domain"
     done
     wizard_say "Select VHost type:"
-    wizard_say "  1. Static"
-    wizard_say "  2. PHP-FPM"
-    wizard_say "  3. Laravel"
-    wizard_say "  4. Reverse proxy"
-    wizard_say "  5. Node.js (reverse proxy)"
-    wizard_say "  6. Redirect"
-    while true; do
-        wizard_ask "Selection [1-6]" '' || return 1
-        case "$WIZARD_ANSWER" in
-            1) type=static ;; 2) type=php ;; 3) type=laravel ;;
-            4) type=proxy ;; 5) type=node ;; 6) type=redirect ;;
-            *) wizard_say "Please select 1-6."; continue ;;
-        esac
-        break
+    local -a wizard_types=()
+    local wizard_index=0 wizard_name wizard_error based_on extra_kind stub_custom=false
+    while IFS= read -r wizard_name; do
+        wizard_index=$((wizard_index + 1)); wizard_types+=("$wizard_name")
+        wizard_say "  ${wizard_index}. ${wizard_name} ($(stub_builtin_description "$wizard_name"))"
+    done < <(stub_builtin_types)
+    custom_stub_discover
+    for wizard_name in "${CUSTOM_STUB_VALID[@]}"; do
+        custom_stub_load "$wizard_name" || continue
+        wizard_index=$((wizard_index + 1)); wizard_types+=("$wizard_name")
+        wizard_say "  ${wizard_index}. ${wizard_name} (${STUB_DESCRIPTION}; custom, based on ${STUB_BASED_ON})"
     done
-    case "$type" in
+    for wizard_error in "${CUSTOM_STUB_ERRORS[@]}"; do
+        wizard_say "  Invalid custom stub: ${wizard_error}"
+    done
+    while true; do
+        wizard_ask "Selection [1-${wizard_index}]" '' || return 1
+        if [[ "$WIZARD_ANSWER" =~ ^[0-9]+$ && "$WIZARD_ANSWER" -ge 1 && "$WIZARD_ANSWER" -le "$wizard_index" ]]; then
+            type="${wizard_types[$((WIZARD_ANSWER - 1))]}"
+            break
+        fi
+        wizard_say "Please select 1-${wizard_index}."
+    done
+    vhost_stub_resolve "$type" || return 1
+    based_on="$STUB_BASED_ON"; extra_kind="$STUB_EXTRA"; stub_custom="$STUB_CUSTOM"
+    case "$based_on" in
         proxy|node)
             wizard_ask "Upstream host" "127.0.0.1" || return 1
             host="$WIZARD_ANSWER"
@@ -278,7 +288,7 @@ app_wizard_create() {
         www_mode="$WIZARD_ANSWER"
         case "$www_mode" in none|alias|to-www|to-apex) break ;; *) wizard_say "Mode must be none, alias, to-www or to-apex." ;; esac
     done
-    if [[ "$type" == static || "$type" == php || "$type" == laravel ]]; then
+    if [[ "$based_on" == static || "$based_on" == php || "$based_on" == laravel ]]; then
         wizard_ask "Index files, space-separated (empty for stub default)" '' || return 1
         index_files="$WIZARD_ANSWER"
         wizard_ask "Root return code (empty for normal serving, e.g. 404)" '' || return 1
@@ -334,15 +344,15 @@ app_wizard_create() {
     wizard_say ""
     wizard_say "Summary:"
     wizard_say "  Domain:     $domain"
-    wizard_say "  Type:       $type"
+    wizard_say "  Type:       $type$([[ "$stub_custom" == true ]] && printf ' (custom stub, based on %s, extra: %s)' "$based_on" "$extra_kind")"
     [[ -n "$extra" ]] && wizard_say "  Extra:      $extra"
-    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Websockets: $websockets"
+    [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  Websockets: $websockets"
     wizard_say "  Access log: $access_log_mode"
     wizard_say "  Error log:  $error_log_mode"
-    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  X-Forwarded-For: $forwarded_for"
-    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Local paths: ${local_paths:-none}"
-    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Allow rules: ${allow_rules:-none}"
-    [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Intercept:  $intercept_errors, Max body: $max_body_size, Timeout: ${proxy_timeout}s"
+    [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  X-Forwarded-For: $forwarded_for"
+    [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  Local paths: ${local_paths:-none}"
+    [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  Allow rules: ${allow_rules:-none}"
+    [[ "$based_on" == proxy || "$based_on" == node ]] && wizard_say "  Intercept:  $intercept_errors, Max body: $max_body_size, Timeout: ${proxy_timeout}s"
     wizard_say "  WWW mode:   $www_mode"
     [[ -n "$index_files" ]] && wizard_say "  Index:      $index_files"
     [[ -n "$root_return" ]] && wizard_say "  Root return: $root_return"

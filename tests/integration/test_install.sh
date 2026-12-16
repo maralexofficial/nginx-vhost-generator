@@ -68,6 +68,10 @@ grep -q 'static.http.stub' "$INSTALL_DIR/.stub-manifest" || fail "stub manifest 
 [[ "$(stat -c '%a' "$CONFIG_DIR")" == 700 ]] || fail "config directory should be 0700"
 [[ -f "$CONFIG_DIR/.env" ]] || fail ".env should be created from the template"
 [[ "$(stat -c '%a' "$CONFIG_DIR/.env")" == 600 ]] || fail ".env should be 0600"
+[[ -d "$CONFIG_DIR/stubs/locations" ]] || fail "installer should create the custom stubs directory"
+[[ "$(stat -c '%a' "$CONFIG_DIR/stubs")" == 700 ]] || fail "custom stubs directory should be 0700"
+env -u NVM_STUBS_DIR "$BIN_DIR/nginx-vhost-generator" --list-stubs >/dev/null \
+    || fail "installed CLI --list-stubs should work"
 [[ -f "$LOGROTATE_CONFIG" ]] || fail "install.sh should ensure the logrotate rule"
 "$BIN_DIR/nginx-vhost-generator" --version | grep -q "^Nginx VHost Manager $CURRENT_VERSION$" || fail "installed CLI --version via symlink should work"
 "$BIN_DIR/nginx-vhost-generator" --list >/dev/null || fail "installed CLI --list should work"
@@ -181,6 +185,10 @@ update_output="$(bash "$ROOT_DIR/update.sh")" || fail "update.sh should succeed 
 printf '%s\n' "$update_output" | grep -q 'already up to date' || fail "update.sh should report up to date, got: $update_output"
 
 # --- 3. update.sh: upgrade to next minor, stub preservation --------
+# A custom stub in the configuration tree must survive the update
+# byte-identical (updates never overwrite custom stubs).
+printf '%s\n' '# operator custom stub, do not touch' > "$CONFIG_DIR/stubs/keep.http.stub"
+custom_stub_sum="$(sha256sum -- "$CONFIG_DIR/stubs/keep.http.stub" | awk '{print $1}')"
 # Locally edit an installed stub, and ship a different change for the
 # same stub plus a change for an untouched stub in the next source.
 printf '%s\n' '# local customization' >> "$INSTALL_DIR/src/templates/static.http.stub"
@@ -201,6 +209,8 @@ grep -q 'local customization' "$INSTALL_DIR/src/templates/static.http.stub" || f
 [[ -f "$INSTALL_DIR/src/templates/static.http.stub.new" ]] || fail "the new version of an edited stub must be installed as .stub.new"
 grep -q 'upstream change in next version' "$INSTALL_DIR/src/templates/static.http.stub.new" || fail ".stub.new should contain the new stub version"
 grep -q 'upstream change in next version' "$INSTALL_DIR/src/templates/proxy.http.stub" || fail "an untouched stub must be replaced by the new version"
+[[ "$(sha256sum -- "$CONFIG_DIR/stubs/keep.http.stub" | awk '{print $1}')" == "$custom_stub_sum" ]] \
+    || fail "update.sh must never overwrite custom stubs"
 "$BIN_DIR/nginx-vhost-generator" --version | grep -q "^Nginx VHost Manager $NEXT_VERSION$" || fail "updated CLI --version should report $NEXT_VERSION"
 
 # Downgrade is refused, then allowed explicitly.

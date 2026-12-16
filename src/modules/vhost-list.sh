@@ -87,8 +87,18 @@ vhost_show() {
         return 1
     }
 
+    local based_on="$type"
     printf '%-17s %s\n' 'Domain:' "$domain"
     printf '%-17s %s\n' 'Type:' "$type"
+    if stub_is_builtin "$type"; then
+        printf '%-17s %s\n' 'Stub:' 'builtin'
+    elif vhost_stub_resolve "$type" 2>/dev/null; then
+        based_on="$STUB_BASED_ON"
+        printf '%-17s %s\n' 'Stub:' "custom (based on ${based_on}, extra: ${STUB_EXTRA})"
+        printf '%-17s %s\n' 'Description:' "$STUB_DESCRIPTION"
+    else
+        printf '%-17s %s\n' 'Stub:' "custom (missing or invalid in $(custom_stubs_dir); see --list-stubs)"
+    fi
     printf '%-17s %s\n' 'Configuration:' "$config_file"
     if vhost_is_enabled "$domain"; then
         printf '%-17s %s\n' 'State:' 'enabled'
@@ -99,7 +109,7 @@ vhost_show() {
     printf '%-17s %s\n' 'Document root:' "$docroot"
     access_log="$(config_directive_value "$config_file" access_log)" || access_log='-'
     printf '%-17s %s\n' 'Access log:' "$access_log"
-    if [[ "$type" == proxy || "$type" == node ]]; then
+    if [[ "$based_on" == proxy || "$based_on" == node ]]; then
         if grep -q -E '^# NVM forwarded-for: overwrite$' "$config_file"; then
             printf '%-17s %s\n' 'X-Forwarded-For:' 'overwrite'
         else
@@ -137,7 +147,7 @@ vhost_show() {
     printf '%-17s %s\n' 'Deny sensitive:' "$(grep -q '^# NVM deny-sensitive: on$' "$config_file" && printf on || printf off)"
     value="$(grep -m1 -E '^# NVM deny-hidden: ' "$config_file" | sed -E 's/^# NVM deny-hidden: //' || true)"
     if [[ -z "$value" ]]; then
-        case "$type" in
+        case "$based_on" in
             static|php|laravel) value='on (stub default)' ;;
             *) value='off' ;;
         esac
@@ -149,7 +159,7 @@ vhost_show() {
     value="$(grep -m1 -E '^# NVM error-root: ' "$config_file" | sed -E 's/^# NVM error-root: //' || true)"
     printf '%-17s %s\n' 'Error root:' "${value:-site root}"
     printf '%-17s %s\n' 'Error snippet:' "$(grep -q '^# NVM error-snippet: off$' "$config_file" && printf off || printf on)"
-    case "$type" in
+    case "$based_on" in
         proxy|node)
             value="$(config_directive_value "$config_file" proxy_pass)" || value='-'
             value="${value#http://}"

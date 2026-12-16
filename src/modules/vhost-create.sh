@@ -5,12 +5,12 @@
 # redirect VHosts serve nothing, so their document root is the site
 # directory itself (it only holds logs/).
 vhost_docroot_for_type() {
-    local site_dir="$1" type="$2"
-    case "$type" in
+    local site_dir="$1" type="$2" based_on
+    based_on="$(vhost_effective_type "$type")" || return 1
+    case "$based_on" in
         laravel) printf '%s/htmldocs/public' "$site_dir" ;;
         static|php) printf '%s/htmldocs' "$site_dir" ;;
         proxy|node|redirect) printf '%s' "$site_dir" ;;
-        *) ui_error "Unsupported VHost type: $type"; return 1 ;;
     esac
 }
 
@@ -53,23 +53,28 @@ vhost_create() {
             *) [[ -z "$type_arg" ]] && type_arg="$arg" || { ui_error "Too many arguments for --create."; return 2; } ;;
         esac
     done
-    if [[ "$forwarded_for" == overwrite && "$type" != proxy && "$type" != node ]]; then
+    # Custom stub types follow their based-on builtin for every
+    # generic behaviour; the marker keeps the custom name.
+    local based_on extra_kind stub_custom
+    vhost_stub_resolve "$type" || return 1
+    based_on="$STUB_BASED_ON"; extra_kind="$STUB_EXTRA"; stub_custom="$STUB_CUSTOM"
+    if [[ "$forwarded_for" == overwrite && "$based_on" != proxy && "$based_on" != node ]]; then
         ui_error "--forwarded-for overwrite only applies to proxy/node VHosts."
         return 2
     fi
-    if [[ -n "$local_paths" && "$type" != proxy && "$type" != node ]]; then
+    if [[ -n "$local_paths" && "$based_on" != proxy && "$based_on" != node ]]; then
         ui_error "--local-path only applies to proxy/node VHosts."
         return 2
     fi
-    if [[ "$type" != proxy && "$type" != node ]] && { [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]] || [[ "$proxy_cache_mode" == off ]]; }; then
+    if [[ "$based_on" != proxy && "$based_on" != node ]] && { [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]] || [[ "$proxy_cache_mode" == off ]]; }; then
         ui_error "--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets only apply to proxy/node VHosts."
         return 2
     fi
-    if [[ -n "$root_return" && "$type" != static && "$type" != php && "$type" != laravel ]]; then
+    if [[ -n "$root_return" && "$based_on" != static && "$based_on" != php && "$based_on" != laravel ]]; then
         ui_error "--root-return only applies to static/php/laravel VHosts."
         return 2
     fi
-    if [[ -n "$index_files" && "$type" != static && "$type" != php && "$type" != laravel ]]; then
+    if [[ -n "$index_files" && "$based_on" != static && "$based_on" != php && "$based_on" != laravel ]]; then
         ui_error "--index only applies to static/php/laravel VHosts."
         return 2
     fi
@@ -89,10 +94,15 @@ vhost_create() {
     validate_domain "$domain" || { ui_error "Invalid domain name: ${domain}"; return 1; }
     template="$(vhost_template_path "$type")" || return 1
     location_template="$(vhost_location_template_path "$type")" || return 1
-    case "$type" in
-        static) ;;
-        php|laravel) php_socket="$type_arg" ;;
-        proxy|node)
+    case "$extra_kind" in
+        none)
+            if [[ "$stub_custom" == true && -n "$type_arg" ]]; then
+                ui_error "Custom stub '${type}' takes no EXTRA argument (extra: none)."
+                return 2
+            fi
+            ;;
+        socket) php_socket="$type_arg" ;;
+        upstream)
             upstream="$type_arg"
             [[ -n "$upstream" ]] || { ui_error "Upstream host:port is required for ${type} VHosts."; return 1; }
             validate_upstream "$upstream" || { ui_error "Upstream must be host:port (port 1-65535): ${upstream}"; return 1; }
@@ -102,10 +112,6 @@ vhost_create() {
             [[ -n "$redirect_target" ]] || { ui_error "Redirect target URL is required for redirect VHosts."; return 1; }
             validate_redirect_target "$redirect_target" || { ui_error "Redirect target must be an http(s) URL: ${redirect_target}"; return 1; }
             ;;
-        *)
-            ui_error "Unsupported VHost type: $type"
-            return 1
-            ;;
     esac
     [[ -f "$template" ]] || { ui_error "Template not found: ${template}"; return 1; }
     [[ -f "$location_template" ]] || { ui_error "Template not found: ${location_template}"; return 1; }
@@ -113,7 +119,7 @@ vhost_create() {
     [[ ! -e "$config_file" && ! -L "$config_file" ]] || { ui_error "Nginx configuration already exists: ${config_file}"; return 1; }
     [[ ! -e "$enabled_link" && ! -L "$enabled_link" ]] || { ui_error "Enabled configuration already exists: ${enabled_link}"; return 1; }
 
-    if [[ "$type" == php || "$type" == laravel ]]; then
+    if [[ "$extra_kind" == socket ]]; then
         if [[ -z "$php_socket" ]]; then
             if [[ -n "$DEFAULT_PHP_FPM_SOCKET" ]]; then
                 php_socket="$DEFAULT_PHP_FPM_SOCKET"
@@ -161,7 +167,7 @@ vhost_create() {
         ui_error "Unable to create web directory: ${site_dir}"
         return 1
     fi
-    case "$type" in
+    case "$based_on" in
         proxy|node|redirect)
             # Proxy-only VHosts have logs/ only (node1 standard).
             if ! mkdir -m 0755 -- "$log_dir"; then
@@ -265,9 +271,13 @@ vhost_create() {
         ui_warning "Could not configure log rotation for ${domain}; the VHost was still created."
     fi
 
-    ui_success "Created ${type} VHost for ${domain}."
+    if [[ "$stub_custom" == true ]]; then
+        ui_success "Created ${type} VHost for ${domain} (custom stub, based on ${based_on})."
+    else
+        ui_success "Created ${type} VHost for ${domain}."
+    fi
     ui_info "Document root: ${docroot}"
-    case "$type" in
+    case "$based_on" in
         static|php|laravel) ui_info "Private files: ${private_dir} (not exposed by the generated configuration)" ;;
     esac
     ui_info "Configuration: ${config_file} (created disabled)"

@@ -26,28 +26,24 @@ stub_render() {
     printf '%s\n' "$content"
 }
 
-# Resolves the HTTP stub for a VHost type.
+# Resolves the HTTP stub for a VHost type (builtin or custom stub;
+# custom stubs are validated at load, see custom-stubs.sh).
 vhost_template_path() {
-    case "$1" in
-        static|php|laravel|proxy|node|redirect) printf '%s/src/templates/%s.http.stub' "$APP_ROOT" "$1" ;;
-        *) ui_error "Unsupported VHost type: $1"; return 1 ;;
-    esac
+    vhost_stub_resolve "$1" || return 1
+    printf '%s' "$STUB_HTTP"
 }
 
 # Resolves the HTTPS stub for a VHost type.
 vhost_https_template_path() {
-    case "$1" in
-        static|php|laravel|proxy|node|redirect) printf '%s/src/templates/%s.https.stub' "$APP_ROOT" "$1" ;;
-        *) ui_error "Unsupported VHost type: $1"; return 1 ;;
-    esac
+    vhost_stub_resolve "$1" || return 1
+    printf '%s' "$STUB_HTTPS"
 }
 
-# Resolves the `location /` fragment for a VHost type.
+# Resolves the `location /` fragment for a VHost type. A custom stub
+# without its own location fragment uses the based-on builtin one.
 vhost_location_template_path() {
-    case "$1" in
-        static|php|laravel|proxy|node|redirect) printf '%s/src/templates/locations/%s.stub' "$APP_ROOT" "$1" ;;
-        *) ui_error "Unsupported VHost type: $1"; return 1 ;;
-    esac
+    vhost_stub_resolve "$1" || return 1
+    printf '%s' "$STUB_LOCATION"
 }
 
 # Shared fragment: the `location /` block that redirects HTTP to HTTPS.
@@ -312,7 +308,7 @@ vhost_local_paths_from_markers() {
 # Reads the VHost type from the `# NVM type:` marker of a generated config.
 vhost_type_from_config() {
     local config_file="$1" type
-    type="$(grep -m1 -E '^# NVM type: [a-z]+$' "$config_file" | sed -E 's/^# NVM type: //')" || return 1
+    type="$(grep -m1 -E '^# NVM type: [a-z][a-z0-9-]*$' "$config_file" | sed -E 's/^# NVM type: //')" || return 1
     [[ -n "$type" ]] || return 1
     printf '%s' "$type"
 }

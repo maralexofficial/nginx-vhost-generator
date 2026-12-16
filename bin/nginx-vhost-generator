@@ -31,6 +31,10 @@ main() {
             [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
             vhost_list
             ;;
+        --list-stubs)
+            [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
+            vhost_list_stubs
+            ;;
         --show)
             [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }
             vhost_show "$2"

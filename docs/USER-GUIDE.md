@@ -35,7 +35,8 @@ installed copies) to change the house style for all future VHosts.
 
 Canonical paths: program `/opt/nginx-vhost-generator`, CLI
 `/usr/local/bin/nginx-vhost-generator`, config
-`/etc/nginx-vhost-generator`, VHosts
+`/etc/nginx-vhost-generator` (custom stubs in
+`/etc/nginx-vhost-generator/stubs/`), VHosts
 `/etc/nginx/sites-available/<domain>.conf` (+ `sites-enabled`
 symlink), sites `/var/www/<domain_underscored>/{files,htmldocs,logs}`
 (proxy-only: `logs/` only), nested subdomains under
@@ -59,6 +60,47 @@ sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:9000 \
 Types: `static`, `php`, `laravel` (document root `htmldocs/public`),
 `proxy`, `node` (upstream `host:port`), `redirect` (target URL, path
 preserved). All options are listed in [OPTIONS.md](OPTIONS.md).
+
+## Custom stub types
+
+Your own VHost type is two files in the configuration directory
+(created by the installer, never overwritten by updates), plus an
+optional location fragment:
+
+```text
+/etc/nginx-vhost-generator/stubs/myapp.http.stub
+/etc/nginx-vhost-generator/stubs/myapp.https.stub
+/etc/nginx-vhost-generator/stubs/locations/myapp.stub   (optional)
+```
+
+The HTTP stub carries a metadata header; `based-on` picks the
+builtin type whose layout, document root, options and wizard
+prompts the custom type follows, and `extra` is the positional
+argument (`none|upstream|socket|redirect`, matching based-on):
+
+```nginx
+# NVM stub: myapp
+# NVM description: My application proxy
+# NVM extra: upstream
+# NVM based-on: proxy
+```
+
+Copy a builtin stub from `/opt/nginx-vhost-generator/src/templates/`
+as the starting point, adjust it, then check and use it:
+
+```bash
+sudo nginx-vhost-generator --list-stubs
+sudo nginx-vhost-generator --create app.example.com myapp 127.0.0.1:9000 --yes
+```
+
+`--list-stubs` shows builtin and custom types and reports invalid
+custom stubs with their error (bad name, builtin collision, symlink,
+missing HTTPS stub, metadata or placeholder violations — only the
+documented placeholders are allowed). Custom types work with
+`--create`, the wizard (listed dynamically), `--adopt DOMAIN myapp`,
+`--regenerate`, `--enable-ssl`, `--show` and `--delete`; the config
+marker keeps the custom name (`# NVM type: myapp`). Full rules and a
+complete example: [OPTIONS.md](OPTIONS.md#custom-stub-types).
 
 ## TLS
 
@@ -114,6 +156,11 @@ complete example: [OPTIONS.md](OPTIONS.md).
   `--check-renewal` already passes `--no-random-sleep-on-renew`.
 - **Adopt refuses directives:** they are not representable yet; read
   the diff, use the matching option, or `--force` to drop them.
+- **Custom stub not listed / invalid:** run `--list-stubs`; it names
+  the exact problem (name, metadata header, missing HTTPS stub,
+  symlink, disallowed placeholder). Fix the file in
+  `/etc/nginx-vhost-generator/stubs/` — no restart needed, stubs are
+  read on every run.
 - **500 after adopting a Laravel app:** check ownership/permissions
   of `storage/` and clear `bootstrap/cache` (adopt does both
   conservatively); confirm the root points at `htmldocs/public`.

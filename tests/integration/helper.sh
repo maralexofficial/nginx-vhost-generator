@@ -39,6 +39,8 @@ test_export_sandbox_env() {
     export CERTBOT_LIVE_DIR="$TEST_ROOT/certs"
     export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
     export BACKUP_ROOT="$TEST_ROOT/backups"
+    export NVM_STUBS_DIR="$TEST_ROOT/etc/nginx-vhost-generator/stubs"
+    mkdir -p "$NVM_STUBS_DIR/locations"
     WEB_OWNER="$(id -un)"
     export WEB_OWNER
     WEB_GROUP="$(id -gn)"

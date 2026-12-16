@@ -10,6 +10,8 @@ source "${CORE_DIR}/helpers.sh"
 source "${CORE_DIR}/ui.sh"
 # shellcheck source=stubs.sh
 source "${CORE_DIR}/stubs.sh"
+# shellcheck source=custom-stubs.sh
+source "${CORE_DIR}/custom-stubs.sh"
 # shellcheck source=../modules/certbot.sh
 source "${APP_ROOT}/src/modules/certbot.sh"
 # shellcheck source=../modules/certbot-issue.sh
@@ -71,6 +73,7 @@ app_print_help() {
         "      [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
+        "  nginx-vhost-generator --list-stubs" \
         "  nginx-vhost-generator --list" \
         "  nginx-vhost-generator --show DOMAIN" \
         "  nginx-vhost-generator --ensure-logrotate" \
@@ -91,9 +94,14 @@ app_print_help() {
         "      [--error-root PATH] [--error-snippet on|off]" \
         "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
-        "Types: static, php, laravel, proxy, node, redirect" "Methods: http, cloudflare" "" \
+        "Types: static, php, laravel, proxy, node, redirect, plus custom" \
+        "       stub types from /etc/nginx-vhost-generator/stubs (see --list-stubs)" \
+        "Methods: http, cloudflare" "" \
         "EXTRA: PHP-FPM socket (php/laravel), upstream host:port (proxy/node)," \
-        "       redirect target URL (redirect)" \
+        "       redirect target URL (redirect); custom types follow their" \
+        "       '# NVM extra:' metadata (none|upstream|socket|redirect)" \
+        "--list-stubs: builtin + custom stub types; invalid custom stubs" \
+        "       are listed with their error and the command exits non-zero" \
         "--no-access-log: render 'access_log off;' (toggle back with --access-log);" \
         "       recorded in a marker, preserved by --regenerate/--enable-ssl" \
         "--forwarded-for overwrite: proxy/node only; X-Forwarded-For is set to" \
@@ -147,50 +155,64 @@ app_prompt_domain() {
 # Shared type/extra prompt for create and adopt. $1 = create|adopt.
 # Sets APP_PROMPT_TYPE and APP_PROMPT_EXTRA; returns 1 on bad input.
 app_prompt_type_extra() {
-    local mode="$1" selection
+    local mode="$1" selection index=0 name error
+    local -a types=()
     APP_PROMPT_TYPE=''; APP_PROMPT_EXTRA=''
     if [[ "$mode" == adopt ]]; then
         printf '\n%s\n' "Select VHost type (0 = auto-detect from the existing config):" "  0. Auto-detect"
     else
         printf '\n%s\n' "Select VHost type:"
     fi
-    printf '%s\n' "  1. Static" "  2. PHP-FPM" "  3. Laravel" "  4. Reverse proxy" "  5. Node.js (reverse proxy)" "  6. Redirect"
+    while IFS= read -r name; do
+        index=$((index + 1)); types+=("$name")
+        printf '  %d. %s (%s)\n' "$index" "$name" "$(stub_builtin_description "$name")"
+    done < <(stub_builtin_types)
+    custom_stub_discover
+    for name in "${CUSTOM_STUB_VALID[@]}"; do
+        custom_stub_load "$name" || continue
+        index=$((index + 1)); types+=("$name")
+        printf '  %d. %s (%s; custom, based on %s)\n' "$index" "$name" "$STUB_DESCRIPTION" "$STUB_BASED_ON"
+    done
+    for error in "${CUSTOM_STUB_ERRORS[@]}"; do
+        ui_warning "Invalid custom stub: ${error}"
+    done
     if [[ "$mode" == adopt ]]; then
-        read -r -p "Selection [0-6]: " selection
+        read -r -p "Selection [0-${index}]: " selection
     else
-        read -r -p "Selection [1-6]: " selection
+        read -r -p "Selection [1-${index}]: " selection
     fi
-    case "$selection" in
-        0) [[ "$mode" == adopt ]] || { ui_error "Invalid VHost type selection."; return 1; } ;;
-        1) APP_PROMPT_TYPE=static ;;
-        2) APP_PROMPT_TYPE=php ;;
-        3) APP_PROMPT_TYPE=laravel ;;
-        4) APP_PROMPT_TYPE=proxy ;;
-        5) APP_PROMPT_TYPE=node ;;
-        6) APP_PROMPT_TYPE=redirect ;;
-        *) ui_error "Invalid VHost type selection."; return 1 ;;
-    esac
+    if [[ "$selection" == 0 && "$mode" == adopt ]]; then
+        APP_PROMPT_TYPE=''
+    elif [[ "$selection" =~ ^[0-9]+$ && "$selection" -ge 1 && "$selection" -le "$index" ]]; then
+        APP_PROMPT_TYPE="${types[$((selection - 1))]}"
+    else
+        ui_error "Invalid VHost type selection."
+        return 1
+    fi
+    [[ -n "$APP_PROMPT_TYPE" ]] || return 0
+    vhost_stub_resolve "$APP_PROMPT_TYPE" || return 1
     local suffix=''
     [[ "$mode" == adopt ]] && suffix=' (empty = use the one from the config)'
-    if [[ "$APP_PROMPT_TYPE" == php || "$APP_PROMPT_TYPE" == laravel ]]; then
-        if [[ "$mode" == adopt ]]; then
-            read -r -p "PHP-FPM socket${suffix}: " APP_PROMPT_EXTRA
-        else
-            read -r -p "PHP-FPM socket (e.g. /run/php/php8.4-fpm.sock, empty for default): " APP_PROMPT_EXTRA
-        fi
-    elif [[ "$APP_PROMPT_TYPE" == proxy || "$APP_PROMPT_TYPE" == node ]]; then
-        if [[ "$mode" == adopt ]]; then
-            read -r -p "Upstream host:port${suffix}: " APP_PROMPT_EXTRA
-        else
-            read -r -p "Upstream host:port (e.g. 127.0.0.1:9000): " APP_PROMPT_EXTRA
-        fi
-    elif [[ "$APP_PROMPT_TYPE" == redirect ]]; then
-        if [[ "$mode" == adopt ]]; then
-            read -r -p "Redirect target URL${suffix}: " APP_PROMPT_EXTRA
-        else
-            read -r -p "Redirect target URL (e.g. https://example.org/): " APP_PROMPT_EXTRA
-        fi
-    fi
+    case "$STUB_EXTRA" in
+        socket)
+            if [[ "$mode" == adopt ]]; then
+                read -r -p "PHP-FPM socket${suffix}: " APP_PROMPT_EXTRA
+            else
+                read -r -p "PHP-FPM socket (e.g. /run/php/php8.4-fpm.sock, empty for default): " APP_PROMPT_EXTRA
+            fi ;;
+        upstream)
+            if [[ "$mode" == adopt ]]; then
+                read -r -p "Upstream host:port${suffix}: " APP_PROMPT_EXTRA
+            else
+                read -r -p "Upstream host:port (e.g. 127.0.0.1:9000): " APP_PROMPT_EXTRA
+            fi ;;
+        redirect)
+            if [[ "$mode" == adopt ]]; then
+                read -r -p "Redirect target URL${suffix}: " APP_PROMPT_EXTRA
+            else
+                read -r -p "Redirect target URL (e.g. https://example.org/): " APP_PROMPT_EXTRA
+            fi ;;
+    esac
 }
 
 app_prompt_create() {

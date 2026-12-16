@@ -164,6 +164,11 @@ nvm_installer_source_modules "$SOURCE_ROOT"
 dependencies_require_nginx || exit 1
 dependencies_require_logrotate || exit 1
 
+# Custom stubs live in the configuration tree and are never touched
+# by an update; only make sure the directory exists (older installs
+# predate it). A symlinked stubs directory aborts before any write.
+nvm_installer_ensure_config_dirs "$CONFIG_DIR"
+
 # Back up the previous installation first (tarball without backup/
 # itself, plus the small files for quick reference).
 BACKUP_DIR="$INSTALL_DIR/backup/$(date +%Y%m%d-%H%M%S)"
@@ -226,7 +231,6 @@ nvm_installer_chmod_entrypoints "$INSTALL_DIR"
 nvm_installer_write_marker "$INSTALL_DIR" "system" "$SOURCE_CHANNEL" "$NEW_VERSION" "$SOURCE_TAG" "$SOURCE_REF" "$SOURCE_COMMIT"
 nvm_installer_write_stub_manifest "$INSTALL_DIR"
 nvm_installer_install_links "$INSTALL_DIR" "$BIN_DIR"
-install -d -o root -g root -m 0700 "$CONFIG_DIR"
 
 nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"
 

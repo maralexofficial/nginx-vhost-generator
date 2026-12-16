@@ -30,6 +30,8 @@ nvm_installer_require_source_files() {
         src/core/config.sh \
         src/core/helpers.sh \
         src/core/ui.sh \
+        src/core/stubs.sh \
+        src/core/custom-stubs.sh \
         src/modules/dependencies.sh \
         src/modules/logrotate.sh; do
         [[ -f "$source_root/$required" ]] \
@@ -135,6 +137,24 @@ nvm_installer_write_stub_manifest() {
         cd -- "$1/src/templates" || fail "Installed templates directory is missing."
         find . -name '*.stub' -type f | sort | xargs sha256sum > "$1/.stub-manifest"
     )
+}
+
+# nvm_installer_ensure_config_dirs CONFIG_DIR
+# Creates the configuration directory and the custom-stubs directory
+# inside it (stubs/ + stubs/locations/). Existing content is never
+# touched: custom stubs survive every update byte-identical because
+# they live in the configuration tree, not the program tree.
+# Symlinks or plain files in their place are refused.
+nvm_installer_ensure_config_dirs() {
+    local config_dir="$1" dir
+    for dir in "$config_dir" "$config_dir/stubs" "$config_dir/stubs/locations"; do
+        [[ ! -L "$dir" ]] || fail "Refusing a symlinked configuration directory: $dir"
+        if [[ -e "$dir" && ! -d "$dir" ]]; then
+            fail "Configuration path exists but is not a directory: $dir"
+        fi
+    done
+    install -d -o root -g root -m 0700 "$config_dir"
+    install -d -o root -g root -m 0700 "$config_dir/stubs" "$config_dir/stubs/locations"
 }
 
 # nvm_installer_install_links INSTALL_DIR BIN_DIR

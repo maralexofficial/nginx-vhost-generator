@@ -26,3 +26,7 @@ readonly DEFAULT_PHP_FPM_SOCKET="${PHP_FPM_SOCKET:-/run/php/php8.4-fpm.sock}"
 readonly DEFAULT_CERTBOT_WEBROOT="${DEFAULT_WEB_ROOT}/letsencrypt"
 readonly DEFAULT_LOGROTATE_CONFIG="${LOGROTATE_CONFIG:-/etc/logrotate.d/nginx-vhosts}"
 readonly DEFAULT_BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/nginx-vhost-generator}"
+# Custom stubs live in the configuration directory (not the program
+# tree), so updates never overwrite them. NVM_STUBS_DIR overrides the
+# directory, NVM_CONFIG_DIR relocates the whole configuration tree.
+readonly DEFAULT_CUSTOM_STUBS_DIR="${NVM_STUBS_DIR:-${NVM_CONFIG_DIR:-/etc/nginx-vhost-generator}/stubs}"

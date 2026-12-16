@@ -15,6 +15,7 @@ Defaults need no marker.
 | `--create DOMAIN TYPE [EXTRA] [options]` | Create a VHost |
 | `--enable DOMAIN` / `--disable DOMAIN` | Enable/disable (symlink) |
 | `--list` / `--show DOMAIN` | List/inspect VHosts (read-only) |
+| `--list-stubs` | List builtin + custom stub types (invalid custom stubs with their error; exit non-zero) |
 | `--adopt DOMAIN [TYPE [EXTRA]] [options]` | Take over a hand-written VHost |
 | `--regenerate [DOMAIN\|--all]` | Re-render from stubs + markers |
 | `--delete DOMAIN` | Delete with backup (soft, restorable) |
@@ -25,7 +26,87 @@ Defaults need no marker.
 
 Types: `static`, `php`, `laravel` (root `htmldocs/public`), `proxy`,
 `node` (EXTRA = upstream `host:port`), `redirect` (EXTRA = target URL).
-php/laravel EXTRA is the PHP-FPM socket.
+php/laravel EXTRA is the PHP-FPM socket. Custom stub types (below)
+work everywhere a builtin type does.
+
+## Custom stub types
+
+Drop your own type into the configuration directory — updates never
+overwrite it, because it does not live in the program tree:
+
+```text
+/etc/nginx-vhost-generator/stubs/<name>.http.stub      (required)
+/etc/nginx-vhost-generator/stubs/<name>.https.stub     (required)
+/etc/nginx-vhost-generator/stubs/locations/<name>.stub (optional)
+```
+
+Without a location fragment, the based-on builtin `location /`
+fragment is used. The HTTP stub starts with a metadata header (the
+HTTPS stub may repeat it identically or omit it):
+
+```nginx
+# NVM stub: myapp
+# NVM description: My application proxy
+# NVM extra: upstream
+# NVM based-on: proxy
+server {
+    listen 80;
+    server_name @@DOMAIN@@;
+    root @@WEB_ROOT@@;
+    access_log @@ACCESS_LOG@@;
+    error_log @@ERROR_LOG@@;
+    location ^~ /.well-known/acme-challenge/ {
+        root @@ACME_WEBROOT@@;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+@@MAIN_LOCATION@@
+}
+```
+
+- `based-on` (a builtin type) selects every generic behaviour: site
+  layout, document root, which options apply (proxy options only for
+  based-on `proxy`/`node`, `--index`/`--root-return` only for
+  based-on `static`/`php`/`laravel`), wizard prompts and adopt
+  detection. All options in this reference work for custom types
+  exactly as for their based-on builtin.
+- `extra` is the positional argument of `--create`/`--adopt` and
+  must match based-on: `static`→`none`, `php`/`laravel`→`socket`
+  (PHP-FPM socket), `proxy`/`node`→`upstream` (`host:port`),
+  `redirect`→`redirect` (target URL). `extra: none` refuses an
+  EXTRA argument.
+- Names must match `^[a-z][a-z0-9-]*$` (max 32 chars) and must not
+  collide with a builtin type. Symlinks, a symlinked stubs
+  directory and path traversal are refused.
+- Placeholders are allowlisted at load: `@@DOMAIN@@`, `@@WEB_ROOT@@`,
+  `@@ACCESS_LOG@@`, `@@ERROR_LOG@@`, `@@ACME_WEBROOT@@`,
+  `@@PHP_FPM_SOCKET@@`, `@@UPSTREAM@@`, `@@REDIRECT_TARGET@@` anywhere;
+  `@@MAIN_LOCATION@@` only in the HTTP/HTTPS stubs (required there,
+  together with domain/root/log/ACME placeholders);
+  `@@SSL_CERTIFICATE@@`/`@@SSL_CERTIFICATE_KEY@@` only in the HTTPS
+  stub (required there, with `listen 443 ssl;`). Internal option
+  placeholders are not available — generic options are applied by
+  the renderer. Stub content is never executed.
+- The generated config records `# NVM type: <name>`, so
+  `--regenerate`, `--enable-ssl`, `--show` and `--delete` keep using
+  the custom stub. If the stub is later removed or broken,
+  regenerate/enable-ssl fail with the stub error; show/delete still
+  work from the config itself.
+- `--list-stubs` lists builtin and custom types; invalid custom
+  stubs are listed with their error and the command exits non-zero.
+  The wizard and the dashboard list valid custom types dynamically
+  and warn about invalid ones.
+- The installer creates `stubs/` + `stubs/locations/` (mode `0700`);
+  updates only ensure the directories exist and never touch their
+  content. `NVM_STUBS_DIR` overrides the directory,
+  `NVM_CONFIG_DIR` relocates the configuration tree.
+
+```bash
+sudo nginx-vhost-generator --list-stubs
+sudo nginx-vhost-generator --create app.example.com myapp 127.0.0.1:9000 \
+  --no-access-log --local-path /healthz --enable --yes
+sudo nginx-vhost-generator --adopt old.example.com myapp --yes
+```
 
 ## Layout options
 

@@ -128,11 +128,11 @@ INSTALL_REAL="$(cd -- "$INSTALL_DIR" && pwd -P)"
 [[ "$INSTALL_REAL" == "$INSTALL_DIR" ]] || fail "Installation directory resolves through a symlink: $INSTALL_DIR"
 nvm_installer_copy_source "$SOURCE_ROOT" "$INSTALL_DIR"
 nvm_installer_chmod_entrypoints "$INSTALL_DIR"
-nvm_installer_write_marker "$INSTALL_DIR" "$INSTALL_SOURCE" "$SOURCE_CHANNEL" "$SOURCE_VERSION" "$SOURCE_TAG" "$SOURCE_REF"
+nvm_installer_write_marker "$INSTALL_DIR" "$INSTALL_SOURCE" "$SOURCE_CHANNEL" "$SOURCE_VERSION" "$SOURCE_TAG" "$SOURCE_REF" "$SOURCE_COMMIT"
 nvm_installer_write_stub_manifest "$INSTALL_DIR"
 nvm_installer_install_links "$INSTALL_DIR" "$BIN_DIR"
 
-install -d -o root -g root -m 0700 "$CONFIG_DIR"
+nvm_installer_ensure_config_dirs "$CONFIG_DIR"
 if [[ ! -e "$CONFIG_DIR/.env" ]]; then
     install -o root -g root -m 0600 "$INSTALL_DIR/.env.example" "$CONFIG_DIR/.env"
     info "Created $CONFIG_DIR/.env from the template — edit it to set CLOUDFLARE_API_TOKEN for DNS-01 certificates."
@@ -149,4 +149,4 @@ else
     SOURCE_DESCRIPTION="$SOURCE_CHANNEL channel${SOURCE_TAG:+ $SOURCE_TAG}"
 fi
 success "Nginx VHost Manager $SOURCE_VERSION installed at $INSTALL_DIR ($SOURCE_DESCRIPTION)."
-info "Next steps: edit the stubs under $INSTALL_DIR/src/templates/ to match your VHost standard, then run '$TARGET --help'."
+info "Next steps: edit the stubs under $INSTALL_DIR/src/templates/ to match your VHost standard, drop custom stub types into $CONFIG_DIR/stubs/ (see '$TARGET --list-stubs'), then run '$TARGET --help'."

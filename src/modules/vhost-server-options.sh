@@ -205,8 +205,10 @@ vhost_print_server_markers() {
 }
 
 # Extra server-level directives/locations for the serving block.
+# $1 is the VHost type; custom stubs follow their based-on builtin.
 vhost_server_extras() {
-    local line name value path mime
+    local line name value path mime based_on
+    based_on="$(vhost_effective_type "$1" 2>/dev/null || printf '%s' "$1")"
     [[ -n "${charset_value:-}" && "$charset_value" != off ]] && printf '    charset %s;\n' "$charset_value"
     [[ "${autoindex_mode:-off}" == on ]] && printf '    autoindex on;\n'
     [[ "${server_tokens_mode:-on}" == off ]] && printf '    server_tokens off;\n'
@@ -236,7 +238,7 @@ vhost_server_extras() {
     if [[ "${deny_sensitive:-off}" == on ]]; then
         printf '    location ~* \\.(env|ini|log|sql|sqlite|sqlite3|bak|conf|dist)$ {\n        deny all;\n    }\n'
     fi
-    if [[ "${deny_hidden:-}" == on && "$1" != static && "$1" != php && "$1" != laravel ]]; then
+    if [[ "${deny_hidden:-}" == on && "$based_on" != static && "$based_on" != php && "$based_on" != laravel ]]; then
         printf '    location ~ /\\.(?!well-known).* {\n        deny all;\n    }\n'
     fi
     return 0

@@ -14,6 +14,14 @@ vhost_read_placeholders() {
         rm -f -- "$clean"
         return 1
     }
+    # Custom stub types follow their based-on builtin. When the stub
+    # is gone/invalid, values are still read from the directives so
+    # --show/--delete keep working; --regenerate/--enable-ssl then
+    # fail at render time with the stub error.
+    local based_on='' extra_kind='' stub_custom=false
+    if vhost_stub_resolve "$type" 2>/dev/null; then
+        based_on="$STUB_BASED_ON"; extra_kind="$STUB_EXTRA"; stub_custom="$STUB_CUSTOM"
+    fi
     docroot="$(config_directive_value "$clean" root)" || docroot=''
     access_log="$(config_directive_value "$clean" access_log)" || access_log=''
     error_log="$(config_directive_value "$clean" error_log)" || error_log=''
@@ -23,29 +31,35 @@ vhost_read_placeholders() {
         ssl_cert="$(config_directive_value "$clean" ssl_certificate)" || ssl_cert=''
         ssl_key="$(config_directive_value "$clean" ssl_certificate_key)" || ssl_key=''
     fi
-    if [[ "$type" == php || "$type" == laravel ]]; then
-        php_socket="$(config_directive_value "$clean" fastcgi_pass)" || php_socket=''
-        if [[ -n "$php_socket" ]]; then
-            if [[ "$php_socket" != unix:* ]]; then
+    # Socket and upstream are read regardless of the detected type:
+    # --adopt may re-type a config as a custom stub based on another
+    # builtin and then needs the value from the existing config.
+    php_socket="$(config_directive_value "$clean" fastcgi_pass)" || php_socket=''
+    if [[ -n "$php_socket" ]]; then
+        if [[ "$php_socket" != unix:* ]]; then
+            if [[ "$based_on" == php || "$based_on" == laravel || -z "$based_on" ]]; then
                 rm -f -- "$clean"
                 ui_error "Cannot determine the PHP-FPM socket from ${config_file}."
                 return 1
             fi
+            php_socket=''
+        else
             php_socket="${php_socket#unix:}"
         fi
     fi
-    if [[ "$type" == proxy || "$type" == node ]]; then
-        upstream="$(config_directive_value "$clean" proxy_pass)" || upstream=''
-        if [[ -n "$upstream" ]]; then
-            upstream="${upstream#http://}"
-            if ! validate_upstream "$upstream"; then
+    upstream="$(config_directive_value "$clean" proxy_pass)" || upstream=''
+    if [[ -n "$upstream" ]]; then
+        upstream="${upstream#http://}"
+        if ! validate_upstream "$upstream"; then
+            if [[ "$based_on" == proxy || "$based_on" == node || -z "$based_on" ]]; then
                 rm -f -- "$clean"
                 ui_error "Cannot determine a valid upstream from ${config_file}."
                 return 1
             fi
+            upstream=''
         fi
     fi
-    if [[ "$type" == redirect ]]; then
+    if [[ "$based_on" == redirect ]]; then
         redirect_target="$(vhost_redirect_target "$clean")" || redirect_target=''
         if [[ -n "$redirect_target" ]] && ! validate_redirect_target "$redirect_target"; then
             rm -f -- "$clean"
@@ -100,6 +114,9 @@ vhost_read_placeholders() {
     ' "$clean" | sort -u | paste -sd$'\n' -)"
     rm -f -- "$clean"
     _values[TYPE]="$type"
+    _values[BASED_ON]="$based_on"
+    _values[EXTRA_KIND]="$extra_kind"
+    _values[CUSTOM]="$stub_custom"
     _values[HAS_TLS]="$has_tls"
     _values[DOCROOT]="$docroot"
     _values[ACCESS_LOG]="$access_log"
@@ -142,7 +159,7 @@ vhost_read_placeholders() {
     _values[PROXY_TIMEOUT]="$(grep -m1 -E '^# NVM proxy-timeout: [0-9]+$' "$config_file" | sed -E 's/^# NVM proxy-timeout: //' || true)"
     [[ -n "${_values[PROXY_TIMEOUT]}" ]] || _values[PROXY_TIMEOUT]="$timeout_detected"
     if grep -q -E '^# NVM websockets: off$' "$config_file" \
-        || { [[ "$type" == proxy || "$type" == node ]] && ! grep -q 'proxy_set_header Upgrade' "$config_file"; }; then
+        || { [[ "$based_on" == proxy || "$based_on" == node ]] && ! grep -q 'proxy_set_header Upgrade' "$config_file"; }; then
         _values[WEBSOCKETS]=no
     else
         _values[WEBSOCKETS]=yes
@@ -150,10 +167,13 @@ vhost_read_placeholders() {
     _values[WWW_MODE]="$www_detected"
     _values[INDEX_FILES]="$(grep -m1 -E '^# NVM index: ' "$config_file" | sed -E 's/^# NVM index: //' || true)"
     if [[ -z "${_values[INDEX_FILES]}" ]]; then
-        case "$type:$index_detected" in
+        case "$based_on:$index_detected" in
             static:'index.html'|php:'index.php index.html'|laravel:'index.php') _values[INDEX_FILES]='' ;;
             *) _values[INDEX_FILES]="$index_detected" ;;
         esac
+        # A custom stub owns its index line; without a marker the
+        # rendered index is the stub default, not an option.
+        [[ "$stub_custom" == true ]] && _values[INDEX_FILES]=''
     fi
     _values[ROOT_RETURN]="$(grep -m1 -E '^# NVM root-return: ' "$config_file" | sed -E 's/^# NVM root-return: //' || true)"
     [[ -n "${_values[ROOT_RETURN]}" ]] || _values[ROOT_RETURN]="$root_return_detected"
@@ -176,8 +196,8 @@ vhost_read_placeholders() {
     if grep -q -E '^# NVM deny-hidden: (on|off)$' "$config_file"; then
         _values[DENY_HIDDEN]="$(grep -m1 -E '^# NVM deny-hidden:' "$config_file" | sed -E 's/^# NVM deny-hidden: //')"
     elif grep -q -F 'location ~ /\.' "$config_file"; then
-        case "$type" in static|php|laravel) _values[DENY_HIDDEN]='' ;; *) _values[DENY_HIDDEN]=on ;; esac
-    elif [[ "$type" == static || "$type" == php || "$type" == laravel ]]; then
+        case "$based_on" in static|php|laravel) _values[DENY_HIDDEN]='' ;; *) _values[DENY_HIDDEN]=on ;; esac
+    elif [[ "$based_on" == static || "$based_on" == php || "$based_on" == laravel ]]; then
         _values[DENY_HIDDEN]=off
     else
         _values[DENY_HIDDEN]=''

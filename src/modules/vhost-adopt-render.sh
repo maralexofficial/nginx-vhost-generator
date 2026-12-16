@@ -232,13 +232,14 @@ vhost_site_dir_is_safe() {
 # serving types. Proxy-only VHosts keep logs/ only. Creates empty log
 # files when missing and sets ownership like --create does.
 vhost_ensure_site_structure() {
-    local site_dir="$1" type="$2"
+    local site_dir="$1" type="$2" based_on
+    based_on="$(vhost_effective_type "$type")" || return 1
     local log_dir="${site_dir}/logs"
     mkdir -p -- "$log_dir" || {
         ui_error "Unable to create ${log_dir}."
         return 1
     }
-    case "$type" in
+    case "$based_on" in
         proxy|node|redirect) ;;
         laravel)
             ensure_web_readable_dir "$site_dir" || return 1
@@ -283,8 +284,9 @@ vhost_ensure_site_structure() {
 # are rebuilt on the next request. Only known generated files, only
 # inside a real Laravel tree (artisan + bootstrap/cache).
 vhost_clear_laravel_caches() {
-    local site_dir="$1" type="$2" app_dir cache_dir f
-    [[ "$type" == laravel ]] || return 0
+    local site_dir="$1" type="$2" app_dir cache_dir f based_on
+    based_on="$(vhost_effective_type "$type" 2>/dev/null || printf '%s' "$type")"
+    [[ "$based_on" == laravel ]] || return 0
     for app_dir in "${site_dir}/htmldocs" "$site_dir"; do
         cache_dir="${app_dir}/bootstrap/cache"
         [[ -f "${app_dir}/artisan" && -d "$cache_dir" && ! -L "$cache_dir" ]] || continue

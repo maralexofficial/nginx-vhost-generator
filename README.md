@@ -31,7 +31,11 @@ generated VHosts to their own needs before generating.
   protocol block (HTTP stub + HTTPS stub); only placeholders are replaced.
 - VHost types `static`, `php`, `laravel`, `proxy`, `node` and `redirect`
   (Laravel document root is `htmldocs/public`; proxy/node take a required
-  upstream `host:port`; redirect takes a required target URL).
+  upstream `host:port`; redirect takes a required target URL), plus
+  operator-defined custom stub types from
+  `/etc/nginx-vhost-generator/stubs/` (`--list-stubs`; based-on a builtin
+  type, so every generic option, the wizard, adopt, regenerate and
+  enable-SSL work unchanged; updates never overwrite them).
 - Per-VHost directories use underscored names (`/var/www/<domain_underscored>/`);
   proxy-only VHosts have `logs/` only.
 - Log directives in every stub: `access_log` and `error_log` point into
@@ -288,6 +292,7 @@ today are the same defaults):
 | `/opt/nginx-vhost-generator` | Program files |
 | `/usr/local/bin/nginx-vhost-generator` | CLI symlink |
 | `/etc/nginx-vhost-generator/` | Configuration (`.env` with the Cloudflare token) |
+| `/etc/nginx-vhost-generator/stubs/` | Custom stub types (`<name>.http.stub`, `<name>.https.stub`, optional `locations/<name>.stub`); created by the installer, never overwritten by updates |
 | `/etc/nginx-vhost-generator/cloudflare.ini` | Generated Cloudflare credentials (`0600`) |
 | `/var/www/<domain_underscored>/` | Per-VHost `htmldocs/`, `logs/`, `files/` (proxy-only VHosts: `logs/` only) |
 | `/etc/nginx/sites-available/<domain>.conf` | Generated VHost configuration |
@@ -308,6 +313,8 @@ Environment variables (all optional, shown with defaults):
 | `CERTBOT_WEBROOT` | (shared `/var/www/letsencrypt/`) | HTTP-01 webroot override (wins over the shared default) |
 | `CERTBOT_LIVE_DIR` | `/etc/letsencrypt/live` | Certbot live directory |
 | `CERTBOT_CONFIG_DIR` | `/etc/nginx-vhost-generator` | Manager config directory |
+| `NVM_CONFIG_DIR` | `/etc/nginx-vhost-generator` | Configuration tree (`.env`, custom stubs under `stubs/`) |
+| `NVM_STUBS_DIR` | `$NVM_CONFIG_DIR/stubs` | Custom stub types directory override |
 | `NVM_AUTO_INSTALL_DEPS` | (unset) | `true` installs missing dependencies (nginx, certbot, logrotate) from APT without asking; used by `install.sh`/`update.sh`/`migrate.sh` for automation |
 | `NVM_CHANNEL` | (unset = stable online, local from a clone) | `stable` or `dev` for `bootstrap.sh`; CLI `--channel` wins |
 | `NVM_VERSION` | (unset) | Stable release pin `vX.Y.Z` for `bootstrap.sh`; CLI `--version` wins |
@@ -353,6 +360,42 @@ Generated configurations start with a `# NVM type: <type>` marker so later
 commands know which stub rendered them. Configs without the marker (created
 before the stub rework) cannot be TLS-enabled; recreate them instead.
 
+### Custom stub types
+
+Define your own type in the configuration directory (the installer
+creates it; updates never overwrite its content):
+
+```text
+/etc/nginx-vhost-generator/stubs/<name>.http.stub      (required)
+/etc/nginx-vhost-generator/stubs/<name>.https.stub     (required)
+/etc/nginx-vhost-generator/stubs/locations/<name>.stub (optional)
+```
+
+Without a location fragment the based-on builtin fragment is used.
+The HTTP stub carries a metadata header — `based-on` selects every
+generic behaviour of that builtin type (layout, document root, which
+options apply, wizard prompts, adopt detection), `extra` is the
+`--create`/`--adopt` positional argument and must match based-on
+(`static`→`none`, `php`/`laravel`→`socket`, `proxy`/`node`→`upstream`,
+`redirect`→`redirect`):
+
+```nginx
+# NVM stub: myapp
+# NVM description: My application proxy
+# NVM extra: upstream
+# NVM based-on: proxy
+```
+
+Names must match `^[a-z][a-z0-9-]*$` and must not collide with a
+builtin type; symlinks and traversal are refused, and placeholders
+are allowlisted at load (the table above; `@@MAIN_LOCATION@@` only
+in HTTP/HTTPS stubs, SSL placeholders only in the HTTPS stub).
+`--list-stubs` lists builtin and custom types and reports invalid
+custom stubs with their error. Custom types work with `--create`,
+the wizard (dynamic list), `--adopt`, `--regenerate`,
+`--enable-ssl`, `--show` and `--delete`; the marker keeps the custom
+name. Full rules: [docs/OPTIONS.md](docs/OPTIONS.md#custom-stub-types).
+
 ## CLI reference
 
 ```bash
@@ -363,6 +406,8 @@ sudo bash bin/nginx-vhost-generator --create example.com laravel /run/php/php8.4
 sudo bash bin/nginx-vhost-generator --create example.com proxy 127.0.0.1:9000
 sudo bash bin/nginx-vhost-generator --create example.com node 127.0.0.1:3000
 sudo bash bin/nginx-vhost-generator --create example.com redirect https://example.org/
+sudo bash bin/nginx-vhost-generator --create app.example.com myapp 127.0.0.1:9000
+sudo bash bin/nginx-vhost-generator --list-stubs
 sudo bash bin/nginx-vhost-generator --enable example.com
 sudo bash bin/nginx-vhost-generator --disable example.com
 sudo bash bin/nginx-vhost-generator --list

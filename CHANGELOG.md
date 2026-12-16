@@ -43,6 +43,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Custom stub types (variant 3): operator-defined VHost types in
+  `/etc/nginx-vhost-generator/stubs/` (`<name>.http.stub` +
+  `<name>.https.stub`, optional `locations/<name>.stub`; otherwise
+  the based-on builtin location fragment is used). A metadata header
+  (`# NVM stub/description/extra/based-on`) declares the type:
+  `based-on` selects every generic behaviour of a builtin type
+  (layout, document root, option applicability, wizard prompts,
+  adopt detection) and `extra` (`none|upstream|socket|redirect`,
+  matching based-on) is the `--create`/`--adopt` positional argument.
+  Names must match `^[a-z][a-z0-9-]*$`, builtin collisions, symlinks
+  and traversal are refused, and placeholders are allowlisted at
+  load. `--list-stubs` lists builtin + custom types and reports
+  invalid custom stubs with their error (non-zero exit); the wizard
+  and dashboard list custom types dynamically. The config marker
+  keeps the custom name, so `--regenerate`/`--enable-ssl`/`--adopt`/
+  `--show`/`--delete` work unchanged. The installer creates the
+  stubs directory in the configuration tree; updates never overwrite
+  custom stubs.
 - Generic error-page system: repeatable
   `--error-page 'CODE [CODE...] =/path'` (e.g. a maintenance page
   for `502 503 504`), `--error-root PATH` for the directory holding

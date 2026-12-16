@@ -78,13 +78,9 @@ vhost_enable_ssl() {
         ui_error "Cannot determine the VHost type: the configuration has no '# NVM type:' marker (created before the stub rework). Recreate the VHost to enable HTTPS."
         return 1
     }
-    case "$type" in
-        static|php|laravel|proxy|node|redirect) ;;
-        *)
-            ui_error "Unsupported VHost type: ${type}."
-            return 1
-            ;;
-    esac
+    local based_on
+    vhost_stub_resolve "$type" || return 1
+    based_on="$STUB_BASED_ON"
 
     # The existing config is the source of the placeholder values; it is
     # never edited, only re-rendered from the stubs.
@@ -109,7 +105,7 @@ vhost_enable_ssl() {
 
     # Proxy/node upstreams and redirect targets are read back from the
     # existing config and validated, like every other placeholder value.
-    if [[ "$type" == proxy || "$type" == node ]]; then
+    if [[ "$based_on" == proxy || "$based_on" == node ]]; then
         upstream="$(config_directive_value "$config_file" proxy_pass)" || {
             ui_error "Cannot determine the upstream from ${config_file}."
             return 1
@@ -120,7 +116,7 @@ vhost_enable_ssl() {
             return 1
         }
     fi
-    if [[ "$type" == redirect ]]; then
+    if [[ "$based_on" == redirect ]]; then
         redirect_target="$(vhost_redirect_target "$config_file" || true)"
         [[ -n "$redirect_target" ]] || {
             ui_error "Cannot determine the redirect target from ${config_file}."

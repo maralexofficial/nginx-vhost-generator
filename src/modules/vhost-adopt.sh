@@ -99,13 +99,19 @@ vhost_adopt() {
     # An explicit type overrides detection; type-specific values then
     # come from EXTRA (validated like --create), otherwise from the
     # existing config.
+    local based_on='' extra_kind='' stub_custom=false
     if [[ -n "$type_arg" ]]; then
-        case "$type_arg" in
-            static|php|laravel|proxy|node|redirect) type="$type_arg" ;;
-            *) ui_error "Unsupported VHost type: ${type_arg}"; return 1 ;;
-        esac
-        case "$type" in
-            php|laravel)
+        vhost_stub_resolve "$type_arg" || return 1
+        type="$type_arg"; based_on="$STUB_BASED_ON"
+        extra_kind="$STUB_EXTRA"; stub_custom="$STUB_CUSTOM"
+        case "$extra_kind" in
+            none)
+                if [[ "$stub_custom" == true && -n "$extra" ]]; then
+                    ui_error "Custom stub '${type}' takes no EXTRA argument (extra: none)."
+                    return 2
+                fi
+                ;;
+            socket)
                 if [[ -n "$extra" ]]; then
                     php_socket="$extra"
                     [[ "$php_socket" =~ ^/[A-Za-z0-9_./-]+$ ]] || {
@@ -116,7 +122,7 @@ vhost_adopt() {
                     php_socket="${values[PHP_FPM_SOCKET]}"
                 fi
                 ;;
-            proxy|node)
+            upstream)
                 if [[ -n "$extra" ]]; then
                     upstream="$extra"
                     validate_upstream "$upstream" || {
@@ -140,11 +146,12 @@ vhost_adopt() {
                 ;;
         esac
     else
+        based_on="$type"; extra_kind="$(stub_expected_extra "$type")"
         php_socket="${values[PHP_FPM_SOCKET]}"
         upstream="${values[UPSTREAM]}"
         redirect_target="${values[REDIRECT_TARGET]}"
     fi
-    case "$type" in
+    case "$based_on" in
         php|laravel)
             if [[ -z "$php_socket" ]]; then
                 if [[ -n "$DEFAULT_PHP_FPM_SOCKET" ]]; then
@@ -163,7 +170,7 @@ vhost_adopt() {
             ;;
         redirect)
             [[ -n "$redirect_target" ]] || {
-                ui_error "Cannot determine the redirect target for ${domain}. Pass it explicitly: --adopt ${domain} redirect https://target/"
+                ui_error "Cannot determine the redirect target for ${domain}. Pass it explicitly: --adopt ${domain} ${type} https://target/"
                 return 1
             }
             ;;
@@ -194,7 +201,7 @@ vhost_adopt() {
     [[ "$error_pages_given" == true ]] || error_pages="${values[ERROR_PAGES]:-}"
     error_root="${error_root:-${values[ERROR_ROOT]:-}}"
     error_snippet="${error_snippet:-${values[ERROR_SNIPPET]:-on}}"
-    if [[ "$type" != proxy && "$type" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]] || [[ "$proxy_cache_mode" == off ]]; }; then
+    if [[ "$based_on" != proxy && "$based_on" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]] || [[ "$proxy_cache_mode" == off ]]; }; then
         ui_error "Proxy options (--forwarded-for/--local-path/--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets) only apply to proxy/node VHosts."
         return 2
     fi
@@ -216,7 +223,7 @@ vhost_adopt() {
     # no site document root; deriving the site directory from the
     # shared webroot would abort or, worse, move it. Treat it as
     # root-less so the standard site directory is used.
-    if [[ -n "$old_root" && "$type" != static && "$type" != php && "$type" != laravel && ( "$old_root" == "${values[ACME_WEBROOT]}" || "$old_root" == */letsencrypt ) ]]; then
+    if [[ -n "$old_root" && "$based_on" != static && "$based_on" != php && "$based_on" != laravel && ( "$old_root" == "${values[ACME_WEBROOT]}" || "$old_root" == */letsencrypt ) ]]; then
         old_root=""
     fi
     if [[ -z "$old_root" ]]; then
@@ -336,11 +343,11 @@ vhost_adopt() {
         type_note=" (detected: ${values[TYPE]})"
     fi
     ui_info "Adopt plan for ${domain}:"
-    ui_info "  Type: ${type}${type_note}, TLS: $has_tls, State: $([[ "$was_enabled" == true ]] && printf 'enabled' || printf 'disabled')"
-    ui_info "  Access log: $access_log_mode$([[ "$type" == proxy || "$type" == node ]] && printf ', X-Forwarded-For: %s' "$forwarded_for")"
+    ui_info "  Type: ${type}${type_note}$([[ "$stub_custom" == true ]] && printf ' (custom stub, based on %s)' "$based_on"), TLS: $has_tls, State: $([[ "$was_enabled" == true ]] && printf 'enabled' || printf 'disabled')"
+    ui_info "  Access log: $access_log_mode$([[ "$based_on" == proxy || "$based_on" == node ]] && printf ', X-Forwarded-For: %s' "$forwarded_for")"
     [[ -z "$local_paths" ]] || ui_info "  Local-only paths: $local_paths"
     [[ -z "$allow_rules" ]] || ui_info "  Allow rules: $allow_rules (main location returns 404)"
-    if [[ "$type" == proxy || "$type" == node ]]; then
+    if [[ "$based_on" == proxy || "$based_on" == node ]]; then
         ui_info "  Websockets: $websockets, Intercept errors: $intercept_errors, Max body: $max_body_size, Proxy timeout: ${proxy_timeout}s"
     fi
     ui_info "  Error log: $error_log_mode"

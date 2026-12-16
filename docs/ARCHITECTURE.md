@@ -52,6 +52,7 @@
 | `src/core/config.sh` | Constants (`APP_NAME`, `APP_VERSION`, default paths) |
 | `src/core/helpers.sh` | Generic helpers: command checks, root check, domain validation, `nginx -t`/reload, config-directive reading |
 | `src/core/stubs.sh` | Stub engine: placeholder substitution (`stub_render`), stub path resolution, VHost type marker reading |
+| `src/core/custom-stubs.sh` | Custom stub types: discovery in `/etc/nginx-vhost-generator/stubs/`, metadata header parsing, name/collision/symlink/placeholder validation at load, type resolution (`vhost_stub_resolve`: builtin or custom, based-on + extra), `--list-stubs` |
 | `src/core/ui.sh` | Terminal output (colours, status, info/warning/error), `ui_confirm` |
 | `src/modules/vhost-create.sh` | `--create`: directories, rendering, atomic write, validation |
 | `src/modules/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser, `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
@@ -73,6 +74,7 @@
 | `src/modules/vhost-delete.sh` | `--delete`: managed VHosts only, backup first, disable, remove config and site directory |
 | `src/templates/*.stub` | User-editable VHost stubs, one per type and protocol block (`.http.stub` + `.https.stub`) |
 | `src/templates/locations/*.stub` | `location /` fragments per type + shared HTTPS-redirect fragment |
+| `/etc/nginx-vhost-generator/stubs/` (runtime, not in repo) | Operator-defined custom stub types: `<name>.http.stub` + `<name>.https.stub` (required), optional `locations/<name>.stub`; created by the installer, preserved by updates |
 | `tests/unit/` | Unit tests (helpers, validation, Certbot, stubs, adopt) |
 | `tests/integration/` | Isolated integration tests with mocked `nginx`/`systemctl` (create, TLS, list, adopt, install); shared sandbox setup in `helper.sh` |
 | `scripts/guard.py`, `guard.json` | Code-structure guard: warn above 400 lines, fail above 700, god-file signals and duplicate blocks |
@@ -91,8 +93,8 @@
 - **Bootstrap (`src/core/bootstrap.sh`):**
   - Responsibility: Source all core and module files in dependency order; help text; interactive dashboard (create, enable, disable, list, show, request certificate, enable HTTPS, adopt, regenerate, delete, ensure log rotation, check certificate renewal).
   - Dependencies: core modules, then feature modules.
-- **Stub engine (`src/core/stubs.sh`):**
-  - Responsibility: Render a stub file by substituting `@@PLACEHOLDER@@` values; fail loudly if any placeholder remains after rendering; resolve stub paths per type; read the `# NVM type:` marker from a generated config.
+- **Stub engine (`src/core/stubs.sh`, `src/core/custom-stubs.sh`):**
+  - Responsibility: Render a stub file by substituting `@@PLACEHOLDER@@` values; fail loudly if any placeholder remains after rendering; resolve stub paths per type; read the `# NVM type:` marker from a generated config. Custom stub types are discovered in the configuration directory (`/etc/nginx-vhost-generator/stubs/`, `NVM_STUBS_DIR`/`NVM_CONFIG_DIR` override), validated at load (name `^[a-z][a-z0-9-]*$`, no builtin collision, no symlinks/traversal, metadata header `# NVM stub/description/extra/based-on`, placeholder allowlist per stub kind) and resolved to their based-on builtin for every generic behaviour; `--list-stubs` reports builtin + custom types and invalid custom stubs with their error.
   - Inputs / outputs: stub file + `NAME=value` pairs; rendered config on stdout.
   - Dependencies: `src/core/helpers.sh` (error output).
 - **VHost creation (`src/modules/vhost-create.sh`):**
@@ -124,9 +126,11 @@
 
 ### Create a VHost (`--create DOMAIN TYPE [EXTRA] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...] [--www-mode none|alias|to-www|to-apex] [--index 'a b'] [--root-return CODE|--no-root-return] [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers] [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations] [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden] [--server-tokens|--no-server-tokens]`)
 
-1. Validate domain and the type-specific argument: PHP-FPM socket path
-   (PHP/Laravel), upstream `host:port` (proxy/node, required),
-   redirect target URL (redirect, required).
+1. Resolve the type (builtin, or custom stub validated at load; the
+   based-on builtin decides layout/options, `extra` decides the
+   positional argument) and validate domain and the type-specific
+   argument: PHP-FPM socket path (PHP/Laravel), upstream `host:port`
+   (proxy/node, required), redirect target URL (redirect, required).
 2. Resolve the HTTP stub and the type's `location /` fragment.
 3. Render the fragment, then the HTTP stub, with placeholders
    (`@@DOMAIN@@`, `@@WEB_ROOT@@`, `@@ACCESS_LOG@@`, `@@ERROR_LOG@@`,
@@ -401,7 +405,9 @@ the nested `htmldocs/`, preserving the app layout.
    exists (points at `update.sh`); resolve the source (latest stable
    release by default, pinned release, explicit dev branch, or local
    checkout without a selection), copy the tree to
-   `/opt/nginx-vhost-generator`, create the CLI symlinks, create `.env` from the template
+   `/opt/nginx-vhost-generator`, create the CLI symlinks, create the
+   configuration tree including `stubs/` + `stubs/locations/` for
+   custom stub types, create `.env` from the template
    when missing, enforce the hard requirements (nginx, logrotate), ask about the
    optional certbot dependency, then ensure
    the logrotate rule, then verify with `--version` + `--list`.
@@ -410,7 +416,8 @@ the nested `htmldocs/`, preserving the app layout.
    compare versions (semver); no-op exit 0 when equal; downgrade guard unless
    `--allow-downgrade`; back up the previous installation to
    `$INSTALL_DIR/backup/<timestamp>/`; replace the tree, preserving
-   `.env`; a stub whose installed checksum differs from the old
+   `.env`; custom stubs in `/etc/nginx-vhost-generator/stubs/` are
+   never touched (only the directory is ensured); a builtin stub whose installed checksum differs from the old
    `.stub-manifest` entry is user-edited: it is kept and the new
    version is installed as `<name>.stub.new` with a warning; regenerate
    the manifest; enforce the hard requirements (nginx, logrotate), ask about
@@ -443,6 +450,7 @@ the nested `htmldocs/`, preserving the app layout.
 | `/opt/nginx-vhost-generator/.nvm-install` | Ownership marker (`nginx-vhost-generator:system:v1`) | Mode `0600`; guards reinstall (`install.sh`) and validates the target (`update.sh`/`uninstall.sh`) |
 | `/opt/nginx-vhost-generator/.stub-manifest` | SHA-256 checksums of installed stubs | Written by `install.sh`/`update.sh`/`migrate.sh`; used to keep user-edited stubs on update |
 | Stubs `src/templates/*.stub` | User-editable VHost templates | Only placeholders are replaced; `$` variables pass through byte-identical |
+| Custom stubs `/etc/nginx-vhost-generator/stubs/` | Operator-defined VHost types (metadata header, based-on builtin) | Configuration tree, not program tree: updates never overwrite them; validated at load (name, collision, symlink, placeholder allowlist); content is data, never executed |
 
 ## 7. Data model and persistence
 
@@ -501,6 +509,8 @@ the nested `htmldocs/`, preserving the app layout.
 | `CERTBOT_LIVE_DIR` | No | Certbot live directory | `/etc/letsencrypt/live` |
 | `LOGROTATE_CONFIG` | No | Managed logrotate rule file | `/etc/logrotate.d/nginx-vhosts` |
 | `CERTBOT_CONFIG_DIR` | No | Manager config directory | `/etc/nginx-vhost-generator` |
+| `NVM_CONFIG_DIR` | No | Configuration tree (custom stubs under `stubs/`) | `/etc/nginx-vhost-generator` |
+| `NVM_STUBS_DIR` | No | Custom stub types directory override | `$NVM_CONFIG_DIR/stubs` |
 | `CERTBOT_ENV_FILE` | No | Cloudflare token file | `<config dir>/.env` |
 | `CERTBOT_CREDENTIALS_FILE` | No | Generated Cloudflare credentials | `<config dir>/cloudflare.ini` |
 | `CERTBOT_OS_RELEASE_FILE` | No | OS detection for Certbot install | `/etc/os-release` |
@@ -549,6 +559,17 @@ the nested `htmldocs/`, preserving the app layout.
   Certbot, and never committed (`.gitignore` covers `.env`).
 - The stub engine only substitutes placeholders; it never executes stub
   content. `$` variables in stubs pass through byte-identical.
+- Custom stubs are operator data in the configuration tree, validated
+  before any write: name allowlist (`^[a-z][a-z0-9-]*$`, no builtin
+  collision, no traversal), regular files only (symlinked stub files,
+  locations directory or stubs directory are refused), metadata header
+  with `extra` matching `based-on`, and a placeholder allowlist per
+  stub kind (internal option placeholders are not available; SSL
+  placeholders only in the HTTPS stub, `@@MAIN_LOCATION@@` never in a
+  location fragment). Invalid custom stubs are reported by
+  `--list-stubs` (non-zero exit) and refused by create/adopt/wizard;
+  a managed VHost whose stub was removed fails regenerate/enable-SSL
+  with the stub error, while show/delete still work from the config.
 
 ## 10. Development workflow
 
@@ -576,6 +597,7 @@ bash tests/unit/test_release_channel.sh
   sudo bash tests/integration/test_vhost_ssl.sh
   sudo bash tests/integration/test_vhost_list.sh
   sudo bash tests/integration/test_vhost_adopt.sh
+  sudo bash tests/integration/test_custom_stubs.sh
   sudo bash tests/integration/test_certbot_renewal.sh
   sudo bash tests/integration/test_install.sh
   sudo bash tests/integration/test_release_install.sh
