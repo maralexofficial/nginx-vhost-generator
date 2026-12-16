@@ -25,7 +25,8 @@ server {
 @@MAIN_LOCATION@@
     location ~ /\.(?!well-known).* { deny all; }
     location ~ \.php$ {
-        try_files $uri =404;
+        # No try_files here: snippets/fastcgi-php.conf provides it;
+        # duplicating it makes nginx reject the config.
         include snippets/fastcgi-php.conf;
         fastcgi_pass unix:@@PHP_FPM_SOCKET@@;
     }

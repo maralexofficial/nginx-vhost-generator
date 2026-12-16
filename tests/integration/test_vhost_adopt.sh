@@ -206,4 +206,48 @@ printf '%s\n' "$cli_regen" | grep -q 'already up to date' || fail "CLI --regener
 printf 'yes\n' | "$ROOT_DIR/bin/nginx-vhost-generator" --delete cli.example.test || fail "CLI --delete should succeed"
 [[ ! -e "$NGINX_SITES_AVAILABLE/cli.example.test.conf" ]] || fail "CLI --delete should remove the config"
 
+
+# --- 7. Redirect adopt creates logs/ (bug: nginx -t log dir) ---------
+cat > "$NGINX_SITES_AVAILABLE/redir.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name redir.example.test;
+    access_log $TEST_ROOT/www/redir.example.test/logs/access.log;
+    error_log $TEST_ROOT/www/redir.example.test/logs/error.log;
+    return 301 https://target.example.test\$request_uri;
+}
+EOF
+vhost_adopt redir.example.test redirect https://target.example.test/ --yes --force >/dev/null || fail "redirect adopt should succeed"
+[[ -d "$TEST_ROOT/www/redir_example_test/logs" ]] || fail "redirect adopt must create logs/ before nginx -t"
+
+# --- 8. Proxy adopt whose only root is the ACME webroot --------------
+mkdir -p "$TEST_ROOT/www/letsencrypt/.well-known/acme-challenge"
+cat > "$NGINX_SITES_AVAILABLE/acmeproxy.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name acmeproxy.example.test;
+    root $TEST_ROOT/www/letsencrypt;
+    access_log $TEST_ROOT/www/acmeproxy.example.test/logs/access.log;
+    error_log $TEST_ROOT/www/acmeproxy.example.test/logs/error.log;
+    location ^~ /.well-known/acme-challenge/ { root $TEST_ROOT/www/letsencrypt; try_files \$uri =404; }
+    location / { proxy_pass http://127.0.0.1:9000; }
+}
+EOF
+vhost_adopt acmeproxy.example.test proxy 127.0.0.1:9000 --yes --force >/dev/null || fail "proxy adopt with ACME-only root should succeed"
+[[ -d "$TEST_ROOT/www/letsencrypt" ]] || fail "shared ACME webroot must not be moved"
+[[ -d "$TEST_ROOT/www/acmeproxy_example_test/logs" ]] || fail "proxy adopt must create standard site logs/"
+
+# --- 9. CLI: --adopt DOMAIN TYPE EXTRA --yes --force (6 args) --------
+cat > "$NGINX_SITES_AVAILABLE/cli6.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name cli6.example.test;
+    root $TEST_ROOT/www/letsencrypt;
+    access_log $TEST_ROOT/www/cli6.example.test/logs/access.log;
+    error_log $TEST_ROOT/www/cli6.example.test/logs/error.log;
+    location / { proxy_pass http://127.0.0.1:9001; }
+}
+EOF
+"$ROOT_DIR/bin/nginx-vhost-generator" --adopt cli6.example.test proxy 127.0.0.1:9001 --yes --force >/dev/null || fail "CLI adopt with EXTRA + --yes + --force should succeed"
+
 printf '%s\n' 'VHost adopt/regenerate/delete integration tests passed.'

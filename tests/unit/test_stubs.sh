@@ -160,4 +160,12 @@ printf '%s\n' \
 [[ "$(config_acme_webroot "$TEST_ROOT/acme.example.test.conf")" == '/var/www/letsencrypt' ]] || fail "config_acme_webroot should read the ACME location root"
 [[ "$(config_acme_webroot "$TEST_ROOT/app.example.test.conf")" == '/var/www/app.example.test/htmldocs/public' ]] || fail "config_acme_webroot should fall back to the document root"
 
+
+# PHP location must not duplicate try_files from fastcgi-php.conf.
+for stub in php.http php.https laravel.http laravel.https; do
+    if [[ "$(grep -c 'try_files' "$TEMPLATES/$stub.stub")" -gt 2 ]]; then
+        fail "$stub.stub duplicates try_files from snippets/fastcgi-php.conf"
+    fi
+done
+
 printf '%s\n' "All stub tests passed."

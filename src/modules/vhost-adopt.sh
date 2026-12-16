@@ -150,6 +150,13 @@ vhost_adopt() {
     # paths when the config has no document root (proxy configs may
     # not have one). The target is always the underscored standard.
     old_root="${values[DOCROOT]}"
+    # A proxy/redirect config whose only root is the ACME webroot has
+    # no site document root; deriving the site directory from the
+    # shared webroot would abort or, worse, move it. Treat it as
+    # root-less so the standard site directory is used.
+    if [[ -n "$old_root" && ( "$old_root" == "${values[ACME_WEBROOT]}" || "$old_root" == */letsencrypt ) ]]; then
+        old_root=""
+    fi
     if [[ -z "$old_root" ]]; then
         if [[ -d "${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")" ]]; then
             site_dir="${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")"
@@ -298,22 +305,17 @@ vhost_adopt() {
         ui_error "Unable to replace ${config_file}."
         return 1
     }
-    if ! vhost_validate_config "$domain"; then
-        cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
-        nginx_test >/dev/null 2>&1 || true
-        ui_error "Nginx rejected the adopted configuration. The previous VHost was restored."
-        return 1
-    fi
-    if [[ "$site_dir" != "$target_dir" ]]; then
-        if [[ -d "$site_dir" ]]; then
-            mv -- "$site_dir" "$target_dir" || {
-                cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
-                nginx_test >/dev/null 2>&1 || true
-                ui_error "Unable to move the site directory. The previous VHost was restored."
-                return 1
-            }
-            moved_dir=true
-        fi
+    # Move/create the site structure BEFORE validating: the rendered
+    # config references target logs/, and nginx -t fails when the log
+    # directory does not exist yet (redirect adopts hit exactly this).
+    if [[ "$site_dir" != "$target_dir" && -d "$site_dir" ]]; then
+        mv -- "$site_dir" "$target_dir" || {
+            cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
+            nginx_test >/dev/null 2>&1 || true
+            ui_error "Unable to move the site directory. The previous VHost was restored."
+            return 1
+        }
+        moved_dir=true
     fi
     if ! vhost_ensure_site_structure "$target_dir" "$type"; then
         cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
@@ -322,6 +324,15 @@ vhost_adopt() {
         fi
         nginx_test >/dev/null 2>&1 || true
         ui_error "Unable to create the site directory structure. The previous VHost was restored."
+        return 1
+    fi
+    if ! vhost_validate_config "$domain"; then
+        cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
+        if [[ "$moved_dir" == true ]]; then
+            mv -- "$target_dir" "$site_dir" 2>/dev/null || true
+        fi
+        nginx_test >/dev/null 2>&1 || true
+        ui_error "Nginx rejected the adopted configuration. The previous VHost was restored."
         return 1
     fi
     if [[ "$was_enabled" == true ]] && ! nginx_reload; then

@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Adopt fixes from the real-config VM test: `--adopt DOMAIN TYPE
+  EXTRA --yes --force` (6 arguments) is accepted; a proxy/redirect
+  config whose only `root` is the shared ACME webroot no longer
+  derives the site directory from it; the site structure (incl.
+  `logs/`) is created/moved before `nginx -t` so redirect adopts
+  validate; php/laravel stubs no longer duplicate the `try_files`
+  that `snippets/fastcgi-php.conf` provides.
+
 - ACME HTTP-01 webroot mode: the shared webroot (and any parent
   created for it) is now forced to `0755` regardless of umask, and
   an existing webroot with a restrictive mode is corrected, so the

@@ -47,7 +47,7 @@ main() {
             certbot_check_renewal
             ;;
         --adopt)
-            [[ $# -ge 2 && $# -le 5 ]] || { app_print_help >&2; return 2; }
+            [[ $# -ge 2 && $# -le 6 ]] || { app_print_help >&2; return 2; }
             shift
             vhost_adopt "$@"
             ;;
