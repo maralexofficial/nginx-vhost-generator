@@ -47,7 +47,12 @@ vhost_regenerate_one() {
         "INTERCEPT_ERRORS=${values[INTERCEPT_ERRORS]:-on}" \
         "MAX_BODY_SIZE=${values[MAX_BODY_SIZE]:-0}" \
         "PROXY_TIMEOUT=${values[PROXY_TIMEOUT]:-3600}" \
-        "WEBSOCKETS=${values[WEBSOCKETS]:-yes}"; then
+        "WEBSOCKETS=${values[WEBSOCKETS]:-yes}" \
+        "WWW_MODE=${values[WWW_MODE]:-none}" "INDEX_FILES=${values[INDEX_FILES]:-}" \
+        "ROOT_RETURN=${values[ROOT_RETURN]:-}" "AUTOINDEX=${values[AUTOINDEX]:-off}" \
+        "CUSTOM_HEADERS=${values[CUSTOM_HEADERS]:-}" "CHARSET=${values[CHARSET]:-}" \
+        "EXACT_LOCATIONS=${values[EXACT_LOCATIONS]:-}" "DENY_SENSITIVE=${values[DENY_SENSITIVE]:-off}" \
+        "DENY_HIDDEN=${values[DENY_HIDDEN]:-}" "SERVER_TOKENS=${values[SERVER_TOKENS]:-on}"; then
         rm -f -- "$candidate"
         return 1
     fi

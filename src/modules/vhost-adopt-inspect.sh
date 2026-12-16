@@ -34,7 +34,7 @@ vhost_detect_type() {
     fi
     if grep -q -E '^[[:space:]]*fastcgi_pass[[:space:]]+unix:' "$clean"; then
         root="$(config_directive_value "$clean" root)" || root=''
-        if [[ "$root" == */htmldocs/public ]]; then
+        if [[ "$root" == */htmldocs/public || "$root" == */public ]]; then
             printf '%s' 'laravel'
         else
             printf '%s' 'php'
@@ -69,7 +69,7 @@ vhost_read_placeholders() {
     local php_socket='' upstream='' redirect_target=''
     local ssl_cert='' ssl_key='' has_tls=false
     clean="$(vhost_clean_config_copy "$config_file")" || return 1
-    type="$(vhost_detect_type "$clean")" || {
+    type="$(vhost_type_from_config "$config_file" 2>/dev/null || vhost_detect_type "$clean")" || {
         rm -f -- "$clean"
         return 1
     }
@@ -123,6 +123,32 @@ vhost_read_placeholders() {
     if grep -q -E 'proxy_set_header[[:space:]]+X-Forwarded-For[[:space:]]+\$remote_addr;' "$clean"; then
         forwarded_detected=overwrite
     fi
+    local www_detected=none index_detected='' charset_detected='' root_return_detected=''
+    local headers_detected='' exact_detected='' server_names_all canonical_guess=''
+    server_names_all="$(grep -E '^[[:space:]]*server_name[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*server_name[[:space:]]+//; s/;.*$//' | tr ' ' '\n' | sort -u | paste -sd' ' -)"
+    if grep -q -E "^# NVM www-mode: (alias|to-www|to-apex)$" "$config_file"; then
+        www_detected="$(grep -m1 -E '^# NVM www-mode:' "$config_file" | sed -E 's/^# NVM www-mode: //')"
+    elif [[ " $server_names_all " == *" $3 "* && " $server_names_all " == *" www.$3 "* ]]; then
+        # Both names present: redirect block decides canonical.
+        if grep -q -E "return 301 https://www\.$3" "$clean" && grep -q -E "server_name www\.$3;" "$clean"; then
+            www_detected=to-www
+        elif grep -q -E "return 301 https://$3" "$clean" && grep -q -E "server_name $3;" "$clean" && grep -q -E "server_name www\.$3;" "$clean"; then
+            www_detected=to-apex
+        else
+            www_detected=alias
+        fi
+    elif [[ " $server_names_all " == *" www.$3 "* ]]; then
+        www_detected=to-www
+    fi
+    index_detected="$(config_directive_value "$clean" index)" || index_detected=''
+    charset_detected="$(config_directive_value "$clean" charset)" || charset_detected=''
+    root_return_detected="$(awk '/^[[:space:]]*location \/ \{$/{inb=1;next} inb && /return [0-9]{3};/{match($0,/[0-9]{3}/); print substr($0,RSTART,3); exit} inb && /^    }$/{inb=0}' "$clean")"
+    headers_detected="$(grep -E '^[[:space:]]*add_header[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*add_header[[:space:]]+//; s/[[:space:]]+always;$//; s/;$//' | sed -E -e 's/^([^ ]+) "(.*)"$/\1: \2/' -e 't' -e 's/^([^ ]+) (.*)$/\1: \2/' | sort -u | paste -sd$'\n' -)"
+    exact_detected="$(awk '
+        /^[[:space:]]*location[[:space:]]+=[[:space:]]+\/[^[:space:]{]+[[:space:]]*\{/ { path=$3; inb=1; mime=""; next }
+        inb && /default_type[[:space:]]/ { mime=$2; sub(/;$/,"",mime) }
+        inb && /^[[:space:]]*\}/ { if (mime != "") print path " " mime; inb=0 }
+    ' "$clean" | sort -u | paste -sd$'\n' -)"
     rm -f -- "$clean"
     _values[TYPE]="$type"
     _values[HAS_TLS]="$has_tls"
@@ -171,6 +197,46 @@ vhost_read_placeholders() {
         _values[WEBSOCKETS]=no
     else
         _values[WEBSOCKETS]=yes
+    fi
+    _values[WWW_MODE]="$www_detected"
+    _values[INDEX_FILES]="$(grep -m1 -E '^# NVM index: ' "$config_file" | sed -E 's/^# NVM index: //' || true)"
+    if [[ -z "${_values[INDEX_FILES]}" ]]; then
+        case "$type:$index_detected" in
+            static:'index.html'|php:'index.php index.html'|laravel:'index.php') _values[INDEX_FILES]='' ;;
+            *) _values[INDEX_FILES]="$index_detected" ;;
+        esac
+    fi
+    _values[ROOT_RETURN]="$(grep -m1 -E '^# NVM root-return: ' "$config_file" | sed -E 's/^# NVM root-return: //' || true)"
+    [[ -n "${_values[ROOT_RETURN]}" ]] || _values[ROOT_RETURN]="$root_return_detected"
+    if grep -q -E '^# NVM autoindex: on$' "$config_file" || grep -q -E '^[[:space:]]*autoindex[[:space:]]+on;' "$config_file"; then
+        _values[AUTOINDEX]=on
+    else
+        _values[AUTOINDEX]=off
+    fi
+    _values[CUSTOM_HEADERS]="$(grep -E '^# NVM header: ' "$config_file" | sed -E 's/^# NVM header: //' | paste -sd$'\n' - || true)"
+    [[ -n "${_values[CUSTOM_HEADERS]}" ]] || _values[CUSTOM_HEADERS]="$headers_detected"
+    _values[CHARSET]="$(grep -m1 -E '^# NVM charset: ' "$config_file" | sed -E 's/^# NVM charset: //' || true)"
+    [[ -n "${_values[CHARSET]}" ]] || _values[CHARSET]="$charset_detected"
+    _values[EXACT_LOCATIONS]="$(grep -E '^# NVM exact-location: ' "$config_file" | sed -E 's/^# NVM exact-location: //' | paste -sd$'\n' - || true)"
+    [[ -n "${_values[EXACT_LOCATIONS]}" ]] || _values[EXACT_LOCATIONS]="$exact_detected"
+    if grep -q -E '^# NVM deny-sensitive: on$' "$config_file" || grep -q -F 'sqlite3|bak|conf|dist' "$config_file"; then
+        _values[DENY_SENSITIVE]=on
+    else
+        _values[DENY_SENSITIVE]=off
+    fi
+    if grep -q -E '^# NVM deny-hidden: (on|off)$' "$config_file"; then
+        _values[DENY_HIDDEN]="$(grep -m1 -E '^# NVM deny-hidden:' "$config_file" | sed -E 's/^# NVM deny-hidden: //')"
+    elif grep -q -F 'location ~ /\.' "$config_file"; then
+        case "$type" in static|php|laravel) _values[DENY_HIDDEN]='' ;; *) _values[DENY_HIDDEN]=on ;; esac
+    elif [[ "$type" == static || "$type" == php || "$type" == laravel ]]; then
+        _values[DENY_HIDDEN]=off
+    else
+        _values[DENY_HIDDEN]=''
+    fi
+    if grep -q -E '^# NVM server-tokens: off$' "$config_file" || grep -q -E '^[[:space:]]*server_tokens[[:space:]]+off;' "$config_file"; then
+        _values[SERVER_TOKENS]=off
+    else
+        _values[SERVER_TOKENS]=on
     fi
 }
 
@@ -277,9 +343,11 @@ vhost_normalize_config() {
     sed -E \
         -e 's/^[[:space:]]*#.*$//' \
         -e 's/[[:space:]]+#.*$//' |
-    sed -E -e 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g' |
+    sed -E -e 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g' -e 's|^location / \{ (.*); \}$|location / {\n\1;\n}|' |
     grep -v -E '^$' |
-    grep -v -F -e 'listen 443 ssl;' -e 'listen [::]:443 ssl;' -e 'listen 443 ssl http2;' -e 'listen [::]:443 ssl http2;' -e 'http2 on;' |
+    grep -v -F -e 'listen 443 ssl;' -e 'listen [::]:443 ssl;' -e 'listen 443 ssl http2;' -e 'listen [::]:443 ssl http2;' -e 'http2 on;' -e 'include /etc/letsencrypt/options-ssl-nginx.conf;' -e 'ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;' |
+    grep -v -E '^listen \[::\]:443 ssl ipv6only=on;$' |
+    sed -E -e 's/proxy_set_header Host \$http_host;/proxy_set_header Host $host;/' -e 's/proxy_set_header Connection "upgrade";/proxy_set_header Connection '\''upgrade'\'';/' -e 's|^location /\.well-known/acme-challenge/ \{$|location ^~ /.well-known/acme-challenge/ {|' -e 's#location ~\* \^/[(]files[|]uploads[)]/.*\\.php\$ [{]#location ~* ^/(?:files|uploads)/.*\\.php(?:/|$) {#' |
     sort -u
 }
 
@@ -327,6 +395,7 @@ vhost_adopt_compare_config() {
     local target_dir="$8" error_old="$9" forwarded_for="${10}"
     local intercept="${11:-on}" max_body="${12:-0}" timeout="${13:-3600}"
     local websockets="${14:-yes}" error_mode="${15:-on}"
+    local cmp_domain="${16:-}" cmp_www="${17:-none}" canonical=''
     local -a rewrites=(
         "$old_root" "$std_docroot"
         "$acme_old" "$acme_new"
@@ -351,6 +420,12 @@ vhost_adopt_compare_config() {
         rewrites+=('proxy_set_header X-Forwarded-For $remote_addr;' 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;')
     fi
     local rewritten stripped normalized
+    if [[ -n "$cmp_domain" ]]; then
+        canonical="$(vhost_canonical_name "$cmp_domain" "$cmp_www")"
+        rewrites+=('return 301 https://$host$request_uri;' "return 301 https://${canonical}\$request_uri;")
+        rewrites+=("return 301 https://${cmp_domain}\$request_uri;" "return 301 https://${canonical}\$request_uri;")
+        rewrites+=("return 301 https://www.${cmp_domain}\$request_uri;" "return 301 https://${canonical}\$request_uri;")
+    fi
     rewritten="$(vhost_rewrite_paths "$config_file" "${rewrites[@]}")" || return 1
     normalized="$(mktemp)" || { rm -f -- "$rewritten"; return 1; }
     sed -E \

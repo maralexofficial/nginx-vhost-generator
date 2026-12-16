@@ -16,7 +16,7 @@ run_wizard() {
 
 # Proxy wizard: websockets declined, forwarded-for append, access log
 # on, parent empty, enable yes, SSL no.
-run_wizard wiz.example.test 4 '' 9000 n append '' '' y 0 3600 n n '' y n y \
+run_wizard wiz.example.test 4 '' 9000 n append '' '' y 0 3600 n n '' '' '' '' n n y n '' y n y \
     || fail "proxy wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q 'proxy_pass http://127.0.0.1:9000;' \
     "$TEST_ROOT/nginx/available/wiz.example.test.conf" || fail 'wizard upstream'
@@ -28,7 +28,7 @@ fi
     || fail 'wizard enable=yes must enable'
 
 # Cancel at the summary: nothing is written.
-if run_wizard cancel.example.test 1 n n '' y n n; then
+if run_wizard cancel.example.test 1 n n '' '' '' '' '' '' n n y n '' y n n; then
     fail 'cancelled wizard must not succeed'
 fi
 [[ ! -e "$TEST_ROOT/nginx/available/cancel.example.test.conf" ]] \
@@ -40,7 +40,7 @@ fi
 certbot_request_certificate() { printf 'certbot %s %s %s\n' "$1" "$2" "$3" >> "$TEST_ROOT/ssl.log"; }
 vhost_enable_ssl() { printf 'enable-ssl %s\n' "$1" >> "$TEST_ROOT/ssl.log"; }
 : > "$TEST_ROOT/ssl.log"
-run_wizard secure.example.test 1 n n '' y y admin@example.test http y \
+run_wizard secure.example.test 1 n n '' '' '' '' '' '' n n y n '' y y admin@example.test http y \
     || fail "ssl wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q 'certbot secure.example.test http admin@example.test' "$TEST_ROOT/ssl.log" \
     || fail 'wizard must request the certificate'
@@ -78,7 +78,7 @@ fi
 
 # Wizard proxy with both independent toggles: access log off and
 # X-Forwarded-For overwrite, each marker-persisted.
-run_wizard auth.example.test 4 '' 8787 y overwrite '/healthz /metrics' 'GET =/oauth/callback; POST =/oauth/token' n 10m 60 y y '' y n y \
+run_wizard auth.example.test 4 '' 8787 y overwrite '/healthz /metrics' 'GET =/oauth/callback; POST =/oauth/token' n 10m 60 y y '' '' '' '' n n y n '' y n y \
     || fail "sensitive wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q '^# NVM access-log: off$' "$TEST_ROOT/nginx/available/auth.example.test.conf" \
     || fail 'wizard --no-access-log marker missing'
@@ -173,7 +173,7 @@ fi
 
 # One-liner with every toggle; regenerate is a no-op (all preserved,
 # including --no-websockets).
-"$CLI" --create full.example.test proxy 127.0.0.1:9013 --no-websockets --no-intercept-errors --max-body-size 512k --proxy-timeout 30 --no-error-log --allow 'GET /updates/' --yes >/dev/null \
+"$CLI" --create full.example.test proxy 127.0.0.1:9013 --no-access-log --no-error-log --forwarded-for overwrite --no-websockets --no-intercept-errors --allow 'GET =/oauth/callback' --allow 'POST =/oauth/token' --allow 'GET /updates/' --local-path /healthz --max-body-size 512k --proxy-timeout 30 --enable --yes >/dev/null \
     || fail 'full-options one-liner'
 grep -q '^# NVM websockets: off$' "$TEST_ROOT/nginx/available/full.example.test.conf" \
     || fail 'websockets marker missing'

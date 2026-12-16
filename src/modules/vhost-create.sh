@@ -16,7 +16,7 @@ vhost_docroot_for_type() {
 
 # Reads the document root from a generated VHost configuration.
 vhost_document_root() {
-    local domain="$1"
+    local rc=0 domain="$1"
     config_directive_value "${DEFAULT_NGINX_AVAILABLE}/${domain}.conf" root
 }
 
@@ -38,18 +38,18 @@ vhost_create() {
     # shellcheck disable=SC2034
     local intercept_errors max_body_size proxy_timeout local_paths_given allow_rules_given
     # shellcheck disable=SC2034
+    local www_mode index_files root_return autoindex_mode custom_headers charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given
+    # shellcheck disable=SC2034
     vhost_option_defaults
     shift 2 2>/dev/null || true
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
         case "$arg" in
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
-            --no-access-log|--access-log|--no-error-log|--error-log|--no-intercept-errors|--intercept-errors|--no-websockets|--websockets|--no-local-paths|--no-allow)
-                vhost_parse_common_option "$arg" ;;
-            --forwarded-for|--local-path|--allow|--max-body-size|--proxy-timeout)
-                vhost_parse_common_option "$arg" "${1:-}" || return 2
-                shift 2>/dev/null || true ;;
-            --*) ui_error "Unknown option for --create: ${arg}"; return 2 ;;
+            --*) rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
+                if [[ $rc -eq 3 ]]; then shift 2>/dev/null || true
+                elif [[ $rc -eq 2 ]]; then return 2
+                elif [[ $rc -ne 0 ]]; then ui_error "Unknown option for --create: ${arg}"; return 2; fi ;;
             *) [[ -z "$type_arg" ]] && type_arg="$arg" || { ui_error "Too many arguments for --create."; return 2; } ;;
         esac
     done
@@ -63,6 +63,14 @@ vhost_create() {
     fi
     if [[ "$type" != proxy && "$type" != node ]] && { [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]]; }; then
         ui_error "--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets only apply to proxy/node VHosts."
+        return 2
+    fi
+    if [[ -n "$root_return" && "$type" != static && "$type" != php && "$type" != laravel ]]; then
+        ui_error "--root-return only applies to static/php/laravel VHosts."
+        return 2
+    fi
+    if [[ -n "$index_files" && "$type" != static && "$type" != php && "$type" != laravel ]]; then
+        ui_error "--index only applies to static/php/laravel VHosts."
         return 2
     fi
     local site_dir
@@ -201,23 +209,23 @@ vhost_create() {
         "UPSTREAM=${upstream}"
         "REDIRECT_TARGET=${redirect_target}"
     )
-    main_location="$(stub_render "$location_template" "${placeholders[@]}")" || {
-        vhost_cleanup_new_site "$site_dir"
-        return 1
-    }
-    main_location="$(vhost_apply_proxy_options "$main_location" "$upstream" "$forwarded_for" "$websockets" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$local_paths" "$allow_rules")"
-    placeholders+=("MAIN_LOCATION=${main_location}")
-
     if ! temp_config="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.XXXXXX")"; then
         vhost_cleanup_new_site "$site_dir"
         return 1
     fi
-    if ! {
-        printf '# NVM type: %s\n' "$type"
-        [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
-        vhost_print_option_markers "$access_log_mode" "$forwarded_for" "$local_paths" "$intercept_errors" "$allow_rules" "$max_body_size" "$websockets" "$proxy_timeout" "$error_log_mode"
-        stub_render "$template" "${placeholders[@]}"
-    } > "$temp_config"; then
+    placeholders+=(
+        "ACCESS_LOG_MODE=${access_log_mode}" "FORWARDED_FOR=${forwarded_for}"
+        "LOCAL_PATHS=${local_paths}" "ERROR_LOG_MODE=${error_log_mode}"
+        "ALLOW_RULES=${allow_rules}" "INTERCEPT_ERRORS=${intercept_errors}"
+        "MAX_BODY_SIZE=${max_body_size}" "PROXY_TIMEOUT=${proxy_timeout}"
+        "WEBSOCKETS=${websockets}" "SSL_CERTIFICATE=" "SSL_CERTIFICATE_KEY="
+        "WWW_MODE=${www_mode}" "INDEX_FILES=${index_files}"
+        "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}"
+        "CUSTOM_HEADERS=${custom_headers}" "CHARSET=${charset_value}"
+        "EXACT_LOCATIONS=${exact_locations}" "DENY_SENSITIVE=${deny_sensitive}"
+        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}"
+    )
+    if ! vhost_render_full_config "$domain" "$type" false "$temp_config" "${placeholders[@]}"; then
         rm -f -- "$temp_config"
         vhost_cleanup_new_site "$site_dir"
         return 1

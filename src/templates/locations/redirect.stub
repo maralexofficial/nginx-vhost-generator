@@ -1,1 +1,3 @@
-    location / { return 301 @@REDIRECT_TARGET@@; }
+    location / {
+        return 301 @@REDIRECT_TARGET@@;
+    }

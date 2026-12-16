@@ -17,7 +17,7 @@ vhost_enable example.test
 cp "$TEST_ROOT/nginx/available/example.test.conf" "$TEST_ROOT/original.conf"
 
 vhost_enable_ssl example.test
-grep -Fq 'return 301 https://$host$request_uri;' "$TEST_ROOT/nginx/available/example.test.conf"
+grep -Fq 'return 301 https://example.test$request_uri;' "$TEST_ROOT/nginx/available/example.test.conf"
 grep -q 'http2 on;' "$TEST_ROOT/nginx/available/example.test.conf"
 grep -q 'ssl_protocols TLSv1.2 TLSv1.3;' "$TEST_ROOT/nginx/available/example.test.conf"
 grep -q 'ssl_certificate_key' "$TEST_ROOT/nginx/available/example.test.conf"
@@ -33,7 +33,6 @@ server {
     listen [::]:80;
     server_name example.test;
     root $TEST_ROOT/www/example_test/htmldocs;
-    index index.html;
     access_log $TEST_ROOT/www/example_test/logs/access.log;
     error_log $TEST_ROOT/www/example_test/logs/error.log;
     location ^~ /.well-known/acme-challenge/ {
@@ -41,8 +40,9 @@ server {
         default_type text/plain;
         try_files \$uri =404;
     }
-    location / { return 301 https://\$host\$request_uri; }
-    location ~ /\. { deny all; }
+    location / {
+        return 301 https://example.test\$request_uri;
+    }
 }
 
 # BEGIN NVM MANAGED HTTPS SERVER
@@ -71,8 +71,12 @@ server {
         default_type text/plain;
         try_files \$uri =404;
     }
-    location / { try_files \$uri \$uri/ =404; }
-    location ~ /\. { deny all; }
+    location / {
+        try_files \$uri \$uri/ =404;
+    }
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
 }
 
 # END NVM MANAGED HTTPS SERVER

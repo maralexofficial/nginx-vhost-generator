@@ -54,6 +54,7 @@
 | `src/core/stubs.sh` | Stub engine: placeholder substitution (`stub_render`), stub path resolution, VHost type marker reading |
 | `src/core/ui.sh` | Terminal output (colours, status, info/warning/error), `ui_confirm` |
 | `src/modules/vhost-create.sh` | `--create`: directories, rendering, atomic write, validation |
+| `src/modules/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser, `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
 | `src/modules/vhost-enable.sh` | `--enable`: symlink + `nginx -t` + reload, rollback |
 | `src/modules/vhost-disable.sh` | `--disable`: remove symlink + `nginx -t` + reload, rollback |
 | `src/modules/vhost-ssl.sh` | `--enable-ssl`: render HTTPS block from stub, atomic replace, rollback |
@@ -101,8 +102,11 @@
 - **Certbot (`src/modules/certbot.sh`, `src/modules/certbot-issue.sh`):**
   - Responsibility: Availability check and optional install; certificate requests via webroot HTTP-01 (document root read from the managed VHost config) or Cloudflare DNS-01 (token from `.env`, parsed as data, never sourced).
   - Dependencies: `certbot` binary, APT (Debian 13), root-owned `0600` credential file.
+- **Server options (`src/modules/vhost-server-options.sh`):**
+  - Responsibility: The generic, independently toggleable server-level options shared by `--create`, `--adopt`, `--regenerate`, `--enable-ssl` and the wizard: www mode (`none|alias|to-www|to-apex`), index files, root return code, autoindex, custom `add_header` lines, charset, exact-match file locations, deny-sensitive, deny-hidden and server tokens. Validates values injection-safely, prints the `# NVM ...:` markers for non-default settings, applies the options to a rendered serving block, and renders the 301 redirect block for the non-canonical www/apex name.
+  - Dependencies: helpers (validation, error output); state lives in caller variables (dynamic scope).
 - **VHost listing (`src/modules/vhost-list.sh`):**
-  - Responsibility: List managed VHosts (domain, type, enabled state, SSL state) from the `# NVM type:` marker and the enable symlink; show one VHost's details (config path, type, document root / upstream / redirect target / PHP-FPM socket, log paths, certificate state, enabled state). Read-only, no root required.
+  - Responsibility: List managed VHosts (domain, type, enabled state, SSL state) from the `# NVM type:` marker and the enable symlink; show one VHost's details (config path, type, document root / upstream / redirect target / PHP-FPM socket, log paths, server options from their markers, certificate state, enabled state). Read-only, no root required.
   - Dependencies: stub engine (type marker), helpers (directive reading).
 - **Log rotation (`src/modules/logrotate.sh`):**
   - Responsibility: Create and check the managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `create 0640 www-data adm`, postrotate `invoke-rc.d nginx rotate`); refuse rule files without the managed header; back up changed managed rules; verify the `logrotate` binary exists and warn loudly when it is missing. The binary is a hard requirement: `install.sh`/`update.sh`/`migrate.sh` install it from APT after confirmation or abort before the first write (`src/modules/dependencies.sh`) — the CLI itself never installs packages.
@@ -116,7 +120,7 @@
 
 ## 5. Data flow
 
-### Create a VHost (`--create DOMAIN TYPE [EXTRA] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...]`)
+### Create a VHost (`--create DOMAIN TYPE [EXTRA] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...] [--www-mode none|alias|to-www|to-apex] [--index 'a b'] [--root-return CODE|--no-root-return] [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers] [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations] [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden] [--server-tokens|--no-server-tokens]`)
 
 1. Validate domain and the type-specific argument: PHP-FPM socket path
    (PHP/Laravel), upstream `host:port` (proxy/node, required),
@@ -140,6 +144,39 @@
    checked, and a missing `logrotate` binary only warns — creation never
    fails because rotation is not (yet) configured.
 
+Server-level options (`src/modules/vhost-server-options.sh`, same
+toggleable/marker-persisted contract as the other options; the wizard
+prompts for them and every field has a `--create` one-liner form):
+`--www-mode none|alias|to-www|to-apex` (default `none`; `alias` adds
+`www.<domain>` to `server_name`, `to-www`/`to-apex` make one name
+canonical and add a separate 301 redirect block for the other name,
+preserving `$request_uri`); `--index 'a b'` replaces (or inserts) the
+`index` directive with space-separated file names; `--root-return
+CODE` (100–599) replaces the `try_files` main location with
+`location / { return CODE; }`, `--no-root-return` clears it;
+`--autoindex`/`--no-autoindex` (default off); repeatable `--header
+'Name: value'` renders `add_header Name "value" always;` per flag
+(quotes, backslashes, braces and `$` variables are refused so
+rendering stays injection-safe; semicolons are allowed for a CSP),
+`--no-headers` clears the list; `--charset NAME` renders
+`charset NAME;` (`--charset off` renders none and records the
+choice); repeatable `--exact-location '/path mime/type'` renders
+`location = /path { default_type mime/type; try_files $uri =404; }`,
+`--no-exact-locations` clears the list; `--deny-sensitive`/
+`--no-deny-sensitive` denies `.env|.ini|.log|.sql|.sqlite|.sqlite3|
+.bak|.conf|.dist` requests (default off); `--deny-hidden`/
+`--no-deny-hidden` denies hidden files except `/.well-known/` — the
+static/php/laravel stubs deny them by default, so `--no-deny-hidden`
+removes the stub block (recorded as `# NVM deny-hidden: off`), while
+for proxy/node/redirect `--deny-hidden` adds the block;
+`--server-tokens`/`--no-server-tokens` (default on; off renders
+`server_tokens off;`). Each non-default setting is persisted in its
+own marker (`# NVM www-mode:`, `# NVM index:`, `# NVM root-return:`,
+`# NVM autoindex: on`, `# NVM header:` per header, `# NVM charset:`,
+`# NVM exact-location:` per location, `# NVM deny-sensitive: on`,
+`# NVM deny-hidden:`, `# NVM server-tokens: off`) and preserved by
+`--regenerate` and `--enable-ssl`; `--show` lists them.
+
 ### List VHosts (`--list`)
 
 1. Read `*.conf` in `sites-available` (alphabetical, glob order).
@@ -157,7 +194,11 @@
 2. Read the type from the marker and the document root, log paths and
    type-specific value (upstream / redirect target / PHP-FPM socket) from
    the config directives. For redirect VHosts the HTTPS-redirect line is
-   skipped so the real target is reported.
+   skipped so the real target is reported. The server options (www
+   mode, index, root return, autoindex, charset, custom headers, exact
+   locations, deny-sensitive, deny-hidden, server tokens) are read
+   from their `# NVM ...:` markers, falling back to the rendered
+   directives / stub defaults (deny-hidden on for static/php/laravel).
 3. SSL state comes from the TLS marker; when present, the certificate and
    key paths are read from the config and each file is reported as
    present or missing. Nothing is changed.
@@ -203,7 +244,7 @@
    package if needed, load the token from the root-owned `0600` `.env`
    file, write a `0600` credentials file, run Certbot non-interactively.
 
-### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...] [--no-local-paths]`)
+### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...] [--no-local-paths] [--www-mode none|alias|to-www|to-apex] [--index 'a b'] [--root-return CODE|--no-root-return] [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers] [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations] [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden] [--server-tokens|--no-server-tokens]`)
 
 1. Require root and a valid domain; the config must be a regular file
    and must not already carry the `# NVM type:` marker (already-managed
@@ -241,6 +282,34 @@ Multi-VHost protection: a config file that also contains VHosts for
 other `server_name` entries (beyond the domain and its `www` alias) is
 refused, naming the foreign hosts. `--force` never bypasses this —
 split the file into one config per VHost first, then adopt each.
+
+Adopt detects the server options from the existing config (markers
+first, otherwise the directives themselves: both `server_name` entries
+plus a www/apex 301 block decide the www mode, `index`, a
+`location / { return CODE; }`, `autoindex on;`, `add_header` lines,
+`charset`, exact-match locations carrying `default_type`, the
+sensitive/hidden deny blocks, `server_tokens off;`) and keeps them,
+recording each in its marker. The same flags on `--adopt` override
+the detected values; the clearing forms (`--www-mode none`,
+`--no-root-return`, `--no-autoindex`, `--no-headers`,
+`--charset off`, `--no-exact-locations`, `--no-deny-sensitive`,
+`--no-deny-hidden`, `--server-tokens`) turn a detected option back
+off, and explicit `--header`/`--exact-location` flags replace the
+detected lists. Intended option changes are normalization in the
+unrepresentable-directive comparison, not lost directives.
+
+Site-directory alignment preserves ownership: adopt never runs a
+recursive `chown -R` over existing site content (recursively
+resetting ownership/permissions of a moved live app, e.g. a Laravel
+`storage/` tree, caused HTTP 500 after a nested move); only the log
+directory and log files the tool creates get the web owner. After
+moving a Laravel app, the known generated files in
+`bootstrap/cache` (`config.php`, `routes-v7.php`, `routes.php`,
+`events.php`, `services.php`, `packages.php`) are cleared — cached
+config/routes/views can embed absolute paths of the old location and
+cause HTTP 500, and they are rebuilt on the next request. Only those
+files, and only inside a real Laravel tree (`artisan` +
+`bootstrap/cache`, neither a symlink), are removed.
 
 Toggleable sensitive-upstream options (each independent):
 `--no-access-log` renders `access_log off;` instead of the site log
@@ -380,7 +449,14 @@ the nested `htmldocs/`, preserving the app layout.
   - Generated VHost config: `/etc/nginx/sites-available/<domain>.conf`
     (first line `# NVM type: <type>`, then the rendered HTTP block; after
     `--enable-ssl` also the HTTPS block between `BEGIN/END NVM MANAGED
-    HTTPS SERVER` markers).
+    HTTPS SERVER` markers). Non-default option settings are persisted
+    in `# NVM ...:` marker comments (parent, access/error log,
+    forwarded-for, local paths, allow rules, intercept errors, body
+    size, proxy timeout, websockets, and the server options www-mode,
+    index, root-return, autoindex, header, charset, exact-location,
+    deny-sensitive, deny-hidden, server-tokens), so `--regenerate`
+    and `--enable-ssl` re-render byte-identically and `--show` can
+    report them without guessing from directives.
   - Enable state: symlink `/etc/nginx/sites-enabled/<domain>.conf`.
   - Per-VHost directories: `/var/www/<domain_underscored>/htmldocs/`
     (Laravel: `htmldocs/public`),
@@ -436,6 +512,13 @@ the nested `htmldocs/`, preserving the app layout.
   characters only.
 - Proxy upstreams must be `host:port` (port 1-65535); redirect targets
   must be http(s) URLs without whitespace, `;`, `$` or braces.
+- Server-option values are validated before rendering: www mode is an
+  allowlist, index entries are plain file names, the root return code
+  is a three-digit HTTP status, a custom header is `Name: value`
+  without quotes, backslashes, braces or `$` variables, the charset
+  is a plain name (or `off`), and an exact location is an absolute
+  exact path plus a `mime/type` — no value can break out of its
+  rendered directive.
 - Certbot only fetches certificates (`certonly`); it never edits Nginx
   configuration. `certbot --nginx` is forbidden (runtime guard plus
   `tests/unit/test_certbot_rule.sh`); `--enable-ssl` refuses configs
@@ -633,6 +716,7 @@ bash tests/unit/test_release_channel.sh
 | 2026-12-10 | `--check-renewal` runs exactly `certbot renew --dry-run` (read-only diagnosis, per-certificate OK/FAIL); the Certbot guard is extended narrowly to allow exactly that invocation, and refuses `renew` with any extra argument and any `--nginx`/`--apache` installer mode even with `certonly` | `certbot renew` reuses the stored authenticator and never touches Nginx config, so a dry run is safe; a narrow allowlist keeps the hard rule enforceable | Only `certbot_check_renewal` constructs a `renew` command; `certbot_request_certificate` still builds `certonly` only; `tests/unit/test_certbot_rule.sh` + `tests/unit/test_certbot_renewal.sh` assert both |
 | 2026-12-16 | `--check-renewal` passes `--no-random-sleep-on-renew` | Certbot's non-interactive renewal delay (up to ~8 minutes per certificate) made the diagnosis look like it hangs on a host with many certificates | Guard allowlist updated to exactly `renew --dry-run --no-random-sleep-on-renew`; every other `renew` form still refused |
 | 2026-12-16 | logrotate is a hard requirement like nginx in `install.sh`/`update.sh`/`migrate.sh` (`dependencies_require_logrotate()`, shared `dependencies_require_hard`); certbot stays optional | Per-site logs grow unbounded without rotation; the rule file alone does nothing when the binary is missing (found live on node1) | Supersedes the optional-logrotate part of the 2026-12-10 rows above (kept as history); covered by `tests/unit/test_dependencies.sh` + `tests/integration/test_install.sh` |
+| 2026-12-16 | Generic server-level options live in one shared module (`vhost-server-options.sh`) with the same toggleable/marker-persisted contract as the proxy options: `--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`; adopt detects them, the wizard prompts for them, `--show` lists them. Adopt preserves existing site ownership (no `chown -R`) and clears generated Laravel `bootstrap/cache` files after a move | Hand-written configs carry these directives everywhere; without first-class options adopt would refuse or drop them, and recursively resetting ownership / stale Laravel path caches caused HTTP 500 after a nested move | One parser/renderer for create/adopt/regenerate/enable-ssl; values validated injection-safely; only the log directory/files the tool creates get the web owner |
 
 ## 14. Known constraints and technical debt
 

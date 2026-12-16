@@ -5,7 +5,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- CLI argument limits for `--create`/`--adopt` raised to 64: the
+  full-parameter one-liner with every toggle exceeds the previous
+  limits (19/11) and was refused with usage output.
+- `--adopt` preserves the ownership of existing site content: it no
+  longer runs a recursive `chown -R` over the moved site (only the
+  log directory and log files it creates get the web owner), so
+  application permissions such as a Laravel `storage/` tree survive
+  the move. After moving a Laravel app, the generated files in
+  `bootstrap/cache` (`config.php`, `routes*.php`, `events.php`,
+  `services.php`, `packages.php`) are cleared, because cached
+  config/routes/views can embed absolute paths of the old location
+  and cause HTTP 500; they are rebuilt on the next request.
+
 ### Added
+
+- Generic server-level VHost options, each independently
+  toggleable and marker-persisted (`# NVM ...:` markers, preserved
+  by `--regenerate`/`--enable-ssl`, detected and kept by `--adopt`
+  with the same flags to override or clear, prompted for in the
+  wizard, listed by `--show`, one-liner parity):
+  `--www-mode none|alias|to-www|to-apex` (alias serves both names;
+  to-www/to-apex 301-redirect the non-canonical name to the
+  canonical one), `--index 'a b'` (space-separated index files),
+  `--root-return CODE`/`--no-root-return` (`location /` returns
+  CODE instead of serving), `--autoindex`/`--no-autoindex`,
+  repeatable `--header 'Name: value'` (`add_header ... always;`,
+  injection-safe validation) with `--no-headers` to clear,
+  `--charset NAME` (`off` renders none), repeatable
+  `--exact-location '/path mime/type'` (exact-match file location
+  with `default_type`) with `--no-exact-locations` to clear,
+  `--deny-sensitive`/`--no-deny-sensitive` (deny `.env`, `.ini`,
+  `.log`, `.sql`, `.sqlite`, `.bak`, `.conf`, `.dist` and similar),
+  `--deny-hidden`/`--no-deny-hidden` (deny hidden files except
+  `/.well-known/`; stub default on for static/php/laravel), and
+  `--server-tokens`/`--no-server-tokens` (`server_tokens off;`).
 
 - More independently toggleable, marker-persisted VHost options
   (regenerate/enable-ssl preserve, adopt detects, wizard asks,

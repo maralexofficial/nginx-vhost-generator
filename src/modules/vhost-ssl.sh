@@ -121,7 +121,7 @@ vhost_enable_ssl() {
         }
     fi
     if [[ "$type" == redirect ]]; then
-        redirect_target="$(grep -m1 -E '^[[:space:]]*location / \{ return 301 [^;]+; \}' "$config_file" | sed -E 's/^[[:space:]]*location \/ \{ return 301 //; s/; \}$//')"
+        redirect_target="$(vhost_redirect_target "$config_file" || true)"
         [[ -n "$redirect_target" ]] || {
             ui_error "Cannot determine the redirect target from ${config_file}."
             return 1
@@ -180,66 +180,29 @@ vhost_enable_ssl() {
         "REDIRECT_TARGET=${redirect_target}"
         "SSL_CERTIFICATE=${certificate_file}"
         "SSL_CERTIFICATE_KEY=${key_file}"
+        "PARENT_DOMAIN=${opt_values[PARENT]:-}"
+        "ACCESS_LOG_MODE=${access_log_mode}" "FORWARDED_FOR=${forwarded_for_mode}"
+        "LOCAL_PATHS=${local_paths}" "ERROR_LOG_MODE=${error_log_mode}"
+        "ALLOW_RULES=${allow_rules}" "INTERCEPT_ERRORS=${intercept_errors}"
+        "MAX_BODY_SIZE=${max_body_size}" "PROXY_TIMEOUT=${proxy_timeout}"
+        "WEBSOCKETS=${websockets}"
+        "WWW_MODE=${opt_values[WWW_MODE]:-none}" "INDEX_FILES=${opt_values[INDEX_FILES]:-}"
+        "ROOT_RETURN=${opt_values[ROOT_RETURN]:-}" "AUTOINDEX=${opt_values[AUTOINDEX]:-off}"
+        "CUSTOM_HEADERS=${opt_values[CUSTOM_HEADERS]:-}" "CHARSET=${opt_values[CHARSET]:-}"
+        "EXACT_LOCATIONS=${opt_values[EXACT_LOCATIONS]:-}" "DENY_SENSITIVE=${opt_values[DENY_SENSITIVE]:-off}"
+        "DENY_HIDDEN=${opt_values[DENY_HIDDEN]:-}" "SERVER_TOKENS=${opt_values[SERVER_TOKENS]:-on}"
     )
 
-    http_block="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.http.XXXXXX")" || {
+    if ! vhost_render_full_config "$domain" "$type" true "$temp_config" "${placeholders[@]}"; then
         rm -f -- "$temp_config" "$backup_config"
-        return 1
-    }
-    https_block="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.https.XXXXXX")" || {
-        rm -f -- "$temp_config" "$backup_config" "$http_block"
-        return 1
-    }
-
-    # HTTP block: the same HTTP stub, but the `location /` block redirects
-    # to HTTPS instead of serving content.
-    redirect_location="$(stub_render "$(vhost_https_redirect_location_path)" "${placeholders[@]}")" || {
-        rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
-        return 1
-    }
-    if ! stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${redirect_location}" > "$http_block"; then
-        rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
-        ui_error "Could not render the HTTP block from the stub."
-        return 1
-    fi
-
-    # HTTPS block: the type's HTTPS stub with the serving `location /` block.
-    main_location="$(stub_render "$(vhost_location_template_path "$type")" "${placeholders[@]}")" || {
-        rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
-        return 1
-    }
-    main_location="$(vhost_apply_proxy_options "$main_location" "$upstream" "$forwarded_for_mode" "$websockets" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$local_paths" "$allow_rules")"
-    if ! stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}" > "$https_block"; then
-        rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
-        ui_error "Could not render the HTTPS block from the stub."
-        return 1
-    fi
-
-    if ! grep -Fq 'return 301 https://$host$request_uri;' "$http_block" ||
-       ! grep -q 'listen 443 ssl;' "$https_block" ||
-       ! grep -q 'http2 on;' "$https_block" ||
-       ! grep -q 'ssl_certificate_key' "$https_block" ||
-       ! grep -Fq 'include /etc/nginx/snippets/global-error-location.conf;' "$https_block"; then
-        rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
         ui_error "Could not generate the HTTPS server block safely."
         return 1
     fi
-
-    local parent_marker
-    parent_marker="$(grep -m1 -E '^# NVM parent: [A-Za-z0-9.-]+$' "$config_file" || true)"
-    {
-        printf '# NVM type: %s\n' "$type"
-        [[ -z "$parent_marker" ]] || printf '%s\n' "$parent_marker"
-        vhost_print_option_markers "$access_log_mode" "$forwarded_for_mode" "$local_paths" "$intercept_errors" "$allow_rules" "$max_body_size" "$websockets" "$proxy_timeout" "$error_log_mode"
-        cat "$http_block"
-        printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
-        cat "$https_block"
-        printf '\n# END NVM MANAGED HTTPS SERVER\n'
-    } > "$temp_config" || {
-        rm -f -- "$temp_config" "$backup_config" "$http_block" "$https_block"
+    grep -q 'listen 443 ssl;' "$temp_config" && grep -q 'ssl_certificate_key' "$temp_config" || {
+        rm -f -- "$temp_config" "$backup_config"
+        ui_error "Could not generate the HTTPS server block safely."
         return 1
     }
-    rm -f -- "$http_block" "$https_block"
     chown "$config_owner:$config_group" "$temp_config"
     chmod "$config_mode" "$temp_config"
 

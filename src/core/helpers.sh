@@ -77,7 +77,7 @@ validate_redirect_target() {
     case "$target" in
         *'`'*|*'"'*|*"'"*) return 1 ;;
     esac
-    [[ "$target" =~ ^https?://[A-Za-z0-9.-]+(:([0-9]{1,5}))?(/[^[:space:]$;{}]*)?$ ]] || return 1
+    [[ "$target" =~ ^https?://[A-Za-z0-9.-]+(:([0-9]{1,5}))?(/[^[:space:]$;{}]*)?(\$request_uri)?$ ]] || return 1
     port="${BASH_REMATCH[2]}"
     if [[ -n "$port" ]]; then
         [[ $((10#$port)) -ge 1 && $((10#$port)) -le 65535 ]] || return 1

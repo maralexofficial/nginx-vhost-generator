@@ -17,6 +17,11 @@ vhost_render_full_config() {
     local access_log_mode=on forwarded_for=append local_paths='' upstream=''
     local error_log_mode=on allow_rules='' intercept_errors=on
     local max_body_size=0 proxy_timeout=3600 websockets=yes
+    local www_mode index_files root_return autoindex_mode custom_headers
+    local charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode
+    local headers_given exact_given
+    vhost_server_option_defaults
+    local ssl_cert='' ssl_key='' access_log_val='' error_log_val=''
     local -a placeholders=("$@")
     for ph in "${placeholders[@]}"; do
         case "$ph" in
@@ -31,6 +36,20 @@ vhost_render_full_config() {
             MAX_BODY_SIZE=*) max_body_size="${ph#MAX_BODY_SIZE=}" ;;
             PROXY_TIMEOUT=*) proxy_timeout="${ph#PROXY_TIMEOUT=}" ;;
             WEBSOCKETS=*) websockets="${ph#WEBSOCKETS=}" ;;
+            WWW_MODE=*) www_mode="${ph#WWW_MODE=}" ;;
+            INDEX_FILES=*) index_files="${ph#INDEX_FILES=}" ;;
+            ROOT_RETURN=*) root_return="${ph#ROOT_RETURN=}" ;;
+            AUTOINDEX=*) autoindex_mode="${ph#AUTOINDEX=}" ;;
+            CUSTOM_HEADERS=*) custom_headers="${ph#CUSTOM_HEADERS=}" ;;
+            CHARSET=*) charset_value="${ph#CHARSET=}" ;;
+            EXACT_LOCATIONS=*) exact_locations="${ph#EXACT_LOCATIONS=}" ;;
+            DENY_SENSITIVE=*) deny_sensitive="${ph#DENY_SENSITIVE=}" ;;
+            DENY_HIDDEN=*) deny_hidden="${ph#DENY_HIDDEN=}" ;;
+            SERVER_TOKENS=*) server_tokens_mode="${ph#SERVER_TOKENS=}" ;;
+            SSL_CERTIFICATE=*) ssl_cert="${ph#SSL_CERTIFICATE=}" ;;
+            SSL_CERTIFICATE_KEY=*) ssl_key="${ph#SSL_CERTIFICATE_KEY=}" ;;
+            ACCESS_LOG=*) access_log_val="${ph#ACCESS_LOG=}" ;;
+            ERROR_LOG=*) error_log_val="${ph#ERROR_LOG=}" ;;
         esac
     done
     http_block="$(mktemp)" || return 1
@@ -40,21 +59,37 @@ vhost_render_full_config() {
             rm -f -- "$http_block" "$https_block"
             return 1
         }
-        if ! stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${redirect_location}" > "$http_block"; then
+        local canonical http_content
+        canonical="$(vhost_canonical_name "$domain" "$www_mode")"
+        redirect_location="${redirect_location/\$host/${canonical}}"
+        http_content="$(stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${redirect_location}")" || {
             rm -f -- "$http_block" "$https_block"
             ui_error "Could not render the HTTP block from the stub."
             return 1
+        }
+        # HTTP redirect block: both names answer, canonical target.
+        if [[ "$www_mode" != none ]]; then
+            local bare="${domain#www.}"
+            http_content="${http_content/server_name ${domain};/server_name ${bare} www.${bare};}"
         fi
+        http_content="$(printf '%s\n' "$http_content" | grep -v -E '^    index ' | awk '/location ~ \/\\\./ {skip=1; next} skip && /^    }$/ {skip=0; next} !skip')"
+        printf '%s\n' "$http_content" > "$http_block"
+
         main_location="$(stub_render "$(vhost_location_template_path "$type")" "${placeholders[@]}")" || {
             rm -f -- "$http_block" "$https_block"
             return 1
         }
         main_location="$(vhost_apply_proxy_options "$main_location" "$upstream" "$forwarded_for" "$websockets" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$local_paths" "$allow_rules")"
-        if ! stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}" > "$https_block"; then
+        local https_content
+        https_content="$(stub_render "$(vhost_https_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}")" || {
             rm -f -- "$http_block" "$https_block"
             ui_error "Could not render the HTTPS block from the stub."
             return 1
-        fi
+        }
+        https_content="$(vhost_apply_server_options "$https_content" "$domain" "$type")"
+        printf '%s\n' "$https_content" > "$https_block"
+        vhost_www_redirect_block "$domain" "$www_mode" true "$ssl_cert" "$ssl_key" "$access_log_val" "$error_log_val" >> "$https_block"
+
         {
             printf '# NVM type: %s\n' "$type"
             [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
@@ -77,7 +112,11 @@ vhost_render_full_config() {
             printf '# NVM type: %s\n' "$type"
             [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
             vhost_print_option_markers "$access_log_mode" "$forwarded_for" "$local_paths" "$intercept_errors" "$allow_rules" "$max_body_size" "$websockets" "$proxy_timeout" "$error_log_mode"
-            stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}"
+            local http_serve
+            http_serve="$(stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}")" || return 1
+            http_serve="$(vhost_apply_server_options "$http_serve" "$domain" "$type")"
+            printf '%s\n' "$http_serve"
+            vhost_www_redirect_block "$domain" "$www_mode" false '' '' "$access_log_val" "$error_log_val"
         } > "$output" || {
             rm -f -- "$http_block" "$https_block"
             return 1
@@ -222,7 +261,32 @@ vhost_ensure_site_structure() {
     [[ -f "${log_dir}/access.log" ]] || : > "${log_dir}/access.log" 2>/dev/null || true
     [[ -f "${log_dir}/error.log" ]] || : > "${log_dir}/error.log" 2>/dev/null || true
     chmod 0640 "${log_dir}/access.log" "${log_dir}/error.log" 2>/dev/null || true
+    # Never chown -R existing content: adopt moves live apps whose
+    # ownership/permissions (e.g. Laravel storage) must be preserved;
+    # recursively resetting them caused HTTP 500 after a nested move.
+    # Only the log directory/files created here get the web owner.
     if command_exists chown; then
-        chown -R "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "$site_dir" 2>/dev/null || true
+        chown "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "$log_dir" 2>/dev/null || true
+        chown "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "${log_dir}/access.log" "${log_dir}/error.log" 2>/dev/null || true
     fi
+    vhost_clear_laravel_caches "$site_dir" "$type"
+
+}
+
+# After moving a Laravel app, cached config/routes/views in
+# bootstrap/cache may embed absolute paths of the old location and
+# cause HTTP 500. Removing the generated cache files is safe: they
+# are rebuilt on the next request. Only known generated files, only
+# inside a real Laravel tree (artisan + bootstrap/cache).
+vhost_clear_laravel_caches() {
+    local site_dir="$1" type="$2" app_dir cache_dir f
+    [[ "$type" == laravel ]] || return 0
+    for app_dir in "${site_dir}/htmldocs" "$site_dir"; do
+        cache_dir="${app_dir}/bootstrap/cache"
+        [[ -f "${app_dir}/artisan" && -d "$cache_dir" && ! -L "$cache_dir" ]] || continue
+        for f in config.php routes-v7.php routes.php events.php services.php packages.php; do
+            [[ -f "${cache_dir}/${f}" && ! -L "${cache_dir}/${f}" ]] && rm -f -- "${cache_dir}/${f}"
+        done
+    done
+    return 0
 }

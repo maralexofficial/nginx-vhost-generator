@@ -28,7 +28,7 @@ vhost_has_ssl() {
 # (from the HTTPS block) is returned.
 vhost_redirect_target() {
     local config_file="$1" target
-    target="$(grep -E '^[[:space:]]*location / \{ return 301 [^;]+; \}' "$config_file" | grep -v -F 'https://$host$request_uri' | head -n1 | sed -E 's/^[[:space:]]*location \/ \{ return 301 //; s/; \}$//')"
+    target="$(grep -E '^[[:space:]]*(location / \{ )?return 301 [^;]+;( \})?$' "$config_file" | grep -v -F 'https://$host$request_uri' | tail -n1 | sed -E 's/^[[:space:]]*(location \/ \{ )?return 301 //; s/;( \})?$//')"
     [[ -n "$target" ]] || return 1
     printf '%s' "$target"
 }
@@ -68,8 +68,11 @@ vhost_list() {
 }
 
 # Shows the details of one managed VHost: config path, type, document
-# root / upstream / redirect target / PHP-FPM socket, log paths, SSL
-# certificate state, enabled state. Read-only, changes nothing.
+# root / upstream / redirect target / PHP-FPM socket, log paths, the
+# marker-persisted server options (www mode, index, root return,
+# autoindex, charset, custom headers, exact locations, deny rules,
+# server tokens), SSL certificate state, enabled state. Read-only,
+# changes nothing.
 vhost_show() {
     local domain="$1"
     local config_file="${DEFAULT_NGINX_AVAILABLE}/${domain}.conf"
@@ -115,6 +118,31 @@ vhost_show() {
     fi
     error_log="$(config_directive_value "$config_file" error_log)" || error_log='-'
     printf '%-17s %s\n' 'Error log:' "$error_log"
+    value="$(grep -m1 -E '^# NVM www-mode: ' "$config_file" | sed -E 's/^# NVM www-mode: //' || true)"
+    printf '%-17s %s\n' 'WWW mode:' "${value:-none}"
+    value="$(grep -m1 -E '^# NVM index: ' "$config_file" | sed -E 's/^# NVM index: //' || true)"
+    [[ -n "$value" ]] || value="$(config_directive_value "$config_file" index)" || value='none'
+    printf '%-17s %s\n' 'Index:' "$value"
+    value="$(grep -m1 -E '^# NVM root-return: ' "$config_file" | sed -E 's/^# NVM root-return: //' || true)"
+    printf '%-17s %s\n' 'Root return:' "${value:-none}"
+    printf '%-17s %s\n' 'Autoindex:' "$(grep -q -E '^# NVM autoindex: on$|^[[:space:]]*autoindex[[:space:]]+on;' "$config_file" && printf on || printf off)"
+    value="$(grep -m1 -E '^# NVM charset: ' "$config_file" | sed -E 's/^# NVM charset: //' || true)"
+    [[ -n "$value" ]] || value="$(config_directive_value "$config_file" charset)" || value='none'
+    printf '%-17s %s\n' 'Charset:' "$value"
+    value="$(grep -E '^# NVM header: ' "$config_file" | sed -E 's/^# NVM header: //' | paste -sd';' - || true)"
+    printf '%-17s %s\n' 'Custom headers:' "${value:-none}"
+    value="$(grep -E '^# NVM exact-location: ' "$config_file" | sed -E 's/^# NVM exact-location: //' | paste -sd';' - || true)"
+    printf '%-17s %s\n' 'Exact locations:' "${value:-none}"
+    printf '%-17s %s\n' 'Deny sensitive:' "$(grep -q '^# NVM deny-sensitive: on$' "$config_file" && printf on || printf off)"
+    value="$(grep -m1 -E '^# NVM deny-hidden: ' "$config_file" | sed -E 's/^# NVM deny-hidden: //' || true)"
+    if [[ -z "$value" ]]; then
+        case "$type" in
+            static|php|laravel) value='on (stub default)' ;;
+            *) value='off' ;;
+        esac
+    fi
+    printf '%-17s %s\n' 'Deny hidden:' "$value"
+    printf '%-17s %s\n' 'Server tokens:' "$(grep -q '^# NVM server-tokens: off$' "$config_file" && printf off || printf on)"
     case "$type" in
         proxy|node)
             value="$(config_directive_value "$config_file" proxy_pass)" || value='-'

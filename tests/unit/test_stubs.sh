@@ -63,13 +63,13 @@ done
 static_http="$(stub_render "$TEMPLATES/static.http.stub" "${PLACEHOLDERS[@]}" "MAIN_LOCATION=$(render_location static)")" || fail "static HTTP stub should render"
 [[ "$static_http" == *'listen 80;'* ]] || fail "static HTTP stub should listen on 80"
 [[ "$static_http" == *'root /var/www/example.test/htmldocs;'* ]] || fail "static HTTP stub should use htmldocs as document root"
-[[ "$static_http" == *'location / { try_files $uri $uri/ =404; }'* ]] || fail "static location block is wrong"
+grep -q 'try_files $uri $uri/ =404;' <<< "$static_http" || fail "static location block is wrong"
 
 php_http="$(stub_render "$TEMPLATES/php.http.stub" "${PLACEHOLDERS[@]}" "MAIN_LOCATION=$(render_location php)")" || fail "PHP HTTP stub should render"
 [[ "$php_http" == *'fastcgi_pass unix:/run/php/php8.4-fpm.sock;'* ]] || fail "PHP stub should pass the PHP-FPM socket"
 
 laravel_http="$(stub_render "$TEMPLATES/laravel.http.stub" "${PLACEHOLDERS[@]}" "MAIN_LOCATION=$(render_location laravel)")" || fail "Laravel HTTP stub should render"
-[[ "$laravel_http" == *'location / { try_files $uri $uri/ /index.php?$query_string; }'* ]] || fail "Laravel location block is wrong"
+grep -q 'try_files $uri $uri/ /index.php?$query_string;' <<< "$laravel_http" || fail "Laravel location block is wrong"
 
 proxy_http="$(stub_render "$TEMPLATES/proxy.http.stub" "${PLACEHOLDERS[@]}" "MAIN_LOCATION=$(render_location proxy)")" || fail "proxy HTTP stub should render"
 [[ "$proxy_http" == *'proxy_pass http://127.0.0.1:9000;'* ]] || fail "proxy stub should pass the upstream"

@@ -65,6 +65,17 @@ app_create_full() {
     [[ "$forwarded_for" == overwrite ]] && create_args+=(--forwarded-for overwrite)
     local lp
     for lp in $local_paths; do create_args+=(--local-path "$lp"); done
+    [[ "${www_mode:-none}" != none ]] && create_args+=(--www-mode "$www_mode")
+    [[ -n "${index_files:-}" ]] && create_args+=(--index "$index_files")
+    [[ -n "${root_return:-}" ]] && create_args+=(--root-return "$root_return")
+    [[ "${autoindex_mode:-off}" == on ]] && create_args+=(--autoindex)
+    [[ -n "${charset_value:-}" ]] && create_args+=(--charset "$charset_value")
+    local hdr
+    while IFS= read -r hdr; do [[ -n "$hdr" ]] && create_args+=(--header "$hdr"); done <<< "${custom_headers:-}"
+    while IFS= read -r hdr; do [[ -n "$hdr" ]] && create_args+=(--exact-location "$hdr"); done <<< "${exact_locations:-}"
+    [[ "${deny_sensitive:-off}" == on ]] && create_args+=(--deny-sensitive)
+    [[ -n "${deny_hidden:-}" ]] && create_args+=("$([[ "$deny_hidden" == on ]] && printf -- --deny-hidden || printf -- --no-deny-hidden)")
+    [[ "${server_tokens_mode:-on}" == off ]] && create_args+=(--no-server-tokens)
     vhost_create "${create_args[@]}" || return 1
     if [[ "$enable" == yes || "$ssl" == yes ]]; then
         vhost_enable "$domain" || return 1
@@ -84,10 +95,11 @@ app_create_full() {
 #          [--enable|--no-enable] [--ssl --email E [--method http|cloudflare]] [--yes]
 app_create_cli() {
     local domain="${1:-}" type="${2:-}" extra='' parent='' websockets=yes
-    local enable=yes ssl=no email='' method=http arg access_log_mode error_log_mode
+    local enable=yes ssl=no email='' method=http arg rc=0 access_log_mode error_log_mode
     local forwarded_for local_paths allow_rules intercept_errors max_body_size
     # shellcheck disable=SC2034
     local proxy_timeout local_paths_given allow_rules_given
+    local exact_given headers_given server_tokens_mode deny_hidden deny_sensitive exact_locations charset_value custom_headers autoindex_mode root_return index_files www_mode
     # shellcheck disable=SC2034
     vhost_option_defaults
     shift 2 2>/dev/null || true
@@ -103,11 +115,13 @@ app_create_cli() {
             --method) method="${1:-}"; shift 2>/dev/null || true ;;
             --yes) ;;
             *)
-                if vhost_option_is_flag "$arg"; then
-                    vhost_parse_common_option "$arg"
-                elif vhost_option_takes_value "$arg"; then
-                    vhost_parse_common_option "$arg" "${1:-}" || return 2
+                rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
+                if [[ $rc -eq 3 ]]; then
                     shift 2>/dev/null || true
+                elif [[ $rc -eq 2 ]]; then
+                    return 2
+                elif [[ $rc -eq 0 ]]; then
+                    :
                 elif [[ "$arg" == --* ]]; then
                     ui_error "Unknown option for --create: ${arg}"; return 2
                 elif [[ -z "$extra" ]]; then
@@ -133,6 +147,9 @@ app_wizard_create() {
     local domain type extra='' parent='' websockets=yes enable=yes
     local access_log_mode=on error_log_mode=on forwarded_for=append local_paths=''
     local allow_rules='' intercept_errors=on max_body_size=0 proxy_timeout=3600
+    local www_mode index_files root_return autoindex_mode custom_headers charset_value
+    local exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given
+    vhost_server_option_defaults
     local ssl=no email='' method=http host port suggested_parent
     wizard_say "Create a new VHost (Ctrl+C aborts; nothing is written before the summary confirmation)."
     while true; do
@@ -250,6 +267,27 @@ app_wizard_create() {
         [[ $? -eq 2 ]] && return 1
         error_log_mode=on
     fi
+    while true; do
+        wizard_ask "WWW mode (none/alias/to-www/to-apex)" "none" || return 1
+        www_mode="$WIZARD_ANSWER"
+        case "$www_mode" in none|alias|to-www|to-apex) break ;; *) wizard_say "Mode must be none, alias, to-www or to-apex." ;; esac
+    done
+    if [[ "$type" == static || "$type" == php || "$type" == laravel ]]; then
+        wizard_ask "Index files, space-separated (empty for stub default)" '' || return 1
+        index_files="$WIZARD_ANSWER"
+        wizard_ask "Root return code (empty for normal serving, e.g. 404)" '' || return 1
+        root_return="$WIZARD_ANSWER"
+    fi
+    wizard_ask "Charset (empty for none, e.g. utf-8)" '' || return 1
+    charset_value="$WIZARD_ANSWER"
+    wizard_ask "Custom headers, |-separated 'Name: value' (empty for none)" '' || return 1
+    custom_headers="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
+    wizard_ask "Exact locations, |-separated '/path mime/type' (empty for none)" '' || return 1
+    exact_locations="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
+    if wizard_yes_no "Autoindex (directory listing)?" no; then autoindex_mode=on; else [[ $? -eq 2 ]] && return 1; fi
+    if wizard_yes_no "Deny sensitive files (.env, .sql, ...)?" no; then deny_sensitive=on; else [[ $? -eq 2 ]] && return 1; fi
+    if wizard_yes_no "Deny hidden files (dotfiles)?" yes; then deny_hidden=on; else [[ $? -eq 2 ]] && return 1; deny_hidden=off; fi
+    if wizard_yes_no "Hide server tokens (server_tokens off)?" no; then server_tokens_mode=off; else [[ $? -eq 2 ]] && return 1; fi
     suggested_parent="${domain#*.}"
     [[ "$suggested_parent" == "$domain" || "$suggested_parent" != *.* ]] && suggested_parent=''
     wizard_ask "Parent domain for nested layout (empty for standard layout${suggested_parent:+, e.g. $suggested_parent})" '' || return 1
@@ -294,6 +332,10 @@ app_wizard_create() {
     [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Local paths: ${local_paths:-none}"
     [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Allow rules: ${allow_rules:-none}"
     [[ "$type" == proxy || "$type" == node ]] && wizard_say "  Intercept:  $intercept_errors, Max body: $max_body_size, Timeout: ${proxy_timeout}s"
+    wizard_say "  WWW mode:   $www_mode"
+    [[ -n "$index_files" ]] && wizard_say "  Index:      $index_files"
+    [[ -n "$root_return" ]] && wizard_say "  Root return: $root_return"
+    [[ -n "$charset_value" ]] && wizard_say "  Charset:    $charset_value"
     wizard_say "  Parent:     ${parent:-none (standard layout)}"
     wizard_say "  Enable:     $enable"
     wizard_say "  SSL:        $ssl${email:+ ($method, $email)}"

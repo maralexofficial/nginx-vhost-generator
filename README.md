@@ -44,14 +44,24 @@ generated VHosts to their own needs before generating.
   (`certonly`); it never edits Nginx configuration — only this tool does.
 - Atomic config writes, `nginx -t` validation before every reload, rollback
   on failure, per-VHost locking.
+- Toggleable server-level options, each recorded in its own
+  `# NVM ...:` marker and preserved by `--regenerate`/`--enable-ssl`:
+  `--www-mode`, `--index`, `--root-return`, `--autoindex`, repeatable
+  `--header`, `--charset`, repeatable `--exact-location`,
+  `--deny-sensitive`, `--deny-hidden` and `--server-tokens` (see
+  [Server options](#server-options)). `--adopt` detects them in an
+  existing config, the wizard prompts for them, and `--show` lists them.
 - `--adopt` takes over an existing hand-written VHost: aligns the site
   directory to the underscored standard, re-renders the config from the
   stub, backs up first, shows the diff and replaces only after explicit
   confirmation. Certbot-edited configs are normalized to the stub
   standard; directives the stubs cannot represent are refused unless
-  `--force` is given. `--regenerate` re-renders managed VHosts from the
-  stubs (diff first, confirm, backup); `--delete` removes a managed VHost
-  with confirmation and a backup of config and site directory.
+  `--force` is given. Adopt preserves the ownership of existing site
+  content (no recursive `chown -R`) and clears generated Laravel
+  `bootstrap/cache` files after a move. `--regenerate` re-renders
+  managed VHosts from the stubs (diff first, confirm, backup);
+  `--delete` removes a managed VHost with confirmation and a backup of
+  config and site directory.
 - Installer, updater, migrator and uninstaller in the docker-watchdog
   pattern: canonical install under `/opt/nginx-vhost-generator` with CLI
   symlink `/usr/local/bin/nginx-vhost-generator` and configuration in
@@ -96,6 +106,7 @@ sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:9000 --webso
 sudo nginx-vhost-generator --create cms.dev.example.com laravel --parent dev.example.com --no-ssl --yes
 sudo nginx-vhost-generator --create go.example.com redirect https://example.org/ --yes
 sudo nginx-vhost-generator --create auth.example.com proxy 127.0.0.1:8787 --no-access-log --forwarded-for overwrite --local-path /healthz --allow 'GET =/oauth/callback' --allow 'POST =/oauth/token' --allow 'GET /updates/' --enable --ssl --email admin@example.com --method http --yes
+sudo nginx-vhost-generator --create example.com static --www-mode to-apex --index 'index.html index.htm' --charset utf-8 --header 'X-Frame-Options: SAMEORIGIN' --exact-location '/robots.txt text/plain' --deny-sensitive --no-server-tokens --yes
 ```
 
 Options: `--parent`, `--websockets`/`--no-websockets`,
@@ -103,9 +114,31 @@ Options: `--parent`, `--websockets`/`--no-websockets`,
 `--local-path /path` (repeatable), `--allow 'METHOD =/path'`
 (repeatable), `--no-intercept-errors`/`--intercept-errors`,
 `--max-body-size SIZE`, `--proxy-timeout SECONDS`,
-`--no-error-log`/`--error-log`,
+`--no-error-log`/`--error-log`, the server options below,
 `--enable`/`--no-enable`, `--ssl`/`--no-ssl` with `--email` and
 `--method http|cloudflare`, `--yes`.
+
+### Server options
+
+Generic server-level options for `--create` and `--adopt`. Every one
+is independently toggleable, recorded in its own `# NVM ...:` marker
+when it differs from the default, preserved by `--regenerate` and
+`--enable-ssl`, detected and kept by `--adopt` (the same flags on
+`--adopt` set, replace or clear a detected value), prompted for in
+the wizard, and listed by `--show`:
+
+| Option | Effect |
+|---|---|
+| `--www-mode none\|alias\|to-www\|to-apex` | www handling (default `none`): `alias` serves both the domain and its `www.` name from one block; `to-www` makes `www.<domain>` canonical and 301-redirects the apex name to it; `to-apex` makes the apex canonical and 301-redirects `www.<domain>` to it. The redirect keeps the request URI. |
+| `--index 'a b'` | Space-separated index file names, replacing the stub's `index` directive (added when the stub has none). File names only, no paths. |
+| `--root-return CODE` / `--no-root-return` | `location /` returns the HTTP status `CODE` (100–599) instead of serving files, e.g. `--root-return 404` for a placeholder VHost. `--no-root-return` restores normal serving. |
+| `--autoindex` / `--no-autoindex` | Directory listing (`autoindex on;`); default off. |
+| `--header 'Name: value'` (repeatable) / `--no-headers` | One `add_header Name "value" always;` per flag, e.g. security headers. Values must not contain quotes, backslashes, braces or `$` variables (injection-safe rendering); semicolons are allowed, so a Content-Security-Policy fits. `--no-headers` clears the list. |
+| `--charset NAME` | Renders `charset NAME;`, e.g. `--charset utf-8`. `--charset off` renders no charset directive and records that choice. |
+| `--exact-location '/path mime/type'` (repeatable) / `--no-exact-locations` | Exact-match location serving one file with a fixed type: `location = /path { default_type mime/type; try_files $uri =404; }`, e.g. `--exact-location '/robots.txt text/plain'`. `--no-exact-locations` clears the list. |
+| `--deny-sensitive` / `--no-deny-sensitive` | Denies requests for sensitive file extensions (`.env`, `.ini`, `.log`, `.sql`, `.sqlite`, `.sqlite3`, `.bak`, `.conf`, `.dist`); default off. |
+| `--deny-hidden` / `--no-deny-hidden` | Denies hidden files (`location ~ /\.(?!well-known).*`), keeping `/.well-known/` reachable for ACME. The static/php/laravel stubs already deny hidden files by default, so `--no-deny-hidden` removes that stub block; for proxy/node/redirect `--deny-hidden` adds it. |
+| `--server-tokens` / `--no-server-tokens` | nginx version disclosure (default on, the nginx default). `--no-server-tokens` renders `server_tokens off;`, hiding the version in error pages and the `Server` header. |
 
 Two independently toggleable options protect sensitive upstreams
 (e.g. an OAuth broker whose callback URL carries a code in the query
@@ -325,6 +358,7 @@ sudo bash bin/nginx-vhost-generator --request-certificate example.com cloudflare
 sudo bash bin/nginx-vhost-generator --enable-ssl example.com
 sudo bash bin/nginx-vhost-generator --check-renewal
 sudo bash bin/nginx-vhost-generator --adopt example.com
+sudo bash bin/nginx-vhost-generator --adopt example.com --www-mode to-apex --deny-sensitive --no-server-tokens
 sudo bash bin/nginx-vhost-generator --adopt example.com proxy 127.0.0.1:9000
 sudo bash bin/nginx-vhost-generator --create cms.dev.example.com laravel --parent dev.example.com
 sudo bash bin/nginx-vhost-generator --adopt cms.dev.example.com laravel --parent dev.example.com
@@ -358,8 +392,10 @@ state, SSL state). Configurations in `sites-available` without the
 `# NVM type:` marker were not created by this tool and are only counted,
 not listed. `--show DOMAIN` prints one VHost's details: config path,
 type, document root (or upstream / redirect target / PHP-FPM socket),
-log paths, SSL certificate state and enabled state. Both commands are
-read-only and do not require root.
+log paths, the server options (www mode, index, root return,
+autoindex, charset, custom headers, exact locations, deny-sensitive,
+deny-hidden, server tokens), SSL certificate state and enabled state.
+Both commands are read-only and do not require root.
 
 ```text
 $ bin/nginx-vhost-generator --list
@@ -403,9 +439,32 @@ certificate paths from the current config, and then:
    differs (`/var/www/example.com/` → `/var/www/example_com/`), creating
    the `files/`/`htmldocs/`/`logs/` structure (proxy-only VHosts get
    `logs/` only); content and existing log files are preserved.
+   Ownership of existing content is preserved too: adopt never runs a
+   recursive `chown -R` over the site (only the log directory and log
+   files it creates get the web owner), so application permissions
+   such as a Laravel `storage/` tree survive the move unchanged.
+   After moving a Laravel app, the generated files in
+   `bootstrap/cache` (`config.php`, `routes*.php`, `events.php`,
+   `services.php`, `packages.php`) are cleared, because cached
+   config/routes/views can embed absolute paths of the old location;
+   they are rebuilt on the next request. Only those known generated
+   files inside a real Laravel tree (`artisan` + `bootstrap/cache`)
+   are removed.
 3. Re-renders the config from the stub and shows the full diff.
 4. Replaces the config only after explicit confirmation (`yes` — `--yes`
    skips the prompt).
+
+Adopt also detects the [server options](#server-options) already
+present in the existing config (www alias/redirect blocks, `index`,
+a `location /` return code, `autoindex on;`, `add_header` lines,
+`charset`, exact-match file locations with `default_type`, the
+sensitive/hidden deny blocks and `server_tokens off;`) and keeps
+them, recording each in its marker. Passing the option flags to
+`--adopt` overrides the detected values; the clearing forms
+(`--www-mode none`, `--no-root-return`, `--no-autoindex`,
+`--no-headers`, `--charset off`, `--no-exact-locations`,
+`--no-deny-sensitive`, `--no-deny-hidden`, `--server-tokens`) turn a
+detected option back off.
 
 Configs with `# managed by Certbot` markers are normalized: the Certbot
 redirect block and Certbot comments are dropped, certificate lines move

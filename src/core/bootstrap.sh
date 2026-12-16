@@ -19,6 +19,7 @@ source "${APP_ROOT}/src/modules/certbot-renewal.sh"
 # shellcheck source=../modules/vhost-ssl.sh
 source "${APP_ROOT}/src/modules/vhost-ssl.sh"
 # shellcheck source=../modules/vhost-create.sh
+source "${APP_ROOT}/src/modules/vhost-server-options.sh"
 source "${APP_ROOT}/src/modules/vhost-create.sh"
 # shellcheck source=../modules/vhost-wizard.sh
 source "${APP_ROOT}/src/modules/vhost-wizard.sh"
@@ -56,7 +57,12 @@ app_print_help() {
         "      [--no-access-log|--access-log] [--forwarded-for append|overwrite]" \
         "      [--local-path /path ...] [--allow 'METHOD =/path' ...]" \
         "      [--no-intercept-errors] [--max-body-size SIZE] [--proxy-timeout SEC]" \
-        "      [--no-error-log|--error-log] [--enable|--no-enable]" \
+        "      [--no-error-log|--error-log] [--www-mode none|alias|to-www|to-apex]" \
+        "      [--index 'a b'] [--root-return CODE|--no-root-return]" \
+        "      [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers]" \
+        "      [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations]" \
+        "      [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden]" \
+        "      [--server-tokens|--no-server-tokens] [--enable|--no-enable]" \
         "      [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
@@ -71,6 +77,12 @@ app_print_help() {
         "      [--local-path /path ...] [--allow 'METHOD =/path' ...] [--no-allow]" \
         "      [--no-intercept-errors] [--max-body-size SIZE] [--proxy-timeout SEC]" \
         "      [--no-error-log|--error-log] [--websockets|--no-websockets]" \
+        "      [--www-mode none|alias|to-www|to-apex] [--index 'a b']" \
+        "      [--root-return CODE|--no-root-return] [--autoindex|--no-autoindex]" \
+        "      [--header 'Name: value' ...|--no-headers] [--charset NAME]" \
+        "      [--exact-location '/path mime/type' ...|--no-exact-locations]" \
+        "      [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden]" \
+        "      [--server-tokens|--no-server-tokens]" \
         "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
         "Types: static, php, laravel, proxy, node, redirect" "Methods: http, cloudflare" "" \
@@ -87,6 +99,26 @@ app_print_help() {
         "--no-intercept-errors / --max-body-size SIZE / --proxy-timeout SEC:" \
         "       proxy/node tuning (defaults: intercept on, body 0, timeout 3600)" \
         "--no-error-log: render 'error_log off;' (toggle back with --error-log)" \
+        "Server options (all toggleable, marker-persisted, preserved by" \
+        "       --regenerate/--enable-ssl, detected by --adopt, asked in the wizard):" \
+        "--www-mode none|alias|to-www|to-apex: www handling (default none;" \
+        "       alias serves both names, to-www/to-apex 301-redirect the" \
+        "       non-canonical name to the canonical one)" \
+        "--index 'a b': index files, space-separated (default: stub index)" \
+        "--root-return CODE: location / returns CODE instead of serving" \
+        "       (toggle off with --no-root-return)" \
+        "--autoindex / --no-autoindex: directory listing on/off (default off)" \
+        "--header 'Name: value': repeatable add_header ... always;" \
+        "       --no-headers clears the list" \
+        "--charset NAME: render 'charset NAME;' (NAME=off renders none)" \
+        "--exact-location '/path mime/type': repeatable exact-match location" \
+        "       with default_type mime/type; --no-exact-locations clears" \
+        "--deny-sensitive / --no-deny-sensitive: deny .env/.ini/.log/.sql/" \
+        "       .sqlite/.bak/.conf/.dist files (default off)" \
+        "--deny-hidden / --no-deny-hidden: deny hidden files except" \
+        "       /.well-known (stub default on for static/php/laravel)" \
+        "--server-tokens / --no-server-tokens: nginx version in error pages" \
+        "       and Server header (default on; off renders server_tokens off;)" \
         "--parent: nest a subdomain under the parent site directory" \
         "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs})" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"

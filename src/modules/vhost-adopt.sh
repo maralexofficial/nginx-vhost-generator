@@ -27,10 +27,13 @@
 #         --local-path, --allow, --intercept-errors, --max-body-size,
 #         --proxy-timeout, --websockets]
 vhost_adopt() {
-    local domain='' type_arg='' extra='' force=false yes=false arg parent=''
+    local rc=0 domain='' type_arg='' extra='' force=false yes=false arg parent=''
     local access_log_mode='' error_log_mode='' forwarded_for='' local_paths=''
     local allow_rules='' intercept_errors='' max_body_size='' proxy_timeout='' websockets=''
     local local_paths_given=false allow_rules_given=false
+    local www_mode='' index_files='' root_return='' autoindex_mode='' custom_headers=''
+    local charset_value='' exact_locations='' deny_sensitive='' deny_hidden=''
+    local server_tokens_mode='' headers_given=false exact_given=false
     local -a positionals=()
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
@@ -38,12 +41,13 @@ vhost_adopt() {
             --force) force=true ;;
             --yes) yes=true ;;
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
-            --no-access-log|--access-log|--no-error-log|--error-log|--no-intercept-errors|--intercept-errors|--no-websockets|--websockets|--no-local-paths|--no-allow)
-                vhost_parse_common_option "$arg" ;;
-            --forwarded-for|--local-path|--allow|--max-body-size|--proxy-timeout)
-                vhost_parse_common_option "$arg" "${1:-}" || return 2
-                shift 2>/dev/null || true ;;
-            --*) ui_error "Unknown option for --adopt: ${arg}"; return 2 ;;
+            --*)
+                rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
+                case $rc in
+                    0) ;; 3) shift 2>/dev/null || true ;;
+                    2) return 2 ;;
+                    *) ui_error "Unknown option for --adopt: ${arg}"; return 2 ;;
+                esac ;;
             *) positionals+=("$arg") ;;
         esac
     done
@@ -175,6 +179,16 @@ vhost_adopt() {
     max_body_size="${max_body_size:-${values[MAX_BODY_SIZE]:-0}}"
     proxy_timeout="${proxy_timeout:-${values[PROXY_TIMEOUT]:-3600}}"
     websockets="${websockets:-${values[WEBSOCKETS]:-yes}}"
+    www_mode="${www_mode:-${values[WWW_MODE]:-none}}"
+    index_files="${index_files:-${values[INDEX_FILES]:-}}"
+    root_return="${root_return:-${values[ROOT_RETURN]:-}}"
+    autoindex_mode="${autoindex_mode:-${values[AUTOINDEX]:-off}}"
+    [[ "$headers_given" == true ]] || custom_headers="${values[CUSTOM_HEADERS]:-}"
+    charset_value="${charset_value:-${values[CHARSET]:-}}"
+    [[ "$exact_given" == true ]] || exact_locations="${values[EXACT_LOCATIONS]:-}"
+    deny_sensitive="${deny_sensitive:-${values[DENY_SENSITIVE]:-off}}"
+    deny_hidden="${deny_hidden:-${values[DENY_HIDDEN]:-}}"
+    server_tokens_mode="${server_tokens_mode:-${values[SERVER_TOKENS]:-on}}"
     if [[ "$type" != proxy && "$type" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]]; }; then
         ui_error "Proxy options (--forwarded-for/--local-path/--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets) only apply to proxy/node VHosts."
         return 2
@@ -270,7 +284,12 @@ vhost_adopt() {
         "INTERCEPT_ERRORS=${intercept_errors}" \
         "MAX_BODY_SIZE=${max_body_size}" \
         "PROXY_TIMEOUT=${proxy_timeout}" \
-        "WEBSOCKETS=${websockets}"; then
+        "WEBSOCKETS=${websockets}" \
+        "WWW_MODE=${www_mode}" "INDEX_FILES=${index_files}" \
+        "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}" \
+        "CUSTOM_HEADERS=${custom_headers}" "CHARSET=${charset_value}" \
+        "EXACT_LOCATIONS=${exact_locations}" "DENY_SENSITIVE=${deny_sensitive}" \
+        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}"; then
         rm -f -- "$candidate"
         return 1
     fi
@@ -286,7 +305,7 @@ vhost_adopt() {
         "${values[ACCESS_LOG]}" "$access_log_mode" "$target_dir" \
         "${values[ERROR_LOG]}" "$forwarded_for" \
         "$intercept_errors" "$max_body_size" "$proxy_timeout" \
-        "$websockets" "$error_log_mode")" || {
+        "$websockets" "$error_log_mode" "$domain" "$www_mode")" || {
         rm -f -- "$candidate"
         return 1
     }

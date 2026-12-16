@@ -24,7 +24,12 @@ server {
         try_files $uri =404;
     }
 @@MAIN_LOCATION@@
-    location ~ /\.(?!well-known).* { deny all; }
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+    location ~* ^/(?:files|uploads)/.*\.php(?:/|$) {
+        deny all;
+    }
     location ~ \.php$ {
         # No try_files here: snippets/fastcgi-php.conf provides it;
         # duplicating it makes nginx reject the config.

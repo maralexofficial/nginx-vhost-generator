@@ -15,7 +15,7 @@ main() {
             app_wizard_create
             ;;
         --create)
-            [[ $# -ge 3 && $# -le 19 ]] || { app_print_help >&2; return 2; }
+            [[ $# -ge 3 && $# -le 64 ]] || { app_print_help >&2; return 2; }
             shift
             app_create_cli "$@"
             ;;
@@ -52,7 +52,7 @@ main() {
             certbot_check_renewal
             ;;
         --adopt)
-            [[ $# -ge 2 && $# -le 11 ]] || { app_print_help >&2; return 2; }
+            [[ $# -ge 2 && $# -le 64 ]] || { app_print_help >&2; return 2; }
             shift
             vhost_adopt "$@"
             ;;

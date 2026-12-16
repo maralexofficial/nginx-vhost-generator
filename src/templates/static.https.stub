@@ -24,5 +24,7 @@ server {
         try_files $uri =404;
     }
 @@MAIN_LOCATION@@
-    location ~ /\. { deny all; }
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
 }

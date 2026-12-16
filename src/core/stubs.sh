@@ -143,6 +143,7 @@ vhost_print_option_markers() {
     [[ -n "${6:-}" && "$6" != 0 ]] && printf '# NVM max-body-size: %s\n' "$6"
     [[ "${7:-yes}" == no ]] && printf '# NVM websockets: off\n'
     [[ -n "${8:-}" && "$8" != 3600 ]] && printf '# NVM proxy-timeout: %s\n' "$8"
+    vhost_print_server_markers
     return 0
 }
 
@@ -195,6 +196,7 @@ vhost_option_defaults() {
     local_paths=''; allow_rules=''; intercept_errors=on
     max_body_size=0; proxy_timeout=3600; websockets=yes
     local_paths_given=false; allow_rules_given=false
+    vhost_server_option_defaults
 }
 
 # Shared parser for the toggleable VHost options. Sets the caller's
@@ -237,7 +239,7 @@ vhost_parse_common_option() {
                 return 2
             }
             proxy_timeout="$normalized" ;;
-        *) return 1 ;;
+        *) vhost_parse_server_option "$opt" "$value" ;;
     esac
 }
 
@@ -247,7 +249,7 @@ vhost_option_is_flag() {
         --no-access-log|--access-log|--no-error-log|--error-log|\
         --no-intercept-errors|--intercept-errors|--no-websockets|\
         --websockets|--no-local-paths|--no-allow) return 0 ;;
-        *) return 1 ;;
+        *) vhost_server_option_is_flag "$1" ;;
     esac
 }
 
@@ -255,7 +257,7 @@ vhost_option_is_flag() {
 vhost_option_takes_value() {
     case "$1" in
         --forwarded-for|--local-path|--allow|--max-body-size|--proxy-timeout) return 0 ;;
-        *) return 1 ;;
+        *) vhost_server_option_takes_value "$1" ;;
     esac
 }
 
@@ -308,4 +310,17 @@ vhost_type_from_config() {
     type="$(grep -m1 -E '^# NVM type: [a-z]+$' "$config_file" | sed -E 's/^# NVM type: //')" || return 1
     [[ -n "$type" ]] || return 1
     printf '%s' "$type"
+}
+
+# Parses one common/server option argument. Returns 0 when ARG is a
+# flag, 3 when it consumed VALUE, 2 on a bad value, 1 when unknown.
+vhost_parse_option_arg() {
+    if vhost_option_is_flag "$1"; then
+        vhost_parse_common_option "$1" || return 2
+        return 0
+    elif vhost_option_takes_value "$1"; then
+        vhost_parse_common_option "$1" "${2:-}" || return 2
+        return 3
+    fi
+    return 1
 }
