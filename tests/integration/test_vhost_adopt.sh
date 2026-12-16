@@ -250,4 +250,52 @@ server {
 EOF
 "$ROOT_DIR/bin/nginx-vhost-generator" --adopt cli6.example.test proxy 127.0.0.1:9001 --yes --force >/dev/null || fail "CLI adopt with EXTRA + --yes + --force should succeed"
 
+
+# --- 10. Multi-VHost file: adopt refuses, even with --force ----------
+cat > "$NGINX_SITES_AVAILABLE/multi.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name api.multi.example.test;
+    location / { proxy_pass http://127.0.0.1:9002; }
+}
+server {
+    listen 80;
+    server_name multi.example.test www.multi.example.test;
+    root $TEST_ROOT/www/multi.example.test/htmldocs;
+    location / { try_files \$uri \$uri/ =404; }
+}
+EOF
+multi_before="$(sha256sum "$NGINX_SITES_AVAILABLE/multi.example.test.conf")"
+if multi_out="$(vhost_adopt multi.example.test --yes --force 2>&1)"; then
+    fail "adopt must refuse a multi-VHost file even with --force"
+fi
+printf '%s\n' "$multi_out" | grep -q 'api.multi.example.test' || fail "refusal must name the foreign VHost, got: $multi_out"
+[[ "$(sha256sum "$NGINX_SITES_AVAILABLE/multi.example.test.conf")" == "$multi_before" ]] || fail "refused multi-VHost adopt must leave the config unchanged"
+
+
+# --- 11. Nested subdomain adopt (--parent) + delete safety -----------
+mkdir -p "$TEST_ROOT/www/dev_example_test/htmldocs/cms/public" "$TEST_ROOT/www/dev_example_test/htmldocs" "$TEST_ROOT/www/dev_example_test/subdomains/sibling"
+echo keep-parent > "$TEST_ROOT/www/dev_example_test/htmldocs/keep.txt"
+echo keep-sibling > "$TEST_ROOT/www/dev_example_test/subdomains/sibling/keep.txt"
+echo app > "$TEST_ROOT/www/dev_example_test/htmldocs/cms/public/index.php"
+cat > "$NGINX_SITES_AVAILABLE/cms.dev.example.test.conf" <<EOF
+server {
+    listen 80;
+    server_name cms.dev.example.test;
+    root $TEST_ROOT/www/dev_example_test/htmldocs/cms/public;
+    access_log $TEST_ROOT/www/dev_example_test/logs/cms-access.log;
+    error_log $TEST_ROOT/www/dev_example_test/logs/cms-error.log;
+    location / { try_files \$uri \$uri/ /index.php?\$query_string; }
+    location ~ \.php$ { include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php8.4-fpm.sock; }
+}
+EOF
+vhost_adopt cms.dev.example.test laravel --parent dev.example.test --yes --force >/dev/null || fail "nested adopt should succeed"
+[[ -f "$TEST_ROOT/www/dev_example_test/subdomains/cms/htmldocs/public/index.php" ]] || fail "app dir must become nested htmldocs"
+[[ -d "$TEST_ROOT/www/dev_example_test/subdomains/cms/files" && -d "$TEST_ROOT/www/dev_example_test/subdomains/cms/logs" ]] || fail "nested structure incomplete"
+grep -q '^# NVM parent: dev.example.test$' "$NGINX_SITES_AVAILABLE/cms.dev.example.test.conf" || fail "parent marker missing"
+vhost_delete cms.dev.example.test --yes >/dev/null || fail "nested delete should succeed"
+[[ ! -e "$TEST_ROOT/www/dev_example_test/subdomains/cms" ]] || fail "nested site dir must be removed"
+[[ -f "$TEST_ROOT/www/dev_example_test/htmldocs/keep.txt" ]] || fail "delete must not touch parent content"
+[[ -f "$TEST_ROOT/www/dev_example_test/subdomains/sibling/keep.txt" ]] || fail "delete must not touch siblings"
+
 printf '%s\n' 'VHost adopt/regenerate/delete integration tests passed.'

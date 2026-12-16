@@ -54,8 +54,7 @@ vhost_detect_type() {
 # SSL_CERTIFICATE, SSL_CERTIFICATE_KEY. Values that do not apply to the
 # type are empty.
 # Usage: vhost_read_placeholders VALUES CONFIG_FILE DOMAIN
-# DOMAIN is part of the call-site contract; the values are read from
-# CONFIG_FILE alone.
+# PARENT is read from the '# NVM parent:' marker when present.
 vhost_read_placeholders() {
     local -n _values="$1"
     local config_file="$2"
@@ -118,6 +117,7 @@ vhost_read_placeholders() {
     _values[REDIRECT_TARGET]="$redirect_target"
     _values[SSL_CERTIFICATE]="$ssl_cert"
     _values[SSL_CERTIFICATE_KEY]="$ssl_key"
+    _values[PARENT]="$(grep -m1 -E '^# NVM parent: [A-Za-z0-9.-]+$' "$config_file" | sed -E 's/^# NVM parent: //' || true)"
 }
 
 # Normalizes a config for line comparison: drops Certbot's
@@ -179,4 +179,28 @@ vhost_rewrite_paths() {
 vhost_unrepresentable_lines() {
     local old_file="$1" new_file="$2"
     comm -23 <(vhost_normalize_config "$old_file") <(vhost_normalize_config "$new_file")
+}
+
+# Prints the sorted unique server_name entries of a config that do not
+# belong to DOMAIN (the domain itself and its www alias belong; every
+# other name means the file holds an additional VHost that adopt would
+# silently drop). Prints nothing for a single-VHost file.
+# Usage: vhost_foreign_server_names CONFIG_FILE DOMAIN
+vhost_foreign_server_names() {
+    local config_file="$1" domain="$2" clean
+    clean="$(vhost_clean_config_copy "$config_file")" || return 1
+    awk -v domain="$domain" '
+        /^[[:space:]]*server_name[[:space:]]/ {
+            sub(/^[[:space:]]*server_name[[:space:]]+/, "")
+            sub(/;.*$/, "")
+            for (i = 1; i <= NF; i++) {
+                if ($i != domain && $i != "www." domain && "www." $i != domain) {
+                    print $i
+                }
+            }
+        }
+    ' "$clean" | sort -u
+    local rc=${PIPESTATUS[0]}
+    rm -f -- "$clean"
+    return "$rc"
 }

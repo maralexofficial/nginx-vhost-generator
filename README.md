@@ -250,6 +250,8 @@ sudo bash bin/nginx-vhost-generator --enable-ssl example.com
 sudo bash bin/nginx-vhost-generator --check-renewal
 sudo bash bin/nginx-vhost-generator --adopt example.com
 sudo bash bin/nginx-vhost-generator --adopt example.com proxy 127.0.0.1:9000
+sudo bash bin/nginx-vhost-generator --create cms.dev.example.com laravel --parent dev.example.com
+sudo bash bin/nginx-vhost-generator --adopt cms.dev.example.com laravel --parent dev.example.com
 sudo bash bin/nginx-vhost-generator --regenerate example.com
 sudo bash bin/nginx-vhost-generator --regenerate --all
 sudo bash bin/nginx-vhost-generator --delete example.com
@@ -303,6 +305,14 @@ before installing `logrotate` from APT (default No); until it is
 installed, the rule file waits for the binary.
 
 ## Adopting, regenerating and deleting VHosts
+
+With `--parent PARENT_DOMAIN` on `--create`/`--adopt`, a subdomain is
+nested under the parent site directory but outside its `htmldocs`:
+`/var/www/<parent_underscored>/subdomains/<label>/{files,htmldocs,logs}`
+(Laravel root `.../htmldocs/public`). The layout is recorded with a
+`# NVM parent:` marker; `--delete` then removes only the nested site
+directory, never the parent or siblings, and a VHost with a
+non-standard document root is deleted config-only.
 
 `--adopt DOMAIN [TYPE [EXTRA]]` takes over an existing VHost that was
 not created by this tool. It detects the type (proxy by `proxy_pass`,

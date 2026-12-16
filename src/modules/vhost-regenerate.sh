@@ -37,7 +37,8 @@ vhost_regenerate_one() {
         "UPSTREAM=${values[UPSTREAM]}" \
         "REDIRECT_TARGET=${values[REDIRECT_TARGET]}" \
         "SSL_CERTIFICATE=${values[SSL_CERTIFICATE]}" \
-        "SSL_CERTIFICATE_KEY=${values[SSL_CERTIFICATE_KEY]}"; then
+        "SSL_CERTIFICATE_KEY=${values[SSL_CERTIFICATE_KEY]}" \
+        "PARENT_DOMAIN=${values[PARENT]}"; then
         rm -f -- "$candidate"
         return 1
     fi

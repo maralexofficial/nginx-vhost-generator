@@ -14,18 +14,23 @@
 # Directives the stubs cannot represent are never silently dropped:
 # adopt refuses when the existing config contains them, unless
 # --force is given (then they are listed as a warning and dropped).
+# A file holding additional VHosts (foreign server_name entries) is
+# always refused, even with --force: dropping a whole VHost is never
+# a side effect of a flag; split the file first, then adopt each.
 
 # Takes over an existing VHost: reads the live config, re-renders it
 # from the stubs, shows the plan and the diff, and replaces the config
 # only after explicit confirmation.
-# Usage: vhost_adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes]
+# Usage: vhost_adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]
 vhost_adopt() {
-    local domain='' type_arg='' extra='' force=false yes=false arg
+    local domain='' type_arg='' extra='' force=false yes=false arg parent=''
     local -a positionals=()
-    for arg in "$@"; do
+    while [[ $# -gt 0 ]]; do
+        arg="$1"; shift
         case "$arg" in
             --force) force=true ;;
             --yes) yes=true ;;
+            --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
             --*) ui_error "Unknown option for --adopt: ${arg}"; return 2 ;;
             *) positionals+=("$arg") ;;
         esac
@@ -42,7 +47,7 @@ vhost_adopt() {
     local type='' upstream='' redirect_target='' php_socket='' acme_webroot=''
     local has_tls=false ssl_cert='' ssl_key=''
     local old_root='' site_dir='' target_dir='' std_docroot=''
-    local candidate backup_dir unrepresentable diff_output moved_dir=false
+    local candidate backup_dir unrepresentable diff_output moved_dir=false move_dest=''
     local was_enabled=false
 
     require_root || return 1
@@ -53,6 +58,16 @@ vhost_adopt() {
     }
     if vhost_type_from_config "$config_file" >/dev/null 2>&1; then
         ui_error "VHost ${domain} is already managed by this tool (has a '# NVM type:' marker). Use --regenerate to re-render it."
+        return 1
+    fi
+    local foreign_names
+    foreign_names="$(vhost_foreign_server_names "$config_file" "$domain")" || {
+        ui_error "Cannot read ${config_file}."
+        return 1
+    }
+    if [[ -n "$foreign_names" ]]; then
+        ui_error "Refusing to adopt ${domain}: ${config_file} also contains VHost(s) for: $(printf '%s' "$foreign_names" | paste -sd' ' -)"
+        ui_error "Adopting would silently drop them. Split the file into one config per VHost first, then adopt each. --force does not bypass this protection."
         return 1
     fi
     vhost_read_placeholders values "$config_file" "$domain" || {
@@ -154,7 +169,7 @@ vhost_adopt() {
     # no site document root; deriving the site directory from the
     # shared webroot would abort or, worse, move it. Treat it as
     # root-less so the standard site directory is used.
-    if [[ -n "$old_root" && ( "$old_root" == "${values[ACME_WEBROOT]}" || "$old_root" == */letsencrypt ) ]]; then
+    if [[ -n "$old_root" && "$type" != static && "$type" != php && "$type" != laravel && ( "$old_root" == "${values[ACME_WEBROOT]}" || "$old_root" == */letsencrypt ) ]]; then
         old_root=""
     fi
     if [[ -z "$old_root" ]]; then
@@ -165,10 +180,17 @@ vhost_adopt() {
         else
             site_dir="${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")"
         fi
+    elif [[ -n "$parent" && "$old_root" == */public && "$old_root" != */htmldocs/public ]]; then
+        # App directory nested in a parent htmldocs (root .../cms/public):
+        # the app dir itself is the site directory to migrate.
+        site_dir="$(dirname -- "$old_root")"
     else
         site_dir="$(vhost_site_dir_from_root "$old_root")"
     fi
-    target_dir="${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")"
+    target_dir="$(vhost_site_dir_for "$domain" "$parent")" || {
+        ui_error "--parent must be a parent domain of ${domain}: ${parent}"
+        return 1
+    }
     std_docroot="$(vhost_docroot_for_type "$target_dir" "$type")" || return 1
     if ! vhost_site_dir_is_safe "$site_dir" || ! vhost_site_dir_is_safe "$target_dir"; then
         ui_error "Refusing to adopt: the site directory ${site_dir} is a system path."
@@ -210,7 +232,8 @@ vhost_adopt() {
         "UPSTREAM=${upstream}" \
         "REDIRECT_TARGET=${redirect_target}" \
         "SSL_CERTIFICATE=${ssl_cert}" \
-        "SSL_CERTIFICATE_KEY=${ssl_key}"; then
+        "SSL_CERTIFICATE_KEY=${ssl_key}" \
+        "PARENT_DOMAIN=${parent}"; then
         rm -f -- "$candidate"
         return 1
     fi
@@ -308,8 +331,16 @@ vhost_adopt() {
     # Move/create the site structure BEFORE validating: the rendered
     # config references target logs/, and nginx -t fails when the log
     # directory does not exist yet (redirect adopts hit exactly this).
+    # Nested layout migration: an app directory whose public/ was the
+    # document root (e.g. .../htmldocs/cms/public) becomes the new
+    # htmldocs/ itself, so the app layout is preserved.
+    move_dest="$target_dir"
+    if [[ -n "$parent" && "$old_root" == "$site_dir/public" && -d "$site_dir" ]]; then
+        move_dest="${target_dir}/htmldocs"
+        ensure_web_readable_dir "$target_dir" || return 1
+    fi
     if [[ "$site_dir" != "$target_dir" && -d "$site_dir" ]]; then
-        mv -- "$site_dir" "$target_dir" || {
+        mv -- "$site_dir" "$move_dest" || {
             cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
             nginx_test >/dev/null 2>&1 || true
             ui_error "Unable to move the site directory. The previous VHost was restored."
@@ -320,7 +351,7 @@ vhost_adopt() {
     if ! vhost_ensure_site_structure "$target_dir" "$type"; then
         cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
         if [[ "$moved_dir" == true ]]; then
-            mv -- "$target_dir" "$site_dir" 2>/dev/null || true
+            mv -- "$move_dest" "$site_dir" 2>/dev/null || true
         fi
         nginx_test >/dev/null 2>&1 || true
         ui_error "Unable to create the site directory structure. The previous VHost was restored."
@@ -329,7 +360,7 @@ vhost_adopt() {
     if ! vhost_validate_config "$domain"; then
         cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
         if [[ "$moved_dir" == true ]]; then
-            mv -- "$target_dir" "$site_dir" 2>/dev/null || true
+            mv -- "$move_dest" "$site_dir" 2>/dev/null || true
         fi
         nginx_test >/dev/null 2>&1 || true
         ui_error "Nginx rejected the adopted configuration. The previous VHost was restored."
@@ -338,7 +369,7 @@ vhost_adopt() {
     if [[ "$was_enabled" == true ]] && ! nginx_reload; then
         cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
         if [[ "$moved_dir" == true ]]; then
-            mv -- "$target_dir" "$site_dir" 2>/dev/null || true
+            mv -- "$move_dest" "$site_dir" 2>/dev/null || true
         fi
         nginx_test >/dev/null 2>&1 && nginx_reload >/dev/null 2>&1 || true
         ui_error "Nginx reload failed. The previous VHost was restored."

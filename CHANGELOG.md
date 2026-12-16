@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Nested subdomain layout: `--create`/`--adopt --parent PARENT_DOMAIN`
+  places a subdomain under `<webroot>/<parent>/subdomains/<label>/`
+  with its own `files/`, `htmldocs/` and `logs/` (outside the parent
+  `htmldocs`), recorded via a `# NVM parent:` marker. `--delete` of a
+  nested or non-standard-root VHost never removes parent or sibling
+  directories.
+- Multi-VHost adopt protection: `--adopt` refuses a config file that
+  also contains VHosts for other `server_name` entries instead of
+  silently dropping them. `--force` does not bypass this; split the
+  file into one config per VHost first, then adopt each.
+
 ### Fixed
 
 - Adopt fixes from the real-config VM test: `--adopt DOMAIN TYPE

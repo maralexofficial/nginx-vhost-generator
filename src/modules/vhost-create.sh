@@ -28,10 +28,23 @@ vhost_cleanup_new_site() {
     rmdir -- "${site_dir}/htmldocs/public" "${site_dir}/htmldocs" "${site_dir}/logs" "${site_dir}/files" "$site_dir" 2>/dev/null || true
 }
 
+# Usage: vhost_create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN]
 vhost_create() {
-    local domain="$1" type="$2" type_arg="${3:-}"
+    local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg
+    shift 2 2>/dev/null || true
+    while [[ $# -gt 0 ]]; do
+        arg="$1"; shift
+        case "$arg" in
+            --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
+            --*) ui_error "Unknown option for --create: ${arg}"; return 2 ;;
+            *) [[ -z "$type_arg" ]] && type_arg="$arg" || { ui_error "Too many arguments for --create."; return 2; } ;;
+        esac
+    done
     local site_dir
-    site_dir="${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")"
+    site_dir="$(vhost_site_dir_for "$domain" "$parent")" || {
+        ui_error "--parent must be a parent domain of ${domain}: ${parent}"
+        return 1
+    }
     local docroot log_dir="${site_dir}/logs" private_dir="${site_dir}/files"
     local config_file="${DEFAULT_NGINX_AVAILABLE}/${domain}.conf"
     local enabled_link="${DEFAULT_NGINX_ENABLED}/${domain}.conf"
@@ -106,6 +119,11 @@ vhost_create() {
     [[ -d "$DEFAULT_NGINX_AVAILABLE" && ! -L "$DEFAULT_NGINX_AVAILABLE" ]] || { ui_error "Nginx sites-available must be a real directory, not a symlink."; return 1; }
     [[ -d "$DEFAULT_NGINX_ENABLED" && ! -L "$DEFAULT_NGINX_ENABLED" ]] || { ui_error "Nginx sites-enabled must be a real directory, not a symlink."; return 1; }
 
+    # Nested subdomain layout: create the parent chain (parent site
+    # dir + subdomains/) web-readable; never touch parent content.
+    if [[ -n "$parent" ]]; then
+        ensure_web_readable_dir "$(dirname -- "$site_dir")" || return 1
+    fi
     if ! mkdir -m 0755 -- "$site_dir"; then
         ui_error "Unable to create web directory: ${site_dir}"
         return 1
@@ -148,6 +166,7 @@ vhost_create() {
     fi
 
     placeholders=(
+        "PARENT_DOMAIN=${parent}"
         "DOMAIN=${domain}"
         "WEB_ROOT=${docroot}"
         "ACCESS_LOG=${log_dir}/access.log"
@@ -169,6 +188,7 @@ vhost_create() {
     fi
     if ! {
         printf '# NVM type: %s\n' "$type"
+        [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
         stub_render "$template" "${placeholders[@]}"
     } > "$temp_config"; then
         rm -f -- "$temp_config"

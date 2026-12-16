@@ -206,8 +206,11 @@ vhost_enable_ssl() {
         return 1
     fi
 
+    local parent_marker
+    parent_marker="$(grep -m1 -E '^# NVM parent: [A-Za-z0-9.-]+$' "$config_file" || true)"
     {
         printf '# NVM type: %s\n' "$type"
+        [[ -z "$parent_marker" ]] || printf '%s\n' "$parent_marker"
         cat "$http_block"
         printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
         cat "$https_block"

@@ -49,7 +49,7 @@ app_print_help() {
     printf '%s\n' "${APP_NAME} ${APP_VERSION}" "" "${APP_DESCRIPTION}" "" \
         "Usage:" \
         "  nginx-vhost-generator [--help|--version]" \
-        "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA]" \
+        "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN]" \
         "  nginx-vhost-generator --enable DOMAIN" \
         "  nginx-vhost-generator --disable DOMAIN" \
         "  nginx-vhost-generator --list" \
@@ -58,12 +58,14 @@ app_print_help() {
         "  nginx-vhost-generator --request-certificate DOMAIN METHOD EMAIL [--wildcard]" \
         "  nginx-vhost-generator --enable-ssl DOMAIN" \
         "  nginx-vhost-generator --check-renewal" \
-        "  nginx-vhost-generator --adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes]" \
+        "  nginx-vhost-generator --adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]" \
         "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
         "Types: static, php, laravel, proxy, node, redirect" "Methods: http, cloudflare" "" \
         "EXTRA: PHP-FPM socket (php/laravel), upstream host:port (proxy/node)," \
-        "       redirect target URL (redirect)" "" \
+        "       redirect target URL (redirect)" \
+        "--parent: nest a subdomain under the parent site directory" \
+        "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs})" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"
 }
 

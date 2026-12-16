@@ -41,8 +41,27 @@ vhost_delete() {
         ui_error "Cannot read ${config_file}."
         return 1
     }
-    if [[ -n "${values[DOCROOT]}" ]]; then
+    local config_only=false
+    if [[ -n "${values[PARENT]}" ]]; then
+        # Nested subdomain layout: only the exact nested site dir may
+        # be removed, never the parent site or siblings.
+        site_dir="$(vhost_site_dir_for "$domain" "${values[PARENT]}")" || {
+            ui_error "Invalid '# NVM parent:' marker in ${config_file}."
+            return 1
+        }
+        case "${values[DOCROOT]}" in
+            "$site_dir"|"$site_dir"/*) ;;
+            *) config_only=true ;;
+        esac
+    elif [[ -n "${values[DOCROOT]}" ]]; then
         site_dir="$(vhost_site_dir_from_root "${values[DOCROOT]}")"
+        # Non-standard root (not .../htmldocs[/public] and not the
+        # standard site dir): never guess a directory to delete.
+        case "${values[DOCROOT]}" in
+            */htmldocs|*/htmldocs/public) ;;
+            "${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")") ;;
+            *) config_only=true ;;
+        esac
     else
         site_dir="${DEFAULT_WEB_ROOT}/$(vhost_site_dir_name "$domain")"
     fi
@@ -64,7 +83,11 @@ vhost_delete() {
 
     ui_info "Delete plan for ${domain} (type ${values[TYPE]}):"
     ui_info "  Configuration: ${config_file}"
-    ui_info "  Site directory: ${site_dir}"
+    if [[ "$config_only" == true ]]; then
+        ui_info "  Site directory: ${site_dir} (kept: non-standard document root, only the configuration is removed)"
+    else
+        ui_info "  Site directory: ${site_dir}"
+    fi
     ui_info "  State: $([[ "$was_enabled" == true ]] && printf 'enabled' || printf 'disabled')"
     ui_info "  A backup of the config and the site directory is created first."
     if [[ "$yes" != true ]]; then
@@ -76,7 +99,7 @@ vhost_delete() {
 
     backup_dir="$(vhost_backup_dir "$domain")" || return 1
     vhost_backup_config "$domain" "$backup_dir" || return 1
-    vhost_backup_site "$site_dir" "$backup_dir" || return 1
+    [[ "$config_only" == true ]] || vhost_backup_site "$site_dir" "$backup_dir" || return 1
     ui_info "Backup: ${backup_dir}"
 
     if [[ "$was_enabled" == true ]] && ! vhost_disable "$domain"; then
@@ -87,7 +110,7 @@ vhost_delete() {
         ui_error "Unable to remove ${config_file}."
         return 1
     }
-    if [[ -d "$site_dir" ]]; then
+    if [[ "$config_only" != true && -d "$site_dir" ]]; then
         rm -rf -- "$site_dir" || {
             ui_error "Unable to remove ${site_dir}. The configuration was already removed; restore it from ${backup_dir} if needed."
             return 1

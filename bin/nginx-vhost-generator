@@ -11,8 +11,9 @@ main() {
         --help|-h) app_print_help ;;
         --version|-V) printf '%s\n' "${APP_NAME} ${APP_VERSION}" ;;
         --create)
-            [[ $# -ge 3 && $# -le 4 ]] || { app_print_help >&2; return 2; }
-            vhost_create "$2" "$3" "${4:-}"
+            [[ $# -ge 3 && $# -le 6 ]] || { app_print_help >&2; return 2; }
+            shift
+            vhost_create "$@"
             ;;
         --enable)
             [[ $# -eq 2 ]] || { app_print_help >&2; return 2; }
@@ -47,7 +48,7 @@ main() {
             certbot_check_renewal
             ;;
         --adopt)
-            [[ $# -ge 2 && $# -le 6 ]] || { app_print_help >&2; return 2; }
+            [[ $# -ge 2 && $# -le 8 ]] || { app_print_help >&2; return 2; }
             shift
             vhost_adopt "$@"
             ;;

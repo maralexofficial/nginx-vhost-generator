@@ -13,8 +13,11 @@
 vhost_render_full_config() {
     local domain="$1" type="$2" has_tls="$3" output="$4"
     shift 4
-    local http_block https_block main_location redirect_location
+    local http_block https_block main_location redirect_location parent='' ph
     local -a placeholders=("$@")
+    for ph in "${placeholders[@]}"; do
+        [[ "$ph" == PARENT_DOMAIN=* ]] && parent="${ph#PARENT_DOMAIN=}"
+    done
     http_block="$(mktemp)" || return 1
     https_block="$(mktemp)" || return 1
     if [[ "$has_tls" == true ]]; then
@@ -38,6 +41,7 @@ vhost_render_full_config() {
         fi
         {
             printf '# NVM type: %s\n' "$type"
+            [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
             cat "$http_block"
             printf '\n# BEGIN NVM MANAGED HTTPS SERVER\n'
             cat "$https_block"
@@ -53,6 +57,7 @@ vhost_render_full_config() {
         }
         {
             printf '# NVM type: %s\n' "$type"
+            [[ -z "$parent" ]] || printf '# NVM parent: %s\n' "$parent"
             stub_render "$(vhost_template_path "$type")" "${placeholders[@]}" "MAIN_LOCATION=${main_location}"
         } > "$output" || {
             rm -f -- "$http_block" "$https_block"

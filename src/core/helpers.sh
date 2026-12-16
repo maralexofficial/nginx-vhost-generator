@@ -38,6 +38,27 @@ vhost_site_dir_name() {
     printf '%s' "${1//./_}"
 }
 
+# Site directory of a VHost. Without a parent it is the standard
+# $WEB_ROOT/<domain_underscored>. With --parent PARENT, a subdomain
+# lives nested under the parent site, outside its htmldocs:
+# $WEB_ROOT/<parent_underscored>/subdomains/<label> with its own
+# files/, htmldocs/ and logs/ (e.g. cms.dev.example.org with parent
+# dev.example.org -> dev_example_org/subdomains/cms).
+# Usage: vhost_site_dir_for DOMAIN [PARENT]
+vhost_site_dir_for() {
+    local domain="$1" parent="${2:-}" label
+    if [[ -z "$parent" ]]; then
+        printf '%s/%s' "$DEFAULT_WEB_ROOT" "$(vhost_site_dir_name "$domain")"
+        return 0
+    fi
+    validate_domain "$parent" || return 1
+    [[ "$domain" == *."$parent" ]] || return 1
+    label="${domain%."$parent"}"
+    [[ -n "$label" && "$label" != *..* ]] || return 1
+    printf '%s/%s/subdomains/%s' "$DEFAULT_WEB_ROOT" \
+        "$(vhost_site_dir_name "$parent")" "${label//./_}"
+}
+
 # Validates a reverse-proxy upstream (host:port, port 1-65535).
 validate_upstream() {
     local upstream="$1" host port
