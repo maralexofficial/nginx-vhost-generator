@@ -49,8 +49,11 @@
 | `bootstrap/release-fetch.sh` | Stable fetching: GitHub Release resolution/download, SHA256 + archive-safety + payload-VERSION verification |
 | `bootstrap/release-dev-clone.sh` | Dev fetching: local clone detection, fast-forward pull through clone origin, fetch dispatch, local-source detection |
 | `scripts/build-release.sh` | Reproducible stable artifact build from an explicit runtime allowlist; tag/VERSION/CHANGELOG verification, normalized modes, `SHA256SUMS`, changelog release notes |
-| `bootstrap/installer-common.sh` | Shared installer mechanics for `install.sh`/`update.sh`/`migrate.sh`: traps, root/path validation, source resolution/validation, copy, marker with channel/version/tag/ref, stub manifest, links, optional dependencies |
-| `src/core/bootstrap.sh` | Sourcing order, help text, interactive dashboard |
+| `bootstrap/installer-common.sh` | Shared installer mechanics for `install.sh`/`update.sh`/`migrate.sh`: copy, marker with channel/version/tag/ref, stub manifest, links, optional dependencies; sources `installer-checks.sh` |
+| `bootstrap/installer-checks.sh` | Installer checks: traps, root/path validation, source resolution/validation |
+| `src/core/bootstrap.sh` | Sourcing order |
+| `src/core/help.sh` | CLI help text |
+| `src/core/prompts.sh` | Interactive prompts and dashboard |
 | `src/core/config.sh` | Constants (`APP_NAME`, `APP_VERSION`, default paths) |
 | `src/core/helpers.sh` | Generic helpers: command checks, root check, domain validation, `nginx -t`/reload, config-directive reading |
 | `src/core/stubs.sh` | Stub engine: placeholder substitution (`stub_render`), stub path resolution |
@@ -61,7 +64,8 @@
 | `src/core/custom-stubs-discover.sh` | Custom stub discovery in `/etc/nginx-vhost-generator/stubs/`, type resolution (`vhost_stub_resolve`: builtin or custom, based-on + extra), `--list-stubs` |
 | `src/core/ui.sh` | Terminal output (colours, status, info/warning/error), `ui_confirm` |
 | `src/modules/vhost-create.sh` | `--create`: directories, rendering, atomic write, validation |
-| `src/modules/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser, `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
+| `src/modules/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser |
+| `src/modules/vhost-server-render.sh` | Server options: `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
 | `src/modules/vhost-enable.sh` | `--enable`: symlink + `nginx -t` + reload, rollback |
 | `src/modules/vhost-disable.sh` | `--disable`: remove symlink + `nginx -t` + reload, rollback |
 | `src/modules/vhost-ssl.sh` | `--enable-ssl`: render HTTPS block from stub, atomic replace, rollback |
@@ -74,7 +78,8 @@
 | `src/modules/vhost-inspect-detect.sh` | Existing-config detection: comment stripping, type detection, loopback/allow location detection |
 | `src/modules/vhost-inspect-placeholders.sh` | Placeholder and option-marker reading from existing configs |
 | `src/modules/vhost-inspect-compare.sh` | Adopt comparison: normalization, intended-change rewrites, unrepresentable-directive detection |
-| `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation, atomic replace with rollback, site-directory alignment |
+| `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation |
+| `src/modules/vhost-adopt-site.sh` | Atomic config replace with rollback, site-directory alignment/structure |
 | `src/modules/vhost-adopt.sh` | `--adopt` orchestration: argument parsing, preflight (managed/foreign-VHost refusal), placeholder reading, phase dispatch |
 | `src/modules/vhost-adopt-plan.sh` | Adopt planning: type resolution (incl. custom stubs), toggleable-option merge, TLS check, site/target directory and ACME webroot resolution |
 | `src/modules/vhost-adopt-apply.sh` | Adopt apply: candidate rendering, unrepresentable-directive refusal, plan/diff, confirmation, backup, config replacement, directory move, validation, reload, rollback |

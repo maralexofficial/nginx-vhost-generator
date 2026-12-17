@@ -18,6 +18,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Split phase 2 (guard warn 250 / fail 400), behavior preserved:
+  `bootstrap/installer-common.sh` into copy/marker mechanics and
+  checks/traps/source resolution (`installer-checks.sh`);
+  `src/core/bootstrap.sh` into sourcing order, help text (`help.sh`)
+  and prompts/dashboard (`prompts.sh`); `vhost-server-options.sh`
+  into validation/parsing and marker/rendering
+  (`vhost-server-render.sh`); `vhost-adopt-render.sh` into
+  render/validate and replace/site structure (`vhost-adopt-site.sh`).
+  All files are below the warn threshold.
+
 - Split phase 1 (guard warn 250 / fail 400), behavior preserved:
   `vhost-wizard.sh` into prompt primitives
   (`vhost-wizard-prompts.sh`), shared create orchestration/one-liner

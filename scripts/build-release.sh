@@ -94,6 +94,7 @@ ENTRYPOINTS=(
     bootstrap/release-fetch.sh
     bootstrap/release-dev-clone.sh
     bootstrap/installer-common.sh
+    bootstrap/installer-checks.sh
 )
 
 for file in "${ALLOWLIST_FILES[@]}"; do
