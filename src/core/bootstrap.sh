@@ -28,6 +28,8 @@ source "${APP_ROOT}/src/modules/certbot-issue.sh"
 source "${APP_ROOT}/src/modules/certbot-renewal.sh"
 # shellcheck source=../modules/vhost-ssl.sh
 source "${APP_ROOT}/src/modules/vhost-ssl.sh"
+# shellcheck source=../modules/vhost-create-site.sh
+source "${APP_ROOT}/src/modules/vhost-create-site.sh"
 # shellcheck source=../modules/vhost-create.sh
 source "${APP_ROOT}/src/modules/vhost-server-options.sh"
 # shellcheck source=../modules/vhost-server-render.sh

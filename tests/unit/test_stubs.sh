@@ -1,19 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-export APP_ROOT="$ROOT_DIR"
-TEST_ROOT="$(mktemp -d)"
-trap 'rm -rf -- "$TEST_ROOT"' EXIT
-# Exported before sourcing so DEFAULT_NGINX_AVAILABLE picks it up.
-export NGINX_SITES_AVAILABLE="$TEST_ROOT"
-# shellcheck source=../../src/core/bootstrap.sh
-source "$ROOT_DIR/src/core/bootstrap.sh"
-
-fail() {
-    printf 'FAIL: %s\n' "$*" >&2
-    exit 1
-}
+# shellcheck source=helper.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/helper.sh"
+unit_test_init
 
 TEMPLATES="$ROOT_DIR/src/templates"
 PLACEHOLDERS=(

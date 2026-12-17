@@ -18,6 +18,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Split phase 3 (guard warn 250 / fail 400), behavior preserved:
+  `vhost-create.sh` into create flow and site-directory preparation
+  (`vhost-create-site.sh`); `scripts/guard.py` into config/scan/
+  report/CLI and checks (`scripts/guard_checks.py`); the test files
+  above the warn threshold into entry tests (setup) plus sourced
+  scenario fragments, with a shared unit-test helper
+  (`tests/unit/helper.sh`). No file is above the warn threshold any
+  more; duplicated blocks dropped from 6 to 3 (test fixtures), and
+  the duplicate baseline was lowered to the exact new count.
+
 - Split phase 2 (guard warn 250 / fail 400), behavior preserved:
   `bootstrap/installer-common.sh` into copy/marker mechanics and
   checks/traps/source resolution (`installer-checks.sh`);

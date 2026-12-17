@@ -3,25 +3,25 @@
     {
       "expires": "2027-03-31",
       "path": "bootstrap.sh",
-      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (6) so new duplication still fails."
+      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (3) so new duplication still fails."
     },
     {
       "expires": "2027-03-31",
       "path": "install.sh",
-      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (6) so new duplication still fails."
+      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (3) so new duplication still fails."
     },
     {
       "expires": "2027-03-31",
       "path": "update.sh",
-      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (6) so new duplication still fails."
+      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (3) so new duplication still fails."
     },
     {
       "expires": "2027-03-31",
       "path": "migrate.sh",
-      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (6) so new duplication still fails."
+      "reason": "Single-file installer entry point (project rule, 2026-12-17): bootstrap.sh/install.sh/update.sh/migrate.sh stay self-contained entry points; shared logic lives in bootstrap/release-channel.sh, release-fetch.sh, release-dev-clone.sh and installer-common.sh. duplicate_fail_blocks is capped at the exact current count (3) so new duplication still fails."
     }
   ],
-  "duplicate_fail_blocks": 6,
+  "duplicate_fail_blocks": 3,
   "duplicate_window": 8,
   "fail_lines": 400,
   "ignore": [],

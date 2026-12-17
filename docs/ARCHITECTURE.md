@@ -63,7 +63,8 @@
 | `src/core/custom-stubs-validate.sh` | Custom stub validation at load: placeholder allowlist, file/symlink checks, loading a validated definition |
 | `src/core/custom-stubs-discover.sh` | Custom stub discovery in `/etc/nginx-vhost-generator/stubs/`, type resolution (`vhost_stub_resolve`: builtin or custom, based-on + extra), `--list-stubs` |
 | `src/core/ui.sh` | Terminal output (colours, status, info/warning/error), `ui_confirm` |
-| `src/modules/vhost-create.sh` | `--create`: directories, rendering, atomic write, validation |
+| `src/modules/vhost-create.sh` | `--create`: option validation, rendering, atomic write |
+| `src/modules/vhost-create-site.sh` | `--create`: document-root derivation, site-directory preparation, cleanup |
 | `src/modules/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser |
 | `src/modules/vhost-server-render.sh` | Server options: `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
 | `src/modules/vhost-enable.sh` | `--enable`: symlink + `nginx -t` + reload, rollback |
@@ -90,7 +91,7 @@
 | `/etc/nginx-vhost-generator/stubs/` (runtime, not in repo) | Operator-defined custom stub types: `<name>.http.stub` + `<name>.https.stub` (required), optional `locations/<name>.stub`; created by the installer, preserved by updates |
 | `tests/unit/` | Unit tests (helpers, validation, Certbot, stubs, adopt) |
 | `tests/integration/` | Isolated integration tests with mocked `nginx`/`systemctl` (create, TLS, list, adopt, install); shared sandbox setup in `helper.sh` |
-| `scripts/guard.py`, `guard.json` | Code-structure guard: warn above 250 lines, fail above 400, god-file signals and duplicate blocks |
+| `scripts/guard.py`, `scripts/guard_checks.py`, `guard.json` | Code-structure guard: warn above 250 lines, fail above 400, god-file signals and duplicate blocks |
 | `docs/` | `certbot-integration.md`, `tls-activation.md`, `LIVE-TEST.md`, this file |
 | `VERSION`, `CHANGELOG.md`, `LICENSE` | Version (0.4.0), changelog (Keep a Changelog), MIT license |
 | `install.sh`, `update.sh`, `migrate.sh`, `uninstall.sh` | Docker-watchdog-style packaging: canonical install under `/opt/nginx-vhost-generator`, CLI symlink, config in `/etc/nginx-vhost-generator`; `update.sh` keeps user-edited stubs via `.stub-manifest` |
