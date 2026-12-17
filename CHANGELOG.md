@@ -5,6 +5,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - release candidate
+
+First stable release. Version 0.3.0 was a main-only milestone and
+was never published as a stable release; existing main installations
+therefore receive a real update. Installers and updaters now default
+to the latest stable GitHub Release and fail closed without one.
+
+### Added
+
+- Code-structure guard (`scripts/guard.py` + `guard.json`): warn above
+  250 lines, fail above 400, god-file signals and duplicate-block
+  detection. The duplicate baseline is capped at the exact current
+  count, with expiring allowlist entries for the remaining installer
+  loader duplication.
+- Shared integration-test sandbox setup in
+  `tests/integration/helper.sh`.
+- Shared release-channel core in `bootstrap/release-channel.sh`:
+  latest-stable resolution, `--version vX.Y.Z` pinning, explicit
+  `--channel dev`, SHA256 and archive-safety verification, and
+  fail-closed behavior without a main fallback.
+- Shared installer mechanics in `bootstrap/installer-common.sh` and
+  mocked-GitHub release installer integration tests.
+- Tag-driven release workflow (`.github/workflows/release.yml`),
+  reproducible runtime-allowlist artifact build
+  (`scripts/build-release.sh` with `SHA256SUMS` and changelog
+  release notes), `docs/RELEASING.md` with the manual fallback, and
+  release-build tests.
+
+### Changed
+
+- `install.sh` and `update.sh` now default to the latest stable
+  GitHub Release (SHA256-verified, fail-closed without a release);
+  `main` requires explicit `--channel dev`, `--version vX.Y.Z` pins a
+  release/rollback, a local clone without a selection stays local, the
+  positional update ref is removed, and the ownership marker records
+  channel/version/tag/ref. `migrate.sh` remains local-checkout only.
+- Split the 918-line `src/modules/vhost-adopt.sh` by responsibility
+  into `vhost-adopt-inspect.sh`, `vhost-adopt-render.sh`,
+  `vhost-adopt.sh`, `vhost-regenerate.sh` and `vhost-delete.sh`.
+  Behavior is unchanged; the existing adopt/regenerate/delete tests
+  cover the split.
+
 ### Added
 
 - Generic logrotate compression toggle `--logrotate-compress on|off`
@@ -291,47 +333,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   this project's GitHub repository, the documented default
   `maralexofficial/nginx-vhost-generator` is used.
 
-## [0.4.0] - release candidate
-
-First stable release. Version 0.3.0 was a main-only milestone and
-was never published as a stable release; existing main installations
-therefore receive a real update. Installers and updaters now default
-to the latest stable GitHub Release and fail closed without one.
-
-### Added
-
-- Code-structure guard (`scripts/guard.py` + `guard.json`): warn above
-  400 lines, fail above 700, god-file signals and duplicate-block
-  detection. The duplicate baseline is capped at the exact current
-  count, with expiring allowlist entries for the remaining installer
-  loader duplication.
-- Shared integration-test sandbox setup in
-  `tests/integration/helper.sh`.
-- Shared release-channel core in `bootstrap/release-channel.sh`:
-  latest-stable resolution, `--version vX.Y.Z` pinning, explicit
-  `--channel dev`, SHA256 and archive-safety verification, and
-  fail-closed behavior without a main fallback.
-- Shared installer mechanics in `bootstrap/installer-common.sh` and
-  mocked-GitHub release installer integration tests.
-- Tag-driven release workflow (`.github/workflows/release.yml`),
-  reproducible runtime-allowlist artifact build
-  (`scripts/build-release.sh` with `SHA256SUMS` and changelog
-  release notes), `docs/RELEASING.md` with the manual fallback, and
-  release-build tests.
-
-### Changed
-
-- `install.sh` and `update.sh` now default to the latest stable
-  GitHub Release (SHA256-verified, fail-closed without a release);
-  `main` requires explicit `--channel dev`, `--version vX.Y.Z` pins a
-  release/rollback, a local clone without a selection stays local, the
-  positional update ref is removed, and the ownership marker records
-  channel/version/tag/ref. `migrate.sh` remains local-checkout only.
-- Split the 918-line `src/modules/vhost-adopt.sh` by responsibility
-  into `vhost-adopt-inspect.sh`, `vhost-adopt-render.sh`,
-  `vhost-adopt.sh`, `vhost-regenerate.sh` and `vhost-delete.sh`.
-  Behavior is unchanged; the existing adopt/regenerate/delete tests
-  cover the split.
+- Deep-audit phase 5: the release workflow uploads bootstrap.sh,
+  install.sh and update.sh as their own assets next to the tarball
+  and SHA256SUMS; CI and release workflows syntax-check and
+  ShellCheck the root bootstrap.sh and CI runs every unit and
+  integration suite; the changelog is cut into the 0.4.0 section and
+  the release build refuses a non-empty [Unreleased]; help, README
+  and user guide match the implemented defaults and flags, and the
+  environment variables are documented.
 
 ## [0.3.0] - 2026-12-10
 

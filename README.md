@@ -49,13 +49,14 @@ generated VHosts to their own needs before generating.
   including wildcard certificates. Certbot only fetches certificates
   (`certonly`); it never edits Nginx configuration — only this tool does.
 - Atomic config writes, `nginx -t` validation before every reload, rollback
-  on failure, per-VHost locking.
+  on failure, a global operation lock.
 - Toggleable server-level options, each recorded in its own
   `# NVM ...:` marker and preserved by `--regenerate`/`--enable-ssl`:
   `--www-mode`, `--index`, `--root-return`, `--autoindex`, repeatable
   `--header`, `--charset`, repeatable `--exact-location`,
   `--deny-sensitive`, `--deny-hidden`, `--server-tokens` and custom
-  error pages (`--error-page`, `--error-root`, `--error-snippet`) (see
+  error pages (`--error-page`, `--error-root`, `--error-snippet`),
+  `--proxy-cache` and `--logrotate-compress` (see
   [Server options](#server-options)). `--adopt` detects them in an
   existing config, the wizard prompts for them, and `--show` lists them.
 - `--adopt` takes over an existing hand-written VHost: aligns the site
@@ -431,7 +432,7 @@ sudo bash bin/nginx-vhost-generator --delete example.com
 
 Run without arguments to open the interactive dashboard (create, enable,
 disable, list, show, request certificate, enable HTTPS, check certificate
-renewal, adopt, regenerate, delete, ensure log rotation). New VHosts are created disabled; enable them with `--enable`
+renewal, adopt, regenerate, delete, ensure log rotation). New VHosts are created enabled by default; use `--no-enable` to create them disabled and `--enable` to enable them later
 after checking the generated config.
 
 ### Generated layout

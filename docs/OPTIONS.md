@@ -220,3 +220,24 @@ sudo nginx-vhost-generator --create example.com static --www-mode alias \
 See [USER-GUIDE.md](USER-GUIDE.md) for installation, bootstrap
 channels, adoption/migration and troubleshooting, and
 [ARCHITECTURE.md](ARCHITECTURE.md) for design decisions.
+
+## Environment variables
+
+Operator overrides, validated like CLI input (absolute safe paths,
+plain owner/group names); invalid values are refused at startup:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WEB_ROOT_BASE` | `/var/www` | Web root base for site directories |
+| `NGINX_SITES_AVAILABLE` / `NGINX_SITES_ENABLED` | `/etc/nginx/sites-available` / `-enabled` | VHost config directories |
+| `WEB_OWNER` / `WEB_GROUP` | `www-data` | Owner/group for logs and logrotate `create` |
+| `PHP_FPM_SOCKET` | `/run/php/php8.4-fpm.sock` | Default PHP-FPM socket |
+| `CERTBOT_WEBROOT` | `<web root>/letsencrypt` | HTTP-01 webroot override |
+| `LOGROTATE_CONFIG` | `/etc/logrotate.d/nginx-vhosts` | Managed logrotate rule path |
+| `BACKUP_ROOT` | `/var/backups/nginx-vhost-generator` | Backup root |
+| `NVM_CONFIG_DIR` | `/etc/nginx-vhost-generator` | Configuration tree (custom stubs, logrotate settings) |
+| `NVM_STUBS_DIR` | `<config dir>/stubs` | Custom stub directory |
+| `NVM_LOGROTATE_SETTINGS` | `<config dir>/logrotate.conf` | Persisted logrotate setting |
+| `NVM_LOCK_FILE` / `NVM_LOCK_TIMEOUT` | `/run/lock/nginx-vhost-generator.lock` / `30` | Global operation lock |
+| `CERTBOT_ENV_FILE` | `<config dir>/.env` | Cloudflare token file (parsed as data, 0600) |
+| `NVM_AUTO_INSTALL_DEPS` | unset | `true` installs hard/optional dependencies without asking |

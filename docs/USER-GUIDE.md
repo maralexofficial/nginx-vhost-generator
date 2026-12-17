@@ -21,7 +21,10 @@ installed copies) to change the house style for all future VHosts.
 (`bash bootstrap.sh install|update|migrate`):
 
 - **Stable (default):** downloads the latest tagged GitHub release,
-  verifies every asset against `SHA256SUMS`, fail-closed. No release
+  verifies the downloaded tarball against `SHA256SUMS` before
+  extracting it, fail-closed. (A bootstrap piped from the network
+  cannot verify itself; download and inspect it first if that
+  matters.) No release
   means no install — never a silent fallback to `main`.
 - **`--version vX.Y.Z`:** pin or roll back to an exact release.
 - **`--channel dev`:** explicit opt-in with a warning. Dev runs inside

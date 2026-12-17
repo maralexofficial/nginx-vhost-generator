@@ -126,6 +126,13 @@ for entrypoint in "${ENTRYPOINTS[@]}"; do
         || fail "Release entrypoint is missing: $entrypoint"
 done
 
+# A non-empty [Unreleased] section means the changelog was not cut
+# for this release; building would ship stale release notes.
+if awk '/^## \[Unreleased\]/{found=1;next} found && /^## \[/{exit} found && /[^[:space:]]/{print; exit}' \
+        "$ROOT_DIR/CHANGELOG.md" | grep -q .; then
+    fail "CHANGELOG.md [Unreleased] is not empty: cut it into the $VERSION section before releasing."
+fi
+
 # Release notes come from the CHANGELOG section for this version.
 [[ -f "$ROOT_DIR/CHANGELOG.md" ]] || fail "CHANGELOG.md is missing."
 NOTES_TMP="$(mktemp)"

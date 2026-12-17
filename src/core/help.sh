@@ -14,8 +14,10 @@ app_print_help() {
         "      [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers]" \
         "      [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations]" \
         "      [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden]" \
-        "      [--server-tokens|--no-server-tokens] [--error-page 'CODE =/path' ...]" \
-        "      [--error-root PATH] [--error-snippet on|off] [--logrotate-compress on|off]" \
+        "      [--server-tokens|--no-server-tokens]" \
+        "      [--error-page 'CODE =/path' ...|--no-error-pages] [--error-root PATH|--no-error-root]" \
+        "      [--error-snippet on|off|--no-error-snippet] [--proxy-cache on|off]" \
+        "      [--logrotate-compress on|off]" \
         "      [--enable|--no-enable]" \
         "      [--ssl --email E [--method http|cloudflare]] [--yes]" \
         "  nginx-vhost-generator --enable DOMAIN" \
@@ -38,8 +40,9 @@ app_print_help() {
         "      [--header 'Name: value' ...|--no-headers] [--charset NAME]" \
         "      [--exact-location '/path mime/type' ...|--no-exact-locations]" \
         "      [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden]" \
-        "      [--server-tokens|--no-server-tokens] [--error-page 'CODE =/path' ...]" \
-        "      [--error-root PATH] [--error-snippet on|off]" \
+        "      [--server-tokens|--no-server-tokens]" \
+        "      [--error-page 'CODE =/path' ...|--no-error-pages] [--error-root PATH|--no-error-root]" \
+        "      [--error-snippet on|off|--no-error-snippet] [--proxy-cache on|off] [--logrotate-compress on|off]" \
         "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
         "Types: static, php, laravel, proxy, node, redirect, plus custom" \
@@ -84,7 +87,7 @@ app_print_help() {
         "--error-page 'CODE [CODE...] =/path': repeatable custom error page" \
         "       (e.g. '502 503 504 =/maintenance.html'); internal location" \
         "       is generated; --no-error-pages clears" \
-        "--proxy-cache on|off: off renders 'proxy_cache off;' (proxy/node)\n" \
+        "--proxy-cache on|off: off renders 'proxy_cache off;' (proxy/node)" \
         "--error-root PATH: directory holding the error-page files" \
         "       (default: site root); --no-error-root clears" \
         "--error-snippet on|off: global error-location snippet include" \
