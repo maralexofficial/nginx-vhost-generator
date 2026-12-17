@@ -20,9 +20,9 @@ DEV_CLONE="$TEST_ROOT/dev-clone"
 git init -q --bare -b main "$DEV_ORIGIN"
 git clone -q "$DEV_ORIGIN" "$DEV_CLONE" 2>/dev/null
 make_payload_tree() {
-    rm -rf -- "$DEV_CLONE"/{bin,bootstrap,src}
-    cp -a -- "$ROOT_DIR/bin" "$ROOT_DIR/bootstrap" "$ROOT_DIR/src" "$DEV_CLONE/"
-    cp -a -- "$ROOT_DIR"/{bootstrap.sh,install.sh,update.sh,migrate.sh,uninstall.sh,.env.example} "$DEV_CLONE/"
+    rm -rf -- "$DEV_CLONE"/{bin,bootstrap,docs,src}
+    cp -a -- "$ROOT_DIR/bin" "$ROOT_DIR/bootstrap" "$ROOT_DIR/docs" "$ROOT_DIR/src" "$DEV_CLONE/"
+    cp -a -- "$ROOT_DIR"/{bootstrap.sh,install.sh,update.sh,migrate.sh,uninstall.sh,.env.example,CHANGELOG.md,LICENSE,README.md} "$DEV_CLONE/"
     printf '%s\n' "$1" > "$DEV_CLONE/VERSION"
     printf '%s\n' "$2" > "$DEV_CLONE/.payload-revision"
     git -C "$DEV_CLONE" add -A

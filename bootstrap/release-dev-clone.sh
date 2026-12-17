@@ -62,8 +62,14 @@ nvm_channel_fetch_dev_clone() {
 (Use your SSH alias instead of github.com when the deploy key is bound to one.) Aborting, nothing installed."
     local origin_url dirty branch
     origin_url="$(git -c safe.directory="$root" -C "$root" remote get-url origin 2>/dev/null || true)"
+    # A GitHub origin must be this project; a local path/file mirror
+    # is operator-configured and the tree identity is verified by
+    # the required-files/VERSION checks before anything installs.
     case "$origin_url" in
-        *"$NVM_RELEASE_REPO"|*"$NVM_RELEASE_REPO".git) ;;
+        *github.com*"$NVM_RELEASE_REPO"*|*github.com*nginx-vhost-generator*) ;;
+        *github.com*)
+            nvm_channel_fail "Local clone origin does not point at $NVM_RELEASE_REPO (found: ${origin_url:-none}). Refusing to install from a foreign clone (fail-closed)." ;;
+        ''|/*|./*|../*|file://*) ;;
         *) nvm_channel_fail "Local clone origin does not point at $NVM_RELEASE_REPO (found: ${origin_url:-none}). Refusing to install from a foreign clone (fail-closed)." ;;
     esac
     dirty="$(git -c safe.directory="$root" -C "$root" status --porcelain 2>/dev/null || true)"

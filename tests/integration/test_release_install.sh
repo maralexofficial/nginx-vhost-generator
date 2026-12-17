@@ -126,7 +126,7 @@ make_payload() {
     local note="${4:-}" dir
     dir="$(mktemp -d "$TEST_ROOT/payload.XXXXXX")"
     mkdir -p "$dir/$top"
-    cp -a -- "$ROOT_DIR/bin" "$ROOT_DIR/bootstrap" "$ROOT_DIR/src" "$dir/$top/"
+    cp -a -- "$ROOT_DIR/bin" "$ROOT_DIR/bootstrap" "$ROOT_DIR/docs" "$ROOT_DIR/src" "$dir/$top/"
     cp -a -- "$ROOT_DIR/.env.example" "$ROOT_DIR/README.md" \
         "$ROOT_DIR/CHANGELOG.md" "$ROOT_DIR/LICENSE" \
         "$ROOT_DIR/bootstrap.sh" "$ROOT_DIR/install.sh" "$ROOT_DIR/update.sh" \
@@ -136,6 +136,10 @@ make_payload() {
         printf '%s\n' "$note" >> "$dir/$top/src/templates/static.http.stub"
         printf '%s\n' "$note" >> "$dir/$top/src/templates/proxy.http.stub"
     fi
+    # Normalize modes like scripts/build-release.sh: the workspace
+    # may carry setgid directories, which archive validation refuses.
+    find "$dir/$top" -type d -exec chmod a-st,u=rwx,go=rx {} +
+    find "$dir/$top" -type f -exec chmod a-st,u=rw,go=r {} +
     tar -czf "$output" -C "$dir" "$top"
 }
 
