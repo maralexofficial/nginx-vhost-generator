@@ -74,33 +74,40 @@ certbot_install_cloudflare_plugin() {
 # commands and nothing else.
 certbot_assert_allowed_args() {
     local -a args=("$@")
-    local arg prev=''
-    # No installer/authenticator mode that edits Nginx (or Apache)
-    # configuration may ever be passed, not even with certonly: the
-    # nginx authenticator temporarily rewrites VHost configs.
-    for arg in "${args[@]}"; do
-        case "$arg" in
-            --nginx|--apache)
-                ui_error "Refusing to run Certbot with unsupported arguments."
-                return 1
-                ;;
-            nginx|apache)
-                if [[ "$prev" == --installer || "$prev" == --authenticator ]]; then
-                    ui_error "Refusing to run Certbot with unsupported arguments."
-                    return 1
-                fi
-                ;;
-        esac
-        prev="$arg"
-    done
-    if [[ "${args[0]:-}" == certonly ]]; then
-        return 0
-    fi
+    # Exact allowlist: only the argument shapes this tool constructs.
+    # Any other flag (installer/authenticator/hooks in separate or
+    # --flag=value form, short -a/-i, unknown flags) is refused, so
+    # Certbot can never edit Nginx configuration.
     if [[ "${#args[@]}" -eq 3 && "${args[0]}" == renew && "${args[1]}" == --dry-run && "${args[2]}" == --no-random-sleep-on-renew ]]; then
         return 0
     fi
-    ui_error "Refusing to run Certbot with unsupported arguments."
-    return 1
+    [[ "${args[0]:-}" == certonly ]] || {
+        ui_error "Refusing to run Certbot with unsupported arguments."
+        return 1
+    }
+    local i arg value
+    for ((i=1; i<${#args[@]}; i++)); do
+        arg="${args[i]}"
+        case "$arg" in
+            --non-interactive|--agree-tos) ;;
+            --email|--cert-name|-d)
+                i=$((i+1)); [[ $i -lt ${#args[@]} && "${args[i]}" != -* ]] || return 1 ;;
+            --authenticator)
+                i=$((i+1)); value="${args[i]:-}"
+                [[ "$value" == webroot || "$value" == dns-cloudflare ]] || {
+                    ui_error "Refusing to run Certbot with unsupported arguments."
+                    return 1
+                } ;;
+            --webroot-path|--dns-cloudflare-credentials)
+                i=$((i+1)); [[ $i -lt ${#args[@]} ]] || return 1
+                validate_absolute_path "${args[i]}" || return 1 ;;
+            --dns-cloudflare-propagation-seconds)
+                i=$((i+1)); [[ "${args[i]:-}" =~ ^[0-9]+$ ]] || return 1 ;;
+            *)
+                ui_error "Refusing to run Certbot with unsupported arguments."
+                return 1 ;;
+        esac
+    done
 }
 
 # Resolves the HTTP-01 webroot for a domain. CERTBOT_WEBROOT overrides

@@ -142,6 +142,11 @@ ensure_web_readable_dir() {
     local -a missing=()
     [[ -n "$dir" && "$dir" == /* ]] || return 1
     [[ ! -L "$dir" ]] || return 1
+    # Existing ancestors below the web root must not redirect the
+    # chmod/mkdir through a symlink either.
+    if [[ "$dir" == "${DEFAULT_WEB_ROOT:-/var/www}"/* ]]; then
+        path_has_symlink_component "${DEFAULT_WEB_ROOT:-/var/www}" "$dir" && return 1
+    fi
     parent="$dir"
     while [[ ! -d "$parent" ]]; do
         missing+=("$parent")
@@ -155,4 +160,39 @@ ensure_web_readable_dir() {
     # 00755 also clears a setgid bit a restrictive parent may have
     # passed on (plain 0755 would leave 2755 behind).
     chmod 00755 -- "$dir"
+}
+
+# True when PATH itself or any existing component between BASE
+# (exclusive) and PATH (inclusive) is a symlink. BASE components are
+# operator-controlled (e.g. /var/www may legitimately be a mount
+# symlink); everything below BASE is site-controlled and must never
+# redirect root operations (rm -rf, mv, chmod/chown, tar) elsewhere.
+# Usage: path_has_symlink_component BASE PATH
+path_has_symlink_component() {
+    local base="${1%/}" path="${2%/}" rest current part
+    [[ "$path" == "$base"/* ]] || { [[ -L "$path" ]]; return; }
+    rest="${path#"$base"/}"
+    current="$base"
+    local IFS='/'
+    for part in $rest; do
+        current="${current}/${part}"
+        [[ -L "$current" ]] && return 0
+    done
+    return 1
+}
+
+# Refuses (ui_error + rc 1) when PATH has a symlink component below
+# BASE. Usage: refuse_symlink_components BASE PATH LABEL
+refuse_symlink_components() {
+    if path_has_symlink_component "$1" "$2"; then
+        ui_error "Refusing: ${3:-path} contains a symlink component: $2"
+        return 1
+    fi
+}
+
+# Validates an absolute filesystem path rendered into a config or
+# marker: safe charset, no dot segments, no trailing slash (except
+# root itself, which callers reject separately when needed).
+validate_absolute_path() {
+    [[ "$1" =~ ^/[A-Za-z0-9._/-]*$ && "$1" != *'..'* && "$1" != *'//'* && "$1" != */. ]]
 }

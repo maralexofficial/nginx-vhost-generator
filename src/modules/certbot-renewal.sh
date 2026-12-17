@@ -10,6 +10,40 @@
 # of up to ~8 minutes per certificate in non-interactive renewal,
 # which otherwise makes this diagnosis look like it hangs.
 
+# Stored renewal configs decide what `certbot renew` does: an
+# nginx/apache authenticator or installer, or any hook, would let the
+# read-only dry run edit Nginx config or execute commands. Refuse the
+# check when any renewal config is unsafe. Renewal dir overridable
+# for tests via CERTBOT_RENEWAL_DIR.
+certbot_assert_renewal_configs_safe() {
+    local dir="${CERTBOT_RENEWAL_DIR:-/etc/letsencrypt/renewal}" f line key value
+    [[ -d "$dir" ]] || return 0
+    for f in "$dir"/*.conf; do
+        [[ -e "$f" ]] || continue
+        [[ -f "$f" && ! -L "$f" ]] || {
+            ui_error "Refusing renewal check: renewal config is not a regular file: ${f}"
+            return 1
+        }
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            line="$(trim_whitespace "$line")"
+            case "$line" in ''|'#'*|'['*) continue ;; esac
+            key="$(trim_whitespace "${line%%=*}")"
+            value="$(trim_whitespace "${line#*=}")"
+            case "$key" in
+                authenticator)
+                    case "$value" in webroot|dns-cloudflare|standalone) ;;
+                        *) ui_error "Refusing renewal check: ${f} uses authenticator '${value}'."
+                           return 1 ;; esac ;;
+                installer|pre_hook|post_hook|deploy_hook|renew_hook)
+                    if [[ -n "$value" && "$value" != None ]]; then
+                        ui_error "Refusing renewal check: ${f} sets ${key}."
+                        return 1
+                    fi ;;
+            esac
+        done < "$f"
+    done
+}
+
 certbot_check_renewal() {
     local output exit_code line cert_name
     local -a certs=() failed=()
@@ -22,6 +56,7 @@ certbot_check_renewal() {
     # `renew --dry-run --no-random-sleep-on-renew`. Any other
     # argument list is refused here.
     certbot_assert_allowed_args renew --dry-run --no-random-sleep-on-renew || return 1
+    certbot_assert_renewal_configs_safe || return 1
 
     output="$(mktemp)" || return 1
     ui_info "Checking certificate renewal (dry run, read-only)..."

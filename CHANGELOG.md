@@ -66,6 +66,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Deep-audit phase 1: symlink components below the web root are
+  refused by adopt/delete/backup/site-structure (no root chmod/chown
+  or rm through symlinks); the Certbot guard is now an exact argument
+  allowlist and the renewal check refuses stored renewal configs with
+  nginx/apache authenticators, installers or hooks; values read back
+  from markers/directives are re-validated with the CLI validators,
+  and `--regenerate --all` validates domains from file names.
 - `--adopt` accepts the plain `error_page 502 503 504 /maintenance.html;`
   form: detection and comparison normalize it to the generated
   `=/maintenance.html` form instead of reporting it unrepresentable.

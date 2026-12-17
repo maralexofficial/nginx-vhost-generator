@@ -78,6 +78,7 @@
 | `src/modules/backup.sh` | `vhost_backup_dir`, `vhost_backup_config`, `vhost_backup_site` (config copy + verified site tarball under `$BACKUP_ROOT/<domain>-<timestamp>/`) |
 | `src/modules/vhost-inspect-detect.sh` | Existing-config detection: comment stripping, type detection, loopback/allow location detection |
 | `src/modules/vhost-inspect-placeholders.sh` | Placeholder and option-marker reading from existing configs |
+| `src/modules/vhost-inspect-validate.sh` | Re-validation of marker/directive values read back from configs |
 | `src/modules/vhost-inspect-compare.sh` | Adopt comparison: normalization, intended-change rewrites, unrepresentable-directive detection |
 | `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation |
 | `src/modules/vhost-adopt-site.sh` | Atomic config replace with rollback, site-directory alignment/structure |

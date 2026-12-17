@@ -57,6 +57,8 @@ source "${APP_ROOT}/src/modules/backup.sh"
 source "${APP_ROOT}/src/modules/vhost-inspect-detect.sh"
 # shellcheck source=../modules/vhost-inspect-placeholders.sh
 source "${APP_ROOT}/src/modules/vhost-inspect-placeholders.sh"
+# shellcheck source=../modules/vhost-inspect-validate.sh
+source "${APP_ROOT}/src/modules/vhost-inspect-validate.sh"
 # shellcheck source=../modules/vhost-inspect-compare.sh
 source "${APP_ROOT}/src/modules/vhost-inspect-compare.sh"
 # shellcheck source=../modules/vhost-adopt-render.sh

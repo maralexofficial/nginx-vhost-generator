@@ -110,6 +110,12 @@ vhost_regenerate() {
         for config_file in "${DEFAULT_NGINX_AVAILABLE}"/*.conf; do
             [[ -e "$config_file" ]] || continue
             domain="$(basename -- "$config_file" .conf)"
+            if ! validate_domain "$domain"; then
+                ui_warning "Skipping config with invalid domain in file name: ${config_file}"
+                status=1
+                continue
+            fi
+            [[ -f "$config_file" && ! -L "$config_file" ]] || continue
             vhost_type_from_config "$config_file" >/dev/null 2>&1 || continue
             found=true
             vhost_regenerate_one "$domain" "$yes" || status=1

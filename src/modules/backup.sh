@@ -46,6 +46,9 @@ vhost_backup_site() {
         ui_error "Refusing to back up a site path that is not a real directory: ${site_dir}"
         return 1
     }
+    if [[ "$site_dir" == "$DEFAULT_WEB_ROOT"/* ]]; then
+        refuse_symlink_components "$DEFAULT_WEB_ROOT" "$site_dir" "site directory" || return 1
+    fi
     archive="${backup_dir}/site.tar.gz"
     tar -czf "$archive" -C "$(dirname -- "$site_dir")" "$(basename -- "$site_dir")" || {
         ui_error "Unable to back up site directory: ${site_dir}"

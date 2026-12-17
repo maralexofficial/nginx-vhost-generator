@@ -69,6 +69,9 @@ vhost_delete() {
         ui_error "Refusing to delete: the site directory is a symlink: ${site_dir}"
         return 1
     fi
+    # Intermediate components too: a symlinked subdomains/ in the
+    # nested layout would redirect backup + rm -rf to a foreign tree.
+    refuse_symlink_components "$DEFAULT_WEB_ROOT" "$site_dir" "site directory" || return 1
     if [[ -L "$enabled_link" && "$(readlink -f -- "$enabled_link")" == "$(readlink -f -- "$config_file")" ]]; then
         was_enabled=true
     fi

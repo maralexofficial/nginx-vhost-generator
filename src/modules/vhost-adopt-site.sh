@@ -74,6 +74,17 @@ vhost_ensure_site_structure() {
     local site_dir="$1" type="$2" based_on
     based_on="$(vhost_effective_type "$type")" || return 1
     local log_dir="${site_dir}/logs"
+    # Never create/chmod/chown through symlinks: a compromised app
+    # could point logs/ or logs/access.log at system files and adopt
+    # (running as root) would chmod/chown the target.
+    refuse_symlink_components "$DEFAULT_WEB_ROOT" "$site_dir" "site directory" || return 1
+    local _sub
+    for _sub in logs htmldocs htmldocs/public files; do
+        if [[ -L "${site_dir}/${_sub}" ]]; then
+            ui_error "Refusing: site structure path is a symlink: ${site_dir}/${_sub}"
+            return 1
+        fi
+    done
     mkdir -p -- "$log_dir" || {
         ui_error "Unable to create ${log_dir}."
         return 1
@@ -88,7 +99,7 @@ vhost_ensure_site_structure() {
                 ui_error "Unable to create the VHost directory structure."
                 return 1
             }
-            chmod 0750 "${site_dir}/files"
+            [[ -d "${site_dir}/files" && ! -L "${site_dir}/files" ]] && chmod 0750 "${site_dir}/files"
             ;;
         *)
             ensure_web_readable_dir "$site_dir" || return 1
@@ -97,21 +108,29 @@ vhost_ensure_site_structure() {
                 ui_error "Unable to create the VHost directory structure."
                 return 1
             }
-            chmod 0750 "${site_dir}/files"
+            [[ -d "${site_dir}/files" && ! -L "${site_dir}/files" ]] && chmod 0750 "${site_dir}/files"
             ;;
     esac
     # Existing log files are kept (they may have moved here with the
     # site directory); only missing ones are created.
-    [[ -f "${log_dir}/access.log" ]] || : > "${log_dir}/access.log" 2>/dev/null || true
-    [[ -f "${log_dir}/error.log" ]] || : > "${log_dir}/error.log" 2>/dev/null || true
-    chmod 0640 "${log_dir}/access.log" "${log_dir}/error.log" 2>/dev/null || true
+    local _log
+    for _log in access.log error.log; do
+        if [[ -L "${log_dir}/${_log}" || ( -e "${log_dir}/${_log}" && ! -f "${log_dir}/${_log}" ) ]]; then
+            ui_error "Refusing: log path is not a regular file: ${log_dir}/${_log}"
+            return 1
+        fi
+        [[ -f "${log_dir}/${_log}" ]] || : > "${log_dir}/${_log}" 2>/dev/null || true
+        [[ -f "${log_dir}/${_log}" && ! -L "${log_dir}/${_log}" ]] && chmod 0640 "${log_dir}/${_log}" 2>/dev/null || true
+    done
     # Never chown -R existing content: adopt moves live apps whose
     # ownership/permissions (e.g. Laravel storage) must be preserved;
     # recursively resetting them caused HTTP 500 after a nested move.
     # Only the log directory/files created here get the web owner.
     if command_exists chown; then
-        chown "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "$log_dir" 2>/dev/null || true
-        chown "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "${log_dir}/access.log" "${log_dir}/error.log" 2>/dev/null || true
+        [[ -d "$log_dir" && ! -L "$log_dir" ]] && chown "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "$log_dir" 2>/dev/null || true
+        for _log in access.log error.log; do
+            [[ -f "${log_dir}/${_log}" && ! -L "${log_dir}/${_log}" ]] && chown "${DEFAULT_WEB_OWNER}:${DEFAULT_WEB_GROUP}" "${log_dir}/${_log}" 2>/dev/null || true
+        done
     fi
     vhost_clear_laravel_caches "$site_dir" "$type"
 

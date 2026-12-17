@@ -223,4 +223,6 @@ vhost_read_placeholders() {
     else
         _values[PROXY_CACHE]=on
     fi
+    vhost_validate_read_values _values "$config_file"
 }
+

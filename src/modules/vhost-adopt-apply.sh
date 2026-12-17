@@ -154,6 +154,12 @@ vhost_adopt_apply() {
         ensure_web_readable_dir "$target_dir" || return 1
     fi
     if [[ "$site_dir" != "$target_dir" && -d "$site_dir" ]]; then
+        if [[ "$site_dir" == "$DEFAULT_WEB_ROOT"/* ]]; then
+            refuse_symlink_components "$DEFAULT_WEB_ROOT" "$site_dir" "site directory" || return 1
+        fi
+        if [[ "$move_dest" == "$DEFAULT_WEB_ROOT"/* ]]; then
+            refuse_symlink_components "$DEFAULT_WEB_ROOT" "$(dirname -- "$move_dest")" "target directory" || return 1
+        fi
         mv -- "$site_dir" "$move_dest" || {
             cp -p -- "${backup_dir}/${domain}.conf" "$config_file"
             nginx_test >/dev/null 2>&1 || true
