@@ -82,6 +82,39 @@ slug_case 'not a url' \
     'maralexofficial/nginx-vhost-generator' \
     'unparseable origin falls back to the default'
 
+# Dev-channel origin identity: exact slug, SSH aliases accepted.
+origin_case() {
+    local origin="$1" expected="$2" label="$3"
+    init_case
+    if nvm_channel_origin_is_this_project "$origin"; then
+        assert_eq accept "$expected" "$label"
+    else
+        assert_eq refuse "$expected" "$label"
+    fi
+}
+origin_case 'git@github.com:maralexofficial/nginx-vhost-generator.git' \
+    accept 'github.com scp origin is this project'
+origin_case 'git@github-maralexofficial-nginx-vhost-generator:maralexofficial/nginx-vhost-generator.git' \
+    accept 'deploy-key SSH alias origin is this project'
+origin_case 'github-maralexofficial-nginx-vhost-generator:maralexofficial/nginx-vhost-generator' \
+    accept 'bare SSH alias origin is this project'
+origin_case 'ssh://git@github-maralexofficial-nginx-vhost-generator/maralexofficial/nginx-vhost-generator.git' \
+    accept 'ssh:// alias origin is this project'
+origin_case 'https://github.com/maralexofficial/nginx-vhost-generator.git' \
+    accept 'https origin is this project'
+origin_case '/srv/mirrors/nginx-vhost-generator.git' \
+    accept 'local path mirror stays operator-configured'
+origin_case 'git@github-maralexofficial-nginx-vhost-generator:somefork/nginx-vhost-generator.git' \
+    refuse 'alias origin with foreign owner is refused'
+origin_case 'git@github.com:maralexofficial/other-project.git' \
+    refuse 'origin with foreign repository is refused'
+origin_case 'git@github.com:maralexofficial/nginx-vhost-generator-extra.git' \
+    refuse 'origin with suffixed repository name is refused'
+origin_case 'https://example.com/maralexofficial/nginx-vhost-generator.git' \
+    refuse 'non-GitHub https origin is refused'
+origin_case 'https://github.com.evil.example/maralexofficial/nginx-vhost-generator.git' \
+    refuse 'lookalike github host is refused'
+
 # Explicit NVM_REPO always wins over the clone origin.
 reset_case
 export NVM_REPO='explicit-owner/nginx-vhost-generator'

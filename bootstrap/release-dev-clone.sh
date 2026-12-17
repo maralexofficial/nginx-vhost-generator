@@ -44,6 +44,23 @@ nvm_channel_pull_clone() {
     git -c safe.directory="$root" -C "$root" pull --ff-only origin "$NVM_RELEASE_REF"
 }
 
+# nvm_channel_origin_is_this_project ORIGIN_URL
+# A remote origin must resolve to exactly the selected owner/repo
+# slug. SSH host aliases (deploy keys) are accepted because the
+# slug parser reads the path, not the host: e.g.
+# git@github-maralexofficial-nginx-vhost-generator:maralexofficial/nginx-vhost-generator.git
+# A local path/file mirror is operator-configured and the tree
+# identity is verified by the required-files/VERSION checks before
+# anything installs.
+nvm_channel_origin_is_this_project() {
+    local origin_url="$1" slug
+    case "$origin_url" in
+        ''|/*|./*|../*|file://*) return 0 ;;
+    esac
+    slug="$(nvm_channel_slug_from_origin_url "$origin_url")"
+    [[ "$slug" == "$NVM_RELEASE_REPO" ]]
+}
+
 # Dev channel: pull the local clone and use its tree. No clone
 # fails closed with instructions; nothing is downloaded as archive.
 nvm_channel_fetch_dev_clone() {
@@ -62,16 +79,8 @@ nvm_channel_fetch_dev_clone() {
 (Use your SSH alias instead of github.com when the deploy key is bound to one.) Aborting, nothing installed."
     local origin_url dirty branch
     origin_url="$(git -c safe.directory="$root" -C "$root" remote get-url origin 2>/dev/null || true)"
-    # A GitHub origin must be this project; a local path/file mirror
-    # is operator-configured and the tree identity is verified by
-    # the required-files/VERSION checks before anything installs.
-    case "$origin_url" in
-        *github.com*"$NVM_RELEASE_REPO"*|*github.com*nginx-vhost-generator*) ;;
-        *github.com*)
-            nvm_channel_fail "Local clone origin does not point at $NVM_RELEASE_REPO (found: ${origin_url:-none}). Refusing to install from a foreign clone (fail-closed)." ;;
-        ''|/*|./*|../*|file://*) ;;
-        *) nvm_channel_fail "Local clone origin does not point at $NVM_RELEASE_REPO (found: ${origin_url:-none}). Refusing to install from a foreign clone (fail-closed)." ;;
-    esac
+    nvm_channel_origin_is_this_project "$origin_url" \
+        || nvm_channel_fail "Local clone origin does not point at $NVM_RELEASE_REPO (found: ${origin_url:-none}). Refusing to install from a foreign clone (fail-closed)."
     dirty="$(git -c safe.directory="$root" -C "$root" status --porcelain 2>/dev/null || true)"
     [[ -z "$dirty" ]] \
         || nvm_channel_fail "Local clone $root has uncommitted changes; the dev channel installs exactly the committed state. Commit or stash them first (fail-closed)."

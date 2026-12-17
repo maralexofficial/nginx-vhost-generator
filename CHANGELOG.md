@@ -108,6 +108,10 @@ to the latest stable GitHub Release and fail closed without one.
 
 ### Fixed
 
+- Dev-channel clone origin check accepts SSH host aliases (deploy
+  keys): the origin must resolve to exactly the selected owner/repo
+  slug, so `git@<alias>:owner/nginx-vhost-generator.git` works while
+  foreign owners, repositories and lookalike hosts stay refused.
 - Deep-audit phase 4: update backups use unique private directories
   (0700, tarball 0600), are pruned to the newest five, and rollback
   also restores the config .env, logrotate rule and config-dir mode;

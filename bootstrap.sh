@@ -58,7 +58,7 @@ esac
 # update its hash here.
 NVM_RELEASE_CHANNEL_SHA256="389d37d3786c332c886d98643120ccb10ad6b99eae0eea6ca9d10db403cfb804"
 NVM_RELEASE_FETCH_SHA256="9c8fc5659fcfc26f2bda24f100e95cf813648ec08b8a895f13a602ba349a4e9e"
-NVM_RELEASE_DEV_CLONE_SHA256="6aabbea2009320b773c733b4aaa869750224f440d02d2f2fb982feccff3c0ed6"
+NVM_RELEASE_DEV_CLONE_SHA256="a6c4b3b4f712c86c83a9cbbba7699a12016f2ca31f7308be2a7bba4f69a180f8"
 nvm_script="${BASH_SOURCE[0]:-}"
 nvm_dir=""
 [[ -n "$nvm_script" && -f "$nvm_script" ]] \
