@@ -118,7 +118,12 @@ certbot_assert_allowed_args() {
 # only the Cloudflare token file, so the environment override is the
 # only override besides the default.
 certbot_webroot_for_domain() {
-    printf '%s' "${CERTBOT_WEBROOT:-$DEFAULT_CERTBOT_WEBROOT}"
+    local webroot="${CERTBOT_WEBROOT:-$DEFAULT_CERTBOT_WEBROOT}"
+    validate_absolute_path "$webroot" || {
+        ui_error "Invalid CERTBOT_WEBROOT: ${webroot}"
+        return 1
+    }
+    printf '%s' "$webroot"
 }
 
 # Creates the shared HTTP-01 webroot when it is the effective webroot

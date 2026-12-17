@@ -96,6 +96,8 @@ nvm_installer_resolve_source() {
         [[ -d "$NVM_BOOTSTRAP_SOURCE_ROOT" ]] \
             || fail "Bootstrap source tree does not exist: $NVM_BOOTSTRAP_SOURCE_ROOT"
         SOURCE_ROOT="$(cd -- "$NVM_BOOTSTRAP_SOURCE_ROOT" && pwd -P)"
+        [[ "$SOURCE_ROOT" != "$install_dir" ]] \
+            || fail "Bootstrap source tree must not be the installation directory."
         SOURCE_CHANNEL="${NVM_BOOTSTRAP_CHANNEL:-local}"
         # shellcheck disable=SC2034
         SOURCE_TAG="${NVM_BOOTSTRAP_TAG:-}"

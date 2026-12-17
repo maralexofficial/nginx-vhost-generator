@@ -57,7 +57,7 @@ esac
 # (fail-closed). Whenever a bootstrap/release-*.sh file changes,
 # update its hash here.
 NVM_RELEASE_CHANNEL_SHA256="389d37d3786c332c886d98643120ccb10ad6b99eae0eea6ca9d10db403cfb804"
-NVM_RELEASE_FETCH_SHA256="ef5d22d20d024509de86001d100c205faaaea3928f7f57d579a564192c1cd625"
+NVM_RELEASE_FETCH_SHA256="9c8fc5659fcfc26f2bda24f100e95cf813648ec08b8a895f13a602ba349a4e9e"
 NVM_RELEASE_DEV_CLONE_SHA256="e25ec4943625bd671223a0b4d523bb093a8a77e32e63c628ee342f8cca02de25"
 nvm_script="${BASH_SOURCE[0]:-}"
 nvm_dir=""
@@ -91,7 +91,7 @@ else
             release-fetch) nvm_expected="$NVM_RELEASE_FETCH_SHA256" ;;
             release-dev-clone) nvm_expected="$NVM_RELEASE_DEV_CLONE_SHA256" ;;
         esac
-        curl --fail --silent --show-error --location \
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 60 --max-filesize 1048576 \
             "https://raw.githubusercontent.com/${nvm_repo}/${NVM_BOOTSTRAP_REF:-main}/bootstrap/${nvm_module}.sh" \
             -o "$nvm_tmp/${nvm_module}.sh" \
             && [[ "$(sha256sum "$nvm_tmp/${nvm_module}.sh" 2>/dev/null | awk '{print $1}')" == "$nvm_expected" ]] \

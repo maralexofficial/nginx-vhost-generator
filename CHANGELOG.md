@@ -66,6 +66,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Deep-audit phase 4: update backups use unique private directories
+  (0700, tarball 0600), are pruned to the newest five, and rollback
+  also restores the config .env, logrotate rule and config-dir mode;
+  environment path/owner overrides and CERTBOT_WEBROOT are validated
+  before use, and a bootstrap source equal to the install dir is
+  refused; all downloads are HTTPS-only with connect/total timeouts
+  and size limits.
 - Deep-audit phase 3: installer copy and release build use an
   explicit runtime allowlist including file kinds (stray checkout
   files never ship or install); install/migrate refuse non-empty

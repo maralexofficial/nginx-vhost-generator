@@ -68,10 +68,10 @@ nvm_channel_download_archive() {
         api_url="https://api.github.com/repos/$NVM_RELEASE_REPO/releases/latest"
     fi
 
-    curl --fail --silent --show-error --location \
+    curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 \
         -H "Accept: application/vnd.github+json" \
         -H "User-Agent: nginx-vhost-generator-installer" \
-        "$api_url" -o "$api_json" \
+        --max-filesize 5242880 "$api_url" -o "$api_json" \
         || nvm_channel_fail "Could not resolve a stable Nginx VHost Manager release from GitHub. Refusing to fall back to main (fail-closed); check connectivity, or use --channel dev explicitly for a development build."
 
     if grep -Eq '"draft"[[:space:]]*:[[:space:]]*true' "$api_json"; then
@@ -97,11 +97,11 @@ nvm_channel_download_archive() {
         || nvm_channel_fail "Stable release $tag does not provide SHA256SUMS. Refusing to fall back to main (fail-closed)."
 
     nvm_channel_info "Downloading Nginx VHost Manager $tag from GitHub (stable channel)..."
-    curl --fail --silent --show-error --location \
-        "$repository/releases/download/$tag/$asset" -o "$archive" \
+    curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 \
+        --max-filesize 67108864 "$repository/releases/download/$tag/$asset" -o "$archive" \
         || nvm_channel_fail "Could not download the stable release asset $asset. Refusing to fall back to main (fail-closed)."
-    curl --fail --silent --show-error --location \
-        "$repository/releases/download/$tag/SHA256SUMS" -o "$staging/SHA256SUMS" \
+    curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 \
+        --max-filesize 1048576 "$repository/releases/download/$tag/SHA256SUMS" -o "$staging/SHA256SUMS" \
         || nvm_channel_fail "Could not download SHA256SUMS for stable release $tag. Refusing to install an unverified archive (fail-closed)."
 
     matches="$(awk -v f="$asset" '$2 == f || $2 == "*" f {print $1}' "$staging/SHA256SUMS")"

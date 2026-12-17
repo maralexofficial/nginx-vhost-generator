@@ -171,14 +171,38 @@ nvm_installer_ensure_config_dirs "$CONFIG_DIR"
 
 # Back up the previous installation first (tarball without backup/
 # itself, plus the small files for quick reference).
-BACKUP_DIR="$INSTALL_DIR/backup/$(date +%Y%m%d-%H%M%S)"
-mkdir -p -- "$BACKUP_DIR" || fail "Unable to create backup directory: $BACKUP_DIR"
+mkdir -p -- "$INSTALL_DIR/backup" || fail "Unable to create backup directory: $INSTALL_DIR/backup"
+chmod 0700 "$INSTALL_DIR/backup" 2>/dev/null || true
+# Unique directory (second-resolution timestamps collide on rapid
+# retries) with private permissions: the tarball can contain .env
+# copies and edited stubs.
+BACKUP_DIR="$(mktemp -d "$INSTALL_DIR/backup/$(date +%Y%m%d-%H%M%S)-XXXXXX")" \
+    || fail "Unable to create backup directory under $INSTALL_DIR/backup"
+chmod 0700 "$BACKUP_DIR"
 tar -C "$INSTALL_DIR" --exclude=backup -cf - . | gzip > "$BACKUP_DIR/install.tar.gz" || fail "Unable to back up the previous installation."
+chmod 0600 "$BACKUP_DIR/install.tar.gz"
 cp -p -- "$INSTALL_DIR/VERSION" "$BACKUP_DIR/VERSION" 2>/dev/null || true
 cp -p -- "$marker" "$BACKUP_DIR/.nvm-install" 2>/dev/null || true
-if [[ -f "$CONFIG_DIR/.env" ]]; then
+if [[ -f "$CONFIG_DIR/.env" && ! -L "$CONFIG_DIR/.env" ]]; then
     cp -p -- "$CONFIG_DIR/.env" "$BACKUP_DIR/.env" 2>/dev/null || true
+    chmod 0600 "$BACKUP_DIR/.env" 2>/dev/null || true
 fi
+# The logrotate rule and config-dir state are part of the update
+# surface, so rollback must be able to restore them too.
+LOGROTATE_RULE_FILE="${LOGROTATE_CONFIG:-/etc/logrotate.d/nginx-vhosts}"
+if [[ -f "$LOGROTATE_RULE_FILE" && ! -L "$LOGROTATE_RULE_FILE" ]]; then
+    cp -p -- "$LOGROTATE_RULE_FILE" "$BACKUP_DIR/logrotate-rule" 2>/dev/null || true
+fi
+printf '%s\n' "$(stat -c '%a' "$CONFIG_DIR" 2>/dev/null || printf '700')" > "$BACKUP_DIR/config-dir-mode"
+# Keep the newest 5 update backups; older ones are pruned so backups
+# do not grow without bound. Only our timestamped dirs are touched.
+find "$INSTALL_DIR/backup" -mindepth 1 -maxdepth 1 -type d \
+    -name '20[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*' \
+    -printf '%T@ %p\n' 2>/dev/null | sort -rn | tail -n +6 \
+    | cut -d' ' -f2- | while IFS= read -r old_backup; do
+        [[ -n "$old_backup" && "$old_backup" == "$INSTALL_DIR/backup/"* ]] \
+            && rm -rf -- "$old_backup"
+    done
 info "Backup: $BACKUP_DIR"
 
 # Save the old stubs and the old stub manifest before wiping, so
@@ -238,9 +262,21 @@ nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"
 rollback_update() {
     warn "Restoring the previous installation from ${BACKUP_DIR}..."
     find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name backup -exec rm -rf -- {} +
-    tar -xzf "${BACKUP_DIR}/install.tar.gz" -C "$INSTALL_DIR" || fail "Rollback failed: restore ${BACKUP_DIR} manually."
+    tar --no-same-owner -xzf "${BACKUP_DIR}/install.tar.gz" -C "$INSTALL_DIR" || fail "Rollback failed: restore ${BACKUP_DIR} manually."
     ln -sf -- "$INSTALL_DIR/bin/nginx-vhost-generator" "$TARGET"
     ln -sf -- "$INSTALL_DIR/uninstall.sh" "$UNINSTALL_TARGET"
+    # Restore the parts outside the program tree that the update may
+    # have changed: config .env, logrotate rule, config-dir mode.
+    if [[ -f "${BACKUP_DIR}/.env" ]]; then
+        install -o root -g root -m 0600 "${BACKUP_DIR}/.env" "$CONFIG_DIR/.env" 2>/dev/null \
+            || cp -p -- "${BACKUP_DIR}/.env" "$CONFIG_DIR/.env" || true
+    fi
+    if [[ -f "${BACKUP_DIR}/logrotate-rule" && -n "${LOGROTATE_RULE_FILE:-}" ]]; then
+        cp -p -- "${BACKUP_DIR}/logrotate-rule" "$LOGROTATE_RULE_FILE" || true
+    fi
+    if [[ -f "${BACKUP_DIR}/config-dir-mode" ]]; then
+        chmod "$(cat -- "${BACKUP_DIR}/config-dir-mode")" "$CONFIG_DIR" 2>/dev/null || true
+    fi
 }
 if ! nginx -t >/dev/null 2>&1; then
     rollback_update
