@@ -95,10 +95,15 @@ logrotate_set_compress() {
 # default cannot silently re-enable it.
 logrotate_rule_content() {
     local compress
+    [[ "$DEFAULT_WEB_OWNER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ \
+        && "$DEFAULT_WEB_GROUP" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || {
+        ui_error "Invalid web owner/group for logrotate rule."
+        return 1
+    }
     compress="$(logrotate_compress_setting)" || return 1
     printf '%s\n' \
         "$LOGROTATE_MANAGED_HEADER" \
-        "${DEFAULT_WEB_ROOT}/*/logs/*.log {" \
+        "${DEFAULT_WEB_ROOT}/*/logs/*.log ${DEFAULT_WEB_ROOT}/*/subdomains/*/logs/*.log {" \
         '    daily' \
         '    rotate 14' \
         '    missingok' \
@@ -110,7 +115,7 @@ logrotate_rule_content() {
     fi
     printf '%s\n' \
         '    sharedscripts' \
-        '    create 0640 www-data adm' \
+        "    create 0640 ${DEFAULT_WEB_OWNER} ${DEFAULT_WEB_GROUP}" \
         '    postrotate' \
         '        invoke-rc.d nginx rotate' \
         '    endscript' \
@@ -141,7 +146,14 @@ logrotate_write_rule() {
             return 1
         fi
         [[ "$(<"$rule_file")" == "$expected" ]] && return 0
-        backup="${rule_file}.bak-$(date +%Y%m%d-%H%M%S)"
+        # Backups must NOT live in logrotate.d: logrotate parses
+        # every non-taboo file there and a .bak-<timestamp> copy
+        # makes the whole rotation fail with duplicate log entries.
+        mkdir -p -- "$DEFAULT_BACKUP_ROOT" || {
+            ui_error "Unable to create backup directory: ${DEFAULT_BACKUP_ROOT}"
+            return 1
+        }
+        backup="${DEFAULT_BACKUP_ROOT}/logrotate-rule-$(date +%Y%m%d-%H%M%S)-$$"
         cp -p -- "$rule_file" "$backup" || {
             ui_error "Unable to back up the logrotate rule: ${rule_file}"
             return 1

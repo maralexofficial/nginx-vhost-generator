@@ -82,7 +82,7 @@ nvm_channel_fetch_source() {
     local staging="$1" archive="$1/nginx-vhost-generator.tar.gz"
     mkdir -p -- "$staging/source"
     nvm_channel_download_archive "$archive" "$staging"
-    tar -xzf "$archive" --strip-components=1 -C "$staging/source" \
+    tar --no-same-owner --no-same-permissions -xzf "$archive" --strip-components=1 -C "$staging/source" \
         || nvm_channel_fail "Could not extract the downloaded repository archive."
     nvm_channel_verify_source_version "$staging/source"
     NVM_RELEASE_SOURCE_ROOT="$staging/source"

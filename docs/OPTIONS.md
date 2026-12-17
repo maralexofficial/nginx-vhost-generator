@@ -114,7 +114,7 @@ sudo nginx-vhost-generator --adopt old.example.com myapp --yes
 The managed rule `/etc/logrotate.d/nginx-vhosts` rotates
 `<web root>/*/logs/*.log` daily, keeps 14 rotations and always renders
 `missingok`, `notifempty`, `sharedscripts`,
-`create 0640 www-data adm` and a `postrotate` nginx rotate.
+`create 0640 <web owner> <web group>` and a `postrotate` nginx rotate.
 
 `--logrotate-compress on|off` is a global setting (not per VHost),
 default **on**: the rule renders `compress` + `delaycompress` (the

@@ -27,7 +27,7 @@ vhost_create example.test static
     printf '%s\n' 'Creating a VHost should create the logrotate rule.' >&2
     exit 1
 }
-grep -Fq "$TEST_ROOT/www/*/logs/*.log {" "$LOGROTATE_CONFIG" || {
+grep -Fq "$TEST_ROOT/www/*/logs/*.log $TEST_ROOT/www/*/subdomains/*/logs/*.log {" "$LOGROTATE_CONFIG" || {
     printf '%s\n' 'Logrotate rule should cover the test web root.' >&2
     exit 1
 }
@@ -125,7 +125,7 @@ if logrotate_ensure_rule >/dev/null 2>&1; then
     printf '%s\n' '--ensure-logrotate must fail while logrotate is missing.' >&2
     exit 1
 fi
-grep -Fq "$TEST_ROOT/www/*/logs/*.log {" "$LOGROTATE_CONFIG" || {
+grep -Fq "$TEST_ROOT/www/*/logs/*.log $TEST_ROOT/www/*/subdomains/*/logs/*.log {" "$LOGROTATE_CONFIG" || {
     printf '%s\n' 'The logrotate rule must stay correct after a failed ensure.' >&2
     exit 1
 }

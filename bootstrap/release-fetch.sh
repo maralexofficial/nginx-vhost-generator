@@ -30,8 +30,29 @@ nvm_channel_validate_archive() {
                 nvm_channel_fail "Unsafe entry in stable release archive: $entry (fail-closed)." ;;
         esac
     done <<< "$listing"
-    if tar -tvzf "$archive" 2>/dev/null | grep -Eq '^[lh]'; then
-        nvm_channel_fail "Stable release archive contains link entries (fail-closed)."
+    local verbose count total
+    verbose="$(tar -tvzf "$archive" 2>/dev/null)" \
+        || nvm_channel_fail "Downloaded stable release archive is not a readable tar.gz (fail-closed)."
+    # Only regular files and directories; no links, FIFOs, devices,
+    # sockets, and no setuid/setgid/sticky permission bits. Extraction
+    # runs as root, so special entries must never reach the disk.
+    if printf '%s\n' "$verbose" | grep -Eq '^[^d-]'; then
+        nvm_channel_fail "Stable release archive contains non-file entries (fail-closed)."
+        return 1
+    fi
+    if printf '%s\n' "$verbose" | awk '{print $1}' | grep -Eq '[sStT]'; then
+        nvm_channel_fail "Stable release archive contains setuid/setgid/sticky entries (fail-closed)."
+        return 1
+    fi
+    count="$(printf '%s\n' "$verbose" | grep -c .)"
+    if [[ "$count" -gt 5000 ]]; then
+        nvm_channel_fail "Stable release archive has too many entries (fail-closed)."
+        return 1
+    fi
+    total="$(printf '%s\n' "$verbose" | awk '{s += $3} END {print s + 0}')"
+    if [[ "$total" -gt 268435456 ]]; then
+        nvm_channel_fail "Stable release archive is too large unpacked (fail-closed)."
+        return 1
     fi
 }
 

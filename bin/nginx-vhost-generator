@@ -6,6 +6,13 @@ APP_ROOT="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && 
 source "${APP_ROOT}/src/core/bootstrap.sh"
 
 main() {
+    # Serialize every mutating command before any reads/writes.
+    case "${1:-}" in
+        --wizard|--create|--enable|--disable|--ensure-logrotate|\
+        --logrotate-compress|--request-certificate|--enable-ssl|\
+        --check-renewal|--adopt|--regenerate|--delete)
+            acquire_global_lock || return 1 ;;
+    esac
     app_init "$([[ $# -eq 0 ]] && printf true || printf false)"
     case "${1:-}" in
         --help|-h) app_print_help ;;

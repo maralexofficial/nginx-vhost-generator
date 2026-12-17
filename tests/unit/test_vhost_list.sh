@@ -8,6 +8,7 @@ mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/certs/example.test"
 # Exported before sourcing so the path constants pick them up.
 export NGINX_SITES_AVAILABLE="$TEST_ROOT/nginx/available"
 export NGINX_SITES_ENABLED="$TEST_ROOT/nginx/enabled"
+export BACKUP_ROOT="$TEST_ROOT/backups"
 export LOGROTATE_CONFIG="$TEST_ROOT/logrotate.d/nginx-vhosts"
 export NVM_LOGROTATE_SETTINGS="$TEST_ROOT/etc/nginx-vhost-generator/logrotate.conf"
 export WEB_ROOT_BASE="$TEST_ROOT/www"

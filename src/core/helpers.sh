@@ -196,3 +196,36 @@ refuse_symlink_components() {
 validate_absolute_path() {
     [[ "$1" =~ ^/[A-Za-z0-9._/-]*$ && "$1" != *'..'* && "$1" != *'//'* && "$1" != */. ]]
 }
+
+# Global operation lock: mutating commands serialize on one flock so
+# create/adopt/regenerate/delete/enable-ssl/logrotate can never race
+# each other (previously only --enable-ssl locked, after its reads).
+# The fd stays open for the process lifetime; the kernel releases it
+# on exit, including crashes. NVM_LOCK_FILE overrides for tests.
+NVM_LOCK_HELD=false
+acquire_global_lock() {
+    [[ "$NVM_LOCK_HELD" == true ]] && return 0
+    local lock_file="${NVM_LOCK_FILE:-/run/lock/nginx-vhost-generator.lock}"
+    validate_absolute_path "$lock_file" || {
+        ui_error "Invalid lock file path: ${lock_file}"
+        return 1
+    }
+    require_command flock || return 1
+    mkdir -p -- "$(dirname -- "$lock_file")" 2>/dev/null || true
+    # Refuse a symlinked lock path: flock would lock the target file.
+    [[ ! -L "$lock_file" ]] || {
+        ui_error "Refusing symlinked lock file: ${lock_file}"
+        return 1
+    }
+    exec 8>>"$lock_file" || {
+        ui_error "Unable to open lock file: ${lock_file}"
+        return 1
+    }
+    local lock_timeout="${NVM_LOCK_TIMEOUT:-30}"
+    [[ "$lock_timeout" =~ ^[0-9]+$ ]] || lock_timeout=30
+    if ! flock -w "$lock_timeout" 8; then
+        ui_error "Another nginx-vhost-generator operation is running; try again later."
+        return 1
+    fi
+    NVM_LOCK_HELD=true
+}

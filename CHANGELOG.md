@@ -66,6 +66,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Deep-audit phase 2: mutating commands serialize on a global flock
+  before any reads; the logrotate rule covers nested subdomain logs,
+  uses the configured web owner/group, and rule backups live in the
+  backup root instead of logrotate.d (where logrotate parsed them);
+  stable archives are rejected for non-file entries (links, FIFOs,
+  devices), setuid/setgid/sticky bits, entry count and unpacked size,
+  and extraction ignores archive owner/permissions.
 - Deep-audit phase 1: symlink components below the web root are
   refused by adopt/delete/backup/site-structure (no root chmod/chown
   or rm through symlinks); the Certbot guard is now an exact argument

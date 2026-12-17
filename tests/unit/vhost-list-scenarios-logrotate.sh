@@ -5,13 +5,13 @@
 
 rule="$(logrotate_rule_content)" || fail "logrotate_rule_content should print the rule"
 printf '%s\n' "$rule" | grep -q '^# Managed by nginx-vhost-generator' || fail "logrotate rule should carry the managed header"
-printf '%s\n' "$rule" | grep -Fq "$TEST_ROOT/www/*/logs/*.log {" || fail "logrotate rule should cover the per-VHost logs"
+printf '%s\n' "$rule" | grep -Fq "$TEST_ROOT/www/*/logs/*.log $TEST_ROOT/www/*/subdomains/*/logs/*.log {" || fail "logrotate rule should cover the per-VHost logs"
 printf '%s\n' "$rule" | grep -q '^    daily$' || fail "logrotate rule should rotate daily"
 printf '%s\n' "$rule" | grep -q '^    rotate 14$' || fail "logrotate rule should keep 14 rotations"
 for directive in missingok notifempty compress delaycompress sharedscripts; do
     printf '%s\n' "$rule" | grep -q "^    ${directive}$" || fail "logrotate rule should render ${directive} by default"
 done
-printf '%s\n' "$rule" | grep -q '^    create 0640 www-data adm$' || fail "logrotate rule should create logs as 0640 www-data adm"
+printf '%s\n' "$rule" | grep -q '^    create 0640 www-data www-data$' || fail "logrotate rule should create logs as 0640 www-data adm"
 printf '%s\n' "$rule" | grep -q '^    postrotate$' || fail "logrotate rule should have a postrotate block"
 printf '%s\n' "$rule" | grep -q '^        invoke-rc.d nginx rotate$' || fail "logrotate rule should rotate nginx after rotation"
 printf '%s\n' "$rule" | grep -q '^    endscript$' || fail "logrotate rule should close the postrotate block"
@@ -28,7 +28,7 @@ logrotate_write_rule || fail "logrotate_write_rule should succeed when the rule 
 printf '%s\n' '# Managed by nginx-vhost-generator. Do not edit manually; run --ensure-logrotate to regenerate.' 'old content' > "$LOGROTATE_CONFIG"
 logrotate_write_rule || fail "logrotate_write_rule should update a changed managed rule"
 [[ "$(<"$LOGROTATE_CONFIG")" == "$rule" ]] || fail "logrotate rule file should be updated to the generated rule"
-backup_count="$(find "$(dirname -- "$LOGROTATE_CONFIG")" -maxdepth 1 -name "$(basename -- "$LOGROTATE_CONFIG").bak-*" | wc -l)"
+backup_count="$(find "$BACKUP_ROOT" -maxdepth 1 -name "logrotate-rule-*" | wc -l)"; [[ -z "$(find "$(dirname -- "$LOGROTATE_CONFIG")" -maxdepth 1 -name "*.bak-*")" ]] || fail "logrotate backup must not live in logrotate.d"
 [[ "$backup_count" -eq 1 ]] || fail "updating a changed managed rule should keep one backup"
 
 printf '%s\n' '/some/other/path/*.log {' '    daily' '}' > "$LOGROTATE_CONFIG"
