@@ -53,8 +53,12 @@
 | `src/core/bootstrap.sh` | Sourcing order, help text, interactive dashboard |
 | `src/core/config.sh` | Constants (`APP_NAME`, `APP_VERSION`, default paths) |
 | `src/core/helpers.sh` | Generic helpers: command checks, root check, domain validation, `nginx -t`/reload, config-directive reading |
-| `src/core/stubs.sh` | Stub engine: placeholder substitution (`stub_render`), stub path resolution, VHost type marker reading |
-| `src/core/custom-stubs.sh` | Custom stub types: discovery in `/etc/nginx-vhost-generator/stubs/`, metadata header parsing, name/collision/symlink/placeholder validation at load, type resolution (`vhost_stub_resolve`: builtin or custom, based-on + extra), `--list-stubs` |
+| `src/core/stubs.sh` | Stub engine: placeholder substitution (`stub_render`), stub path resolution |
+| `src/core/stubs-options.sh` | Generic option fragments/validators: forwarded-for, local paths, allow rules, body size, proxy timeout, option markers |
+| `src/core/stubs-parse.sh` | Generic option state: defaults, shared flag parsing, applying proxy options, marker read-back, VHost type marker reading |
+| `src/core/custom-stubs.sh` | Custom stub types: builtin registry, metadata header parsing/checks |
+| `src/core/custom-stubs-validate.sh` | Custom stub validation at load: placeholder allowlist, file/symlink checks, loading a validated definition |
+| `src/core/custom-stubs-discover.sh` | Custom stub discovery in `/etc/nginx-vhost-generator/stubs/`, type resolution (`vhost_stub_resolve`: builtin or custom, based-on + extra), `--list-stubs` |
 | `src/core/ui.sh` | Terminal output (colours, status, info/warning/error), `ui_confirm` |
 | `src/modules/vhost-create.sh` | `--create`: directories, rendering, atomic write, validation |
 | `src/modules/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser, `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
@@ -97,7 +101,7 @@
 - **Bootstrap (`src/core/bootstrap.sh`):**
   - Responsibility: Source all core and module files in dependency order; help text; interactive dashboard (create, enable, disable, list, show, request certificate, enable HTTPS, adopt, regenerate, delete, ensure log rotation, check certificate renewal).
   - Dependencies: core modules, then feature modules.
-- **Stub engine (`src/core/stubs.sh`, `src/core/custom-stubs.sh`):**
+- **Stub engine (`src/core/stubs.sh`, `src/core/stubs-options.sh`, `src/core/stubs-parse.sh`, `src/core/custom-stubs.sh`, `src/core/custom-stubs-validate.sh`, `src/core/custom-stubs-discover.sh`):**
   - Responsibility: Render a stub file by substituting `@@PLACEHOLDER@@` values; fail loudly if any placeholder remains after rendering; resolve stub paths per type; read the `# NVM type:` marker from a generated config. Custom stub types are discovered in the configuration directory (`/etc/nginx-vhost-generator/stubs/`, `NVM_STUBS_DIR`/`NVM_CONFIG_DIR` override), validated at load (name `^[a-z][a-z0-9-]*$`, no builtin collision, no symlinks/traversal, metadata header `# NVM stub/description/extra/based-on`, placeholder allowlist per stub kind) and resolved to their based-on builtin for every generic behaviour; `--list-stubs` reports builtin + custom types and invalid custom stubs with their error.
   - Inputs / outputs: stub file + `NAME=value` pairs; rendered config on stdout.
   - Dependencies: `src/core/helpers.sh` (error output).

@@ -18,6 +18,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Split phase 1 (guard warn 250 / fail 400), behavior preserved:
+  `vhost-wizard.sh` into prompt primitives
+  (`vhost-wizard-prompts.sh`), shared create orchestration/one-liner
+  and the interactive flow (`vhost-wizard-create.sh`);
+  `custom-stubs.sh` into metadata, validation
+  (`custom-stubs-validate.sh`) and discovery/resolution
+  (`custom-stubs-discover.sh`); `stubs.sh` into render/paths, option
+  fragments/validators (`stubs-options.sh`) and option parsing/state
+  (`stubs-parse.sh`). All nine files are below the warn threshold.
+
 - Guard thresholds lowered to warn 250 / fail 400 lines. The three
   files above the new fail threshold were split by responsibility
   with behavior preserved: `vhost-adopt.sh` into orchestration plus

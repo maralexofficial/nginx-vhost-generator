@@ -33,7 +33,11 @@ nvm_installer_require_source_files() {
         src/core/helpers.sh \
         src/core/ui.sh \
         src/core/stubs.sh \
+        src/core/stubs-options.sh \
+        src/core/stubs-parse.sh \
         src/core/custom-stubs.sh \
+        src/core/custom-stubs-validate.sh \
+        src/core/custom-stubs-discover.sh \
         src/modules/dependencies.sh \
         src/modules/logrotate.sh; do
         [[ -f "$source_root/$required" ]] \

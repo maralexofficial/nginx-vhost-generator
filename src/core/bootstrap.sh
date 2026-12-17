@@ -10,8 +10,16 @@ source "${CORE_DIR}/helpers.sh"
 source "${CORE_DIR}/ui.sh"
 # shellcheck source=stubs.sh
 source "${CORE_DIR}/stubs.sh"
+# shellcheck source=stubs-options.sh
+source "${CORE_DIR}/stubs-options.sh"
+# shellcheck source=stubs-parse.sh
+source "${CORE_DIR}/stubs-parse.sh"
 # shellcheck source=custom-stubs.sh
 source "${CORE_DIR}/custom-stubs.sh"
+# shellcheck source=custom-stubs-validate.sh
+source "${CORE_DIR}/custom-stubs-validate.sh"
+# shellcheck source=custom-stubs-discover.sh
+source "${CORE_DIR}/custom-stubs-discover.sh"
 # shellcheck source=../modules/certbot.sh
 source "${APP_ROOT}/src/modules/certbot.sh"
 # shellcheck source=../modules/certbot-issue.sh
@@ -23,8 +31,12 @@ source "${APP_ROOT}/src/modules/vhost-ssl.sh"
 # shellcheck source=../modules/vhost-create.sh
 source "${APP_ROOT}/src/modules/vhost-server-options.sh"
 source "${APP_ROOT}/src/modules/vhost-create.sh"
+# shellcheck source=../modules/vhost-wizard-prompts.sh
+source "${APP_ROOT}/src/modules/vhost-wizard-prompts.sh"
 # shellcheck source=../modules/vhost-wizard.sh
 source "${APP_ROOT}/src/modules/vhost-wizard.sh"
+# shellcheck source=../modules/vhost-wizard-create.sh
+source "${APP_ROOT}/src/modules/vhost-wizard-create.sh"
 # shellcheck source=../modules/vhost-enable.sh
 source "${APP_ROOT}/src/modules/vhost-enable.sh"
 # shellcheck source=../modules/vhost-disable.sh
