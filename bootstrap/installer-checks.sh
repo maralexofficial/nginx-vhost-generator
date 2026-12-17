@@ -123,3 +123,17 @@ nvm_installer_load_validated_source() {
         fail "Downloaded source version $NVM_INSTALLER_SOURCE_VERSION does not match the resolved version $NVM_BOOTSTRAP_VERSION (fail-closed)."
     fi
 }
+
+# Refuses a non-empty installation directory without our ownership
+# marker: install/migrate must never take over a foreign directory.
+nvm_installer_refuse_foreign_install_dir() {
+    local install_dir="$1"
+    [[ -d "$install_dir" ]] || return 0
+    if [[ -f "$install_dir/.nvm-install" && ! -L "$install_dir/.nvm-install" \
+        && "$(head -n 1 "$install_dir/.nvm-install")" == "nginx-vhost-generator:system:v1" ]]; then
+        return 0
+    fi
+    if [[ -n "$(find "$install_dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+        fail "Installation directory exists and is not managed by this tool (no ownership marker): $install_dir. Refusing to take it over; move it away first."
+    fi
+}

@@ -7,3 +7,6 @@
 !.env.example
 # Inspection report of the rework (working copy only, never commit).
 REPORT.md
+dist/
+__pycache__/
+*.pyc

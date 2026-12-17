@@ -60,12 +60,28 @@ nvm_channel_fetch_dev_clone() {
   cd ${NVM_RELEASE_REPO##*/}
   sudo bash bootstrap.sh install --channel dev
 (Use your SSH alias instead of github.com when the deploy key is bound to one.) Aborting, nothing installed."
+    local origin_url dirty branch
+    origin_url="$(git -c safe.directory="$root" -C "$root" remote get-url origin 2>/dev/null || true)"
+    case "$origin_url" in
+        *"$NVM_RELEASE_REPO"|*"$NVM_RELEASE_REPO".git) ;;
+        *) nvm_channel_fail "Local clone origin does not point at $NVM_RELEASE_REPO (found: ${origin_url:-none}). Refusing to install from a foreign clone (fail-closed)." ;;
+    esac
+    dirty="$(git -c safe.directory="$root" -C "$root" status --porcelain 2>/dev/null || true)"
+    [[ -z "$dirty" ]] \
+        || nvm_channel_fail "Local clone $root has uncommitted changes; the dev channel installs exactly the committed state. Commit or stash them first (fail-closed)."
+    branch="$(git -c safe.directory="$root" -C "$root" symbolic-ref --short -q HEAD || true)"
+    [[ "$branch" == "$NVM_RELEASE_REF" ]] \
+        || nvm_channel_fail "Local clone $root is on branch '${branch:-detached}', not '$NVM_RELEASE_REF'. Check out $NVM_RELEASE_REF first (fail-closed)."
     nvm_channel_info "Updating local clone $root through its origin (dev channel)..."
     nvm_channel_pull_clone "$root" \
         || nvm_channel_fail "git pull in $root failed (deploy key, network or local changes). Aborting, nothing installed."
     NVM_RELEASE_RESOLVED_COMMIT="$(git -c safe.directory="$root" -C "$root" rev-parse HEAD 2>/dev/null || true)"
     [[ "$NVM_RELEASE_RESOLVED_COMMIT" =~ ^[0-9a-f]{40}$ ]] \
         || nvm_channel_fail "Could not resolve the clone commit in $root (fail-closed)."
+    local fetched
+    fetched="$(git -c safe.directory="$root" -C "$root" rev-parse FETCH_HEAD 2>/dev/null || true)"
+    [[ "$fetched" == "$NVM_RELEASE_RESOLVED_COMMIT" ]] \
+        || nvm_channel_fail "Clone HEAD does not match the pulled $NVM_RELEASE_REF state (fail-closed)."
     nvm_channel_verify_source_version "$root"
     NVM_RELEASE_SOURCE_ROOT="$root"
 }

@@ -43,7 +43,15 @@ set -Eeuo pipefail
 # touched — existing VHosts are taken over later with --adopt, one at
 # a time, with backup and diff. No secret is written to any log.
 #
-# Usage: migrate.sh [SOURCE_DIR]  (default: the current directory)
+# Usage: bash migrate.sh [SOURCE_DIR]  (default: the current directory)
+
+# Local-tree-only like install.sh/update.sh: piped alone there is no
+# checkout to migrate from, so refuse instead of guessing.
+nvm_script="${BASH_SOURCE[0]:-}"
+if [[ -z "$nvm_script" || ! -f "$nvm_script" ]]; then
+    printf '[FAIL] migrate.sh is local-tree-only and must not be piped alone. Run it from a checkout: bash migrate.sh [SOURCE_DIR]\n' >&2
+    exit 1
+fi
 
 INSTALL_DIR="${NVM_INSTALL_DIR:-/opt/nginx-vhost-generator}"
 BIN_DIR="${NVM_BIN_DIR:-/usr/local/bin}"
@@ -54,7 +62,7 @@ TEST_INSTALL="${NVM_TEST_INSTALL:-false}"
 fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    printf 'Usage: migrate.sh [SOURCE_DIR]\n'
+    printf 'Usage: bash migrate.sh [SOURCE_DIR]\n'
     printf '  SOURCE_DIR        Checked-out repository to migrate (default: the current directory).\n'
     printf 'Migration is local-only and downloads nothing; use update.sh afterwards\n'
     printf 'to move to the latest stable release.\n'
@@ -83,6 +91,7 @@ if [[ -f "$INSTALL_DIR/.nvm-install" && ! -L "$INSTALL_DIR/.nvm-install" && "$(h
     fail "Nginx VHost Manager is already installed at $INSTALL_DIR. Use update.sh to update it instead of migrating."
 fi
 if [[ -e "$INSTALL_DIR" && ! -d "$INSTALL_DIR" ]]; then fail "Installation path exists but is not a directory: $INSTALL_DIR"; fi
+nvm_installer_refuse_foreign_install_dir "$INSTALL_DIR"
 
 # nginx and logrotate are hard requirements, so the gates run here — after source validation and the
 # already-installed refusal, before the first move or copy. A
@@ -106,11 +115,18 @@ nvm_installer_write_marker "$INSTALL_DIR" "migrate" "local" "$SOURCE_VERSION" ""
 nvm_installer_write_stub_manifest "$INSTALL_DIR"
 nvm_installer_install_links "$INSTALL_DIR" "$BIN_DIR"
 nvm_installer_ensure_config_dirs "$CONFIG_DIR"
-if [[ ! -e "$CONFIG_DIR/.env" ]]; then
+if [[ ! -e "$CONFIG_DIR/.env" && -f "$SOURCE_ROOT/.env" && ! -L "$SOURCE_ROOT/.env" ]]; then
+    # Carry the checkout .env over instead of silently losing it.
+    install -o root -g root -m 0600 "$SOURCE_ROOT/.env" "$CONFIG_DIR/.env"
+    info "Migrated the checkout .env to $CONFIG_DIR/.env (0600)."
+elif [[ ! -e "$CONFIG_DIR/.env" ]]; then
     install -o root -g root -m 0600 "$INSTALL_DIR/.env.example" "$CONFIG_DIR/.env"
     info "Created $CONFIG_DIR/.env from the template — edit it to set CLOUDFLARE_API_TOKEN for DNS-01 certificates."
 else
     info "Existing $CONFIG_DIR/.env left untouched."
+    if [[ -f "$SOURCE_ROOT/.env" ]]; then
+        warn "The checkout .env at $SOURCE_ROOT/.env was NOT copied because $CONFIG_DIR/.env already exists; merge it manually if needed."
+    fi
 fi
 
 nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"

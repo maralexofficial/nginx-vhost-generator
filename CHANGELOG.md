@@ -66,6 +66,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Deep-audit phase 3: installer copy and release build use an
+  explicit runtime allowlist including file kinds (stray checkout
+  files never ship or install); install/migrate refuse non-empty
+  foreign installation directories and foreign CLI files; migrate is
+  pipe-protected like install/update and carries a checkout .env
+  over instead of losing it; the dev channel verifies clone origin,
+  clean tree and branch before pulling. `dist/` and Python caches
+  are gitignored.
 - Deep-audit phase 2: mutating commands serialize on a global flock
   before any reads; the logrotate rule covers nested subdomain logs,
   uses the configured web owner/group, and rule backups live in the

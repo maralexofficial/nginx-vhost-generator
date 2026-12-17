@@ -108,6 +108,7 @@ if [[ -e "$marker" || -L "$marker" ]]; then
     fi
 fi
 [[ "$INSTALL_SOURCE" == "system" ]] || fail "Invalid installation source."
+nvm_installer_refuse_foreign_install_dir "$INSTALL_DIR"
 
 nvm_installer_resolve_source "${BASH_SOURCE[0]:-}" "$INSTALL_DIR" "Installing"
 nvm_installer_load_validated_source "$SOURCE_ROOT" "$SOURCE_CHANNEL"

@@ -88,15 +88,40 @@ nvm_installer_copy_source() {
     source_real="$(cd -- "$source_root" && pwd -P)"
     install_real="$(cd -- "$install_dir" && pwd -P)"
     [[ "$source_real" != "$install_real" ]] || return 0
-    tar -C "$source_root" \
-        --exclude=.git \
-        --exclude=.env \
-        --exclude=REPORT.md \
-        --exclude=tests \
-        --exclude=.nvm-install \
-        --exclude=.stub-manifest \
-        --exclude=backup \
-        -cf - . | tar -C "$install_dir" -xf -
+    # Explicit runtime allowlist (same set as scripts/build-release.sh),
+    # never a denylist copy of the whole checkout: stray files or
+    # symlinks in a checkout must not land in the installation.
+    local -a allow_files=(.env.example CHANGELOG.md LICENSE README.md
+        VERSION bootstrap.sh install.sh update.sh migrate.sh uninstall.sh)
+    local -a allow_dirs=(bin bootstrap docs src)
+    local item
+    for item in "${allow_files[@]}"; do
+        [[ -f "$source_root/$item" && ! -L "$source_root/$item" ]] \
+            || fail "Allowlisted source file is missing or a symlink: $item"
+    done
+    for item in "${allow_dirs[@]}"; do
+        [[ -d "$source_root/$item" && ! -L "$source_root/$item" ]] \
+            || fail "Allowlisted source directory is missing or a symlink: $item"
+        if find "$source_root/$item" -type l -print -quit | grep -q .; then
+            fail "Allowlisted source directory contains a symlink: $item"
+        fi
+        if find "$source_root/$item" ! -type d ! -type f -print -quit | grep -q .; then
+            fail "Allowlisted source directory contains a special file: $item"
+        fi
+    done
+    # Only known runtime file kinds inside the allowlisted dirs are
+    # copied; anything else in the checkout stays behind.
+    local -a copy_list=("${allow_files[@]}")
+    local found
+    while IFS= read -r -d '' found; do
+        case "$found" in
+            bin/nginx-vhost-generator|bootstrap/*.sh|docs/*.md|\
+            src/core/*.sh|src/modules/*.sh|src/templates/*.stub|\
+            src/templates/locations/*.stub) copy_list+=("$found") ;;
+        esac
+    done < <(cd "$source_root" && find bin bootstrap docs src -type f -print0)
+    tar -C "$source_root" -cf - "${copy_list[@]}" \
+        | tar --no-same-owner --no-same-permissions -C "$install_dir" -xf -
 }
 
 # nvm_installer_chmod_entrypoints INSTALL_DIR
@@ -170,8 +195,20 @@ nvm_installer_ensure_config_dirs() {
 # nvm_installer_install_links INSTALL_DIR BIN_DIR
 nvm_installer_install_links() {
     install -d -m 0755 "$2"
-    ln -sf -- "$1/bin/nginx-vhost-generator" "$2/nginx-vhost-generator"
-    ln -sf -- "$1/uninstall.sh" "$2/nginx-vhost-generator-uninstall"
+    local link target
+    for link in "$2/nginx-vhost-generator" "$2/nginx-vhost-generator-uninstall"; do
+        case "$link" in
+            *-uninstall) target="$1/uninstall.sh" ;;
+            *) target="$1/bin/nginx-vhost-generator" ;;
+        esac
+        if [[ -e "$link" || -L "$link" ]]; then
+            # Only replace our own link; a foreign file/link at the
+            # CLI path is never silently overwritten.
+            [[ -L "$link" && "$(readlink -- "$link")" == "$target" ]] \
+                || fail "Refusing to overwrite foreign file at CLI path: $link"
+        fi
+        ln -sf -- "$target" "$link"
+    done
 }
 
 # nvm_installer_ensure_optional INSTALL_DIR TARGET
