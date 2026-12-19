@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 
-# Adopt apply phase, split from vhost-adopt.sh by responsibility:
-# renders the candidate config from the stubs, refuses (or with
-# --force warns about) directives the stubs cannot represent, shows
-# the plan and diff, and only after confirmation backs up, replaces
-# the config, moves/creates the site directory, validates with
-# nginx -t and reloads, restoring the previous VHost on failure.
-#
-# Called only from vhost_adopt(); reads and writes that function's
-# locals through Bash dynamic scoping, exactly as the inline code
-# did before the split. Return codes are vhost_adopt's return codes.
+# Adopt apply phase: render, diff, confirm, backup, replace, rollback.
+# Nothing is replaced without backup and a valid nginx -t.
+# See docs/ARCHITECTURE.md.
 
 vhost_adopt_apply() {
     candidate="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.adopt.XXXXXX")" || return 1

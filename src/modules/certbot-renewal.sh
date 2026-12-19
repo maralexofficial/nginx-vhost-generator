@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 
-# Read-only renewal diagnosis: runs `certbot renew --dry-run
-# --no-random-sleep-on-renew` and reports success/failure per
-# certificate. It never performs a real renewal and never touches
-# any Nginx configuration. The only Certbot invocation here is
-# exactly that argument list, enforced by the shared guard
-# (certbot_assert_allowed_args) before certbot is called. The
-# --no-random-sleep-on-renew flag disables Certbot's random delay
-# of up to ~8 minutes per certificate in non-interactive renewal,
-# which otherwise makes this diagnosis look like it hangs.
+# Read-only renewal diagnosis via certbot renew --dry-run only.
+# Certbot must never edit Nginx config; guard enforces the argv.
+# See docs/certbot-integration.md.
 
 # Stored renewal configs decide what `certbot renew` does: an
 # nginx/apache authenticator or installer, or any hook, would let the

@@ -1,52 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Nginx VHost Manager installer.
-#
-# Installs the tool into the canonical layout: program files under
-# /opt/nginx-vhost-generator, CLI symlink
-# /usr/local/bin/nginx-vhost-generator, configuration in
-# /etc/nginx-vhost-generator.
-#
-# Source selection (development vs. production):
-#   default / --channel stable
-#       Latest stable GitHub Release, SHA256-verified, fail-closed
-#       when no release/asset/checksum can be verified. There is no
-#       silent fallback to main.
-#   --version vX.Y.Z
-#       Exactly that stable GitHub Release.
-#   --channel dev
-#       The mutable main branch (development only, warned about).
-#   local checkout without a selection
-#       Installs from that checkout and downloads nothing.
-#
-# What install.sh does, in order:
-#   1. Refuses when the tool is already installed (ownership marker);
-#      use update.sh for updates.
-#   2. Obtains and validates the selected source tree.
-#   3. Checks that nginx and logrotate are installed (hard requirements) — before
-#      any installation write: if one is missing, the installer
-#      asks once whether to install it from APT (explicit yes only,
-#      default No; the prompt reads from /dev/tty). Declining, or no
-#      terminal, aborts with a clear error and nothing is written,
-#      so install.sh can simply be re-run after it is installed
-#      manually. NVM_AUTO_INSTALL_DEPS=true installs them without
-#      asking.
-#   4. Copies the program files (excluding .git, .env, REPORT.md and
-#      tests/), writes the ownership marker (with channel/version)
-#      and the stub manifest.
-#   5. Creates the CLI symlink and the configuration directory;
-#      copies .env.example to /etc/nginx-vhost-generator/.env when
-#      no .env exists yet (0600, root-owned).
-#   6. Asks about the remaining (optional) missing dependencies
-#      (certbot) and installs the chosen ones from APT —
-#      only after an explicit yes (or NVM_AUTO_INSTALL_DEPS=true).
-#      Declining only warns. Then ensures the managed logrotate rule.
-#   7. Verifies the installation with `--version` and a `--list`
-#      smoke check.
-# No VHost configuration is created, changed or deleted. No package
-# is installed without the user explicitly confirming it. No secret
-# is written to any log.
+# Local-tree installer; refuses piped-alone and existing installs.
+# Channel selection lives in bootstrap.sh. See docs/USER-GUIDE.md.
 
 # Local-tree-only entrypoint: channel logic lives in bootstrap.sh.
 # Piped in alone (curl|bash) there is no local tree, so refuse and

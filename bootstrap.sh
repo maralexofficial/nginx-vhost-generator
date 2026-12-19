@@ -1,35 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Nginx VHost Manager bootstrap: the single entry point for online
-# installation. Channel logic lives exactly here (via
-# bootstrap/release-channel.sh); install.sh, update.sh and migrate.sh
-# are local-tree-only and refuse to run piped on their own.
-#
-# Usage:
-#   bash bootstrap.sh install|update|migrate [--channel stable|dev]
-#                     [--version vX.Y.Z] [mode options]
-#   curl -fsSL .../main/bootstrap.sh | sudo bash -s -- install
-#
-#   default / --channel stable
-#       Latest stable GitHub Release, SHA256-verified, fail-closed
-#       when no release/asset/checksum can be verified. There is no
-#       silent fallback to main.
-#   --version vX.Y.Z
-#       Exactly that stable GitHub Release (pin or rollback).
-#   --channel dev
-#       Main from a local git clone, pulled through its origin
-#       (deploy key / SSH alias); no archive download, warned.
-#   local checkout without a selection
-#       Uses that checkout and downloads nothing.
-#   migrate
-#       Local-checkout only; never downloads, no channel selection.
-#
-# The channel/version selection is consumed here and never forwarded
-# to the mode script, so there is no recursion. The verified source
-# tree and its channel metadata are passed via NVM_BOOTSTRAP_* env.
-# Repository slug: NVM_REPO wins, else the local clone's origin,
-# else maralexofficial/nginx-vhost-generator.
+# Single entry point for online install/update/migrate; channel logic
+# lives here exactly once and is never forwarded (no recursion).
+# Stable is SHA256-verified fail-closed. See docs/USER-GUIDE.md.
 
 fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 usage() {
@@ -56,9 +30,9 @@ esac
 # only after SHA256 verification against the hashes embedded below
 # (fail-closed). Whenever a bootstrap/release-*.sh file changes,
 # update its hash here.
-NVM_RELEASE_CHANNEL_SHA256="389d37d3786c332c886d98643120ccb10ad6b99eae0eea6ca9d10db403cfb804"
-NVM_RELEASE_FETCH_SHA256="9c8fc5659fcfc26f2bda24f100e95cf813648ec08b8a895f13a602ba349a4e9e"
-NVM_RELEASE_DEV_CLONE_SHA256="a6c4b3b4f712c86c83a9cbbba7699a12016f2ca31f7308be2a7bba4f69a180f8"
+NVM_RELEASE_CHANNEL_SHA256="5aaf56cd4fc2cfc60c1a20adc6402936a7499cca93246a12eac5e9d19784cac3"
+NVM_RELEASE_FETCH_SHA256="9c940bfd8a6bb2145c1f95972bc170dd70276b769813449ae77ab1c9f96d74e5"
+NVM_RELEASE_DEV_CLONE_SHA256="c93673cc751b9c2cd5a5dad480cb0a498d301ce0aa307b01b7a90e31492c44a0"
 nvm_script="${BASH_SOURCE[0]:-}"
 nvm_dir=""
 [[ -n "$nvm_script" && -f "$nvm_script" ]] \

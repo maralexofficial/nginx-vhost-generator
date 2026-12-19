@@ -1,41 +1,8 @@
 #!/usr/bin/env bash
 
-# Interactive dependency handling for install.sh, update.sh and
-# migrate.sh.
-#
-# nginx and logrotate are HARD requirements: without nginx this
-# tool cannot do anything (--create, --adopt, --enable-ssl and
-# --list all need nginx), and without logrotate the per-VHost logs
-# are never rotated. So `dependencies_require_nginx()` and
-# `dependencies_require_logrotate()` run in all three scripts
-# BEFORE their first write. When one is missing it asks once
-# whether to install it from APT; declining, or no terminal,
-# aborts the script with a clear error and nothing written, so the
-# script can simply be re-run after it is installed manually.
-# NVM_AUTO_INSTALL_DEPS=true installs without asking.
-#
-# certbot is OPTIONAL: when it is missing the installer asks first
-# and installs the package from APT only on an explicit yes
-# (default answer: No). Declining only warns — the run continues
-# either way; the warning states what will not work.
-# No dependency is ever installed silently.
-#
-# The prompt reads from /dev/tty, never from stdin: the installer is
-# commonly run as `curl ... | sudo bash`, where stdin is the download
-# pipe. The prompt is printed to stderr (the terminal) and is never
-# redirected away — an invisible prompt is worse than a skipped
-# install. When no terminal is available (non-interactive run, CI,
-# piped without a TTY) the installer does not hang and does not
-# prompt: the optional prompt warns and continues, the hard gates
-# abort with guidance instead.
-#
-# Automation and tests can opt into unattended installation with
-# NVM_AUTO_INSTALL_DEPS=true (also accepts 1/yes). There is no CLI
-# flag for this: a flag cannot compose with the `curl ... | sudo bash`
-# one-liner, an environment variable can.
-#
-# Requires: helpers.sh (command_exists, require_root, require_command)
-# and ui.sh (ui_info, ui_success, ui_warning, ui_error).
+# Interactive dependency gates for install/update/migrate.
+# nginx/logrotate are hard requirements; nothing installs silently,
+# prompts read /dev/tty. See docs/ARCHITECTURE.md.
 
 DEPENDENCIES_APT_UPDATED=false
 

@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
 
-# Generic server-level VHost options: www handling, index files,
-# root return code, autoindex, custom add_header lines, charset,
-# exact-match file locations, deny rules and server_tokens. Every
-# option is toggleable, recorded in '# NVM ...:' markers and
-# preserved by --regenerate/--enable-ssl; --adopt detects them from
-# existing configs. State lives in caller variables (dynamic scope):
-# www_mode, index_files, root_return, autoindex_mode, custom_headers
-# (newline-separated 'Name: value'), charset_value, exact_locations
-# (newline-separated '/path mime/type'), deny_sensitive, deny_hidden,
-# server_tokens_mode, error_pages (newline-separated 'CODE... =/path'),
-# error_root, error_snippet, plus headers_given/exact_given/error_pages_given flags.
+# Generic toggleable server options, marker-persisted for regenerate.
+# Values are validated so rendering stays injection-safe.
+# See docs/OPTIONS.md.
 
 vhost_server_option_defaults() {
     www_mode=none; index_files=''; root_return=''; autoindex_mode=off

@@ -1,24 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Build the reproducible stable-release artifact.
-#
-# The tarball is built from an explicit runtime allowlist, never from
-# "everything in the checkout": tests, CI configuration, the code
-# guard, local reports and secrets cannot leak into a release. The
-# same source tree and SOURCE_DATE_EPOCH always produce the same
-# bytes (sorted entries, owner/group 0:0, fixed mtime, gzip -n,
-# normalized modes).
-#
-# Usage:
-#   bash scripts/build-release.sh [--tag vX.Y.Z] [--output-dir DIR]
-#   bash scripts/build-release.sh --check-only [--tag vX.Y.Z]
-#
-# Outputs in the output directory (default: dist/):
-#   nginx-vhost-generator-X.Y.Z.tar.gz
-#   bootstrap.sh, install.sh, update.sh  (standalone assets)
-#   SHA256SUMS  (covers every asset)
-#   RELEASE-NOTES.md   (extracted from CHANGELOG.md, not an asset)
+# Reproducible release artifact from an explicit runtime allowlist.
+# Same tree + SOURCE_DATE_EPOCH gives same bytes. See docs/RELEASING.md.
 
 ROOT_DIR="${NVM_RELEASE_SOURCE_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)}"
 OUTPUT_DIR="dist"

@@ -1,28 +1,8 @@
 #!/usr/bin/env bash
 
-# Custom VHost stubs (variant 3): operator-defined types discovered in
-# the configuration directory, never in the program tree, so updates
-# cannot overwrite them:
-#
-#   /etc/nginx-vhost-generator/stubs/<name>.http.stub    (required)
-#   /etc/nginx-vhost-generator/stubs/<name>.https.stub   (required)
-#   /etc/nginx-vhost-generator/stubs/locations/<name>.stub (optional;
-#       the based-on builtin location fragment is used otherwise)
-#
-# The HTTP stub carries a metadata header in its leading comment block:
-#   # NVM stub: <name>
-#   # NVM description: <one line>
-#   # NVM extra: none|upstream|socket|redirect
-#   # NVM based-on: static|php|laravel|proxy|node|redirect
-# based-on selects every generic behaviour of the builtin type (site
-# layout, document root, option applicability, wizard prompts, adopt
-# detection); extra must match it (static=none, php/laravel=socket,
-# proxy/node=upstream, redirect=redirect). The generated config keeps
-# the custom name in its '# NVM type:' marker.
-#
-# Stub content is data: it is never executed, only placeholder
-# substitution happens (stub_render). Names, symlinks, metadata and
-# placeholders are validated at load time, before anything is written.
+# Operator-defined stub types discovered in the config directory.
+# Stub content is data, never executed; validated before any write.
+# See docs/USER-GUIDE.md (custom stubs).
 
 stub_builtin_types() { printf '%s\n' static php laravel proxy node redirect; }
 

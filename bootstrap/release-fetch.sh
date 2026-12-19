@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# Stable-release fetching for the release channel, split from
-# release-channel.sh by responsibility: SHA256 verification, archive
-# safety validation, GitHub Release resolution/download and
-# payload-VERSION verification. Every failure is fail-closed; there
-# is never a fallback to the mutable main branch. Sourced only by
-# release-channel.sh; whenever this file changes, update its SHA256
-# in bootstrap.sh.
+# Stable-release fetch: SHA256, archive safety, payload version checks.
+# Every failure is fail-closed, never a main fallback; update SHA256 in
+# bootstrap.sh on change. See docs/RELEASING.md.
 
 nvm_channel_sha256_of_file() {
     if command -v sha256sum >/dev/null 2>&1; then

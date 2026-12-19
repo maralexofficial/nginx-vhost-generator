@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
 
-# --- Guided create wizard + full-parameter one-liner -----------------
-# Prompts read from /dev/tty (never stdin), so the wizard also works
-# when stdin is a pipe. NVM_WIZARD_TTY overrides the tty path (tests).
-# The wizard is an optional layer: every field has a CLI equivalent
-# on --create, and --yes makes the one-liner fully non-interactive.
-# Prompt primitives live in vhost-wizard-prompts.sh, the interactive
-# flow in vhost-wizard-create.sh; this file keeps the shared create
-# orchestration and the one-liner parser.
+# Guided create wizard plus full-parameter one-liner; prompts use tty.
+# Every wizard field has a CLI equivalent. See docs/USER-GUIDE.md.
 
 # app_create_full DOMAIN TYPE EXTRA PARENT WEBSOCKETS ENABLE SSL EMAIL METHOD
 #                 [ACCESS_LOG(on|off)] [FORWARDED_FOR(append|overwrite)]

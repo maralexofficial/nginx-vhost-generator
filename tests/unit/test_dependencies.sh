@@ -1,31 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Unit tests for src/modules/dependencies.sh: interactive dependency
-# prompts for install.sh / update.sh / migrate.sh, and the nginx +
-# logrotate hard-requirement gates those scripts
-# run before their first write.
-#
-# Covered: binary already present (no prompt, no APT call);
-# NVM_AUTO_INSTALL_DEPS installs without asking; no terminal
-# available (setsid: no controlling TTY) warns and continues without
-# hanging and without an APT call; interactive answers via a real
-# PTY (script) — yes installs, no declines, mixed answers across the
-# optional dependencies are respected one prompt at a time.
-# Gate cases: nginx present (silent proceed); nginx missing + PTY
-# yes (APT install, proceed); nginx missing + PTY no (abort, exit
-# code 1, no APT call); nginx missing + no terminal (abort, exit
-# code 1, no APT call, no hang); nginx missing + auto-install (no
-# prompt, proceed); APT failure after yes (abort, exit code 1).
-# `dependencies_ensure_optional` covers only certbot — nginx and
-# logrotate are settled by the gates before it runs, so it must
-# never mention or install either.
-#
-# The prompt reads from /dev/tty, so the interactive cases run in
-# subprocesses: `script` provides the PTY, `setsid` removes the
-# controlling terminal. The test file itself never blocks on a
-# prompt. Unit tests run as non-root in CI, so require_root is
-# stubbed (same pattern as tests/unit/test_certbot.sh).
+# Dependency gates: hard nginx/logrotate, optional certbot, tty prompts.
+# Declining or no terminal must abort before the first write.
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 TEST_ROOT="$(mktemp -d)"

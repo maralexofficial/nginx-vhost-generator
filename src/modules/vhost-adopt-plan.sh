@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 
-# Adopt planning phase, split from vhost-adopt.sh by responsibility:
-# resolves the VHost type (detected or explicit, including custom
-# stubs), merges toggleable options (explicit flags win, otherwise
-# the existing config's settings are kept), checks TLS certificate
-# files and resolves the site directory, target directory, ACME
-# webroot and enabled state.
-#
-# Called only from vhost_adopt(); reads and writes that function's
-# locals through Bash dynamic scoping, exactly as the inline code
-# did before the split. Return codes are vhost_adopt's return codes.
+# Adopt plan phase: type/option resolution, TLS and site directory.
+# Unrepresentable directives refuse instead of being dropped silently.
+# See docs/ARCHITECTURE.md.
 
 vhost_adopt_plan() {
     # An explicit type overrides detection; type-specific values then

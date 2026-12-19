@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 
-# Site directory preparation for --create: document-root derivation,
-# cleanup of a failed creation, and creating the directory structure
-# (web-readable parents, logs/, files/, ownership). The create flow
-# itself lives in vhost-create.sh; vhost_create_site_dirs uses the
-# caller's locals (domain, parent, based_on, site_dir, docroot,
-# log_dir, private_dir) through Bash dynamic scoping, exactly as the
-# inline code did before the split.
+# Site directory creation for --create; ownership stays least-privilege.
+# Symlink components are refused so root writes cannot be redirected.
+# See docs/ARCHITECTURE.md.
 
 # Creates the document root path for a VHost type. Laravel serves from the
 # public directory, static/PHP from htmldocs directly; proxy, node and

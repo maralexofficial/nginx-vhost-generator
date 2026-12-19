@@ -1,49 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Nginx VHost Manager migration script.
-#
-# Moves a clone-based installation (a checked-out repository, run with
-# `sudo bash bin/nginx-vhost-generator`) into the canonical layout.
-# Migration is local-checkout only by design: it has no release
-# channel and downloads nothing. Afterwards update.sh moves the
-# installation to the latest stable release.
-# program files under /opt/nginx-vhost-generator, CLI symlink
-# /usr/local/bin/nginx-vhost-generator, configuration in
-# /etc/nginx-vhost-generator.
-#
-# What migrate.sh does, in order:
-#   1. Refuses when the tool is already installed (ownership marker);
-#      use update.sh for updates.
-#   2. Validates the source checkout (CLI, VERSION, .env.example and
-#      the installer scripts must be present).
-#   3. Checks that nginx and logrotate are installed (hard requirements) — before
-#      any move or copy: if one is missing, the migrator asks once
-#      whether to install it from APT (explicit yes only, default
-#      No; the prompt reads from /dev/tty). Declining, or no
-#      terminal, aborts the migration with a clear error and
-#      nothing is moved or copied, so migrate.sh can simply be
-#      re-run after it is installed manually.
-#      NVM_AUTO_INSTALL_DEPS=true installs them without asking.
-#      Without nginx the tool cannot do anything, so migrating it
-#      would only hide the real error.
-#   4. Copies the program files (excluding .git, .env, REPORT.md and
-#      tests/), writes the ownership marker and the stub manifest.
-#      User-edited stubs in the checkout are copied as-is.
-#   5. Creates the CLI symlink and the configuration directory.
-#      An existing /etc/nginx-vhost-generator/.env is left untouched.
-#   6. Asks about the remaining (optional) missing dependencies
-#      (certbot) and installs the chosen ones from APT —
-#      only after an explicit yes from the user (or
-#      NVM_AUTO_INSTALL_DEPS=true). Declining only warns. Then
-#      ensures the managed logrotate rule.
-#   7. Verifies the migration with `--version` and a `--list` smoke
-#      check.
-# VHost configurations, site directories and certificates are never
-# touched — existing VHosts are taken over later with --adopt, one at
-# a time, with backup and diff. No secret is written to any log.
-#
-# Usage: bash migrate.sh [SOURCE_DIR]  (default: the current directory)
+# Local-checkout migration into the canonical layout; never downloads.
+# VHosts and certificates stay untouched. See docs/USER-GUIDE.md.
 
 # Local-tree-only like install.sh/update.sh: piped alone there is no
 # checkout to migrate from, so refuse instead of guessing.

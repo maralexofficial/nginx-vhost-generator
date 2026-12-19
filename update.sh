@@ -1,58 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Nginx VHost Manager updater.
-#
-# Updates an existing system installation in place. This is the only
-# supported way to move an installed host from one version to another:
-# re-running install.sh on an existing installation is refused, because
-# an installer cannot tell a fresh install from an update and would
-# silently re-ask configuration questions.
-#
-# Source selection (development vs. production):
-#   default / --channel stable
-#       Latest stable GitHub Release, SHA256-verified, fail-closed
-#       when no release/asset/checksum can be verified. There is no
-#       silent fallback to main. The release is downloaded and
-#       verified even when the installed version is already current;
-#       only then is the no-op reported.
-#   --version vX.Y.Z
-#       Exactly that stable GitHub Release (pin or rollback target;
-#       a downgrade also needs --allow-downgrade).
-#   --channel dev
-#       The mutable main branch (development only, warned about).
-#   local checkout without a selection
-#       Updates from that checkout and downloads nothing. The
-#       installed tree itself never counts as an update source.
-# A positional ref is no longer accepted; use --channel dev or the
-# legacy NVM_REF dev/test hook.
-#
-# What update.sh does, in order:
-#   1. Refuses when no installation (ownership marker) exists.
-#   2. Obtains and validates the selected source tree.
-#   3. Shows installed version -> new version; already up to date
-#      exits 0 without changing the installation.
-#   4. Refuses a downgrade unless --allow-downgrade is given.
-#   5. Checks that nginx and logrotate are installed (hard requirements) — before
-#      the backup and before any write: if one is missing, the
-#      updater asks once whether to install it from APT (explicit
-#      yes only, default No; the prompt reads from /dev/tty).
-#      Declining, or no terminal, aborts with a clear error and
-#      nothing is changed. NVM_AUTO_INSTALL_DEPS=true installs them
-#      without asking.
-#   6. Backs up the previous program files (tarball), .env, VERSION
-#      and the ownership marker under backup/<timestamp>/.
-#   7. Replaces the program files, preserving .env and user-edited
-#      stubs (a modified stub is kept and the new version is
-#      installed as <name>.stub.new, with a warning). The ownership
-#      marker records the new channel/version/tag/ref.
-#   8. Asks about the remaining (optional) missing dependencies
-#      (certbot), installs chosen ones from APT only on
-#      an explicit yes, then ensures the managed logrotate rule.
-#   9. Verifies the update with a real `nginx -t` and a `--list`
-#      smoke check; on failure the previous installation is restored.
-# No VHost configuration is created, changed or deleted. No user data
-# is deleted and no secret is written to any log.
+# Local-tree updater; refuses piped-alone and missing installations.
+# Channel selection lives in bootstrap.sh; backup before any write.
+# See docs/USER-GUIDE.md.
 
 # Local-tree-only entrypoint: channel logic lives in bootstrap.sh.
 # Piped in alone (curl|bash) there is no local tree, so refuse and

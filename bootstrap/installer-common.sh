@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
-# Shared installer steps for install.sh, update.sh and migrate.sh.
-#
-# This file is sourced from the validated source tree (local checkout,
-# verified stable release payload or explicit dev archive), never
-# downloaded on its own. The entrypoints keep their own policy:
-# install refuses reinstall, update owns version comparison, backup,
-# stub preservation and rollback, migrate is local-checkout only.
-# The mechanics that must stay identical live here: source-file
-# validation, module sourcing for the nginx gate, copying the program
-# files, ownership marker, stub manifest, command links and the
-# optional-dependency/logrotate step.
-#
-# The sourcing entrypoint defines info/success/warn/fail first.
+# Shared installer mechanics for install/update/migrate.
+# Sourced only from a validated source tree, never downloaded alone;
+# entrypoints keep their own policy. See docs/ARCHITECTURE.md.
 
 # nvm_installer_require_source_files SOURCE_ROOT
 nvm_installer_require_source_files() {

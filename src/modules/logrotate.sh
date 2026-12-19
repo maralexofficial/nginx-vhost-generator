@@ -1,18 +1,8 @@
 #!/usr/bin/env bash
 
-# Log rotation for the per-VHost logs. The tool creates and checks the
-# managed rule /etc/logrotate.d/nginx-vhosts, which rotates
-# <web root>/*/logs/*.log (daily, 14 rotations, missingok, notifempty,
-# sharedscripts; compression on by default). The logrotate binary
-# itself is installed only by install.sh / update.sh / migrate.sh and
-# only after the user explicitly confirmed it
-# (src/modules/dependencies.sh); --ensure-logrotate and --create only
-# warn when the binary is missing and never install packages
-# themselves. The rule file is written even when the binary is
-# missing (it becomes effective once logrotate is installed), but a
-# missing binary is warned about loudly and reported as a failure —
-# silently pretending rotation works would be worse than a loud
-# warning.
+# Managed logrotate rule for per-VHost logs; foreign rules refused.
+# Missing binary warns loudly instead of pretending rotation works.
+# See docs/ARCHITECTURE.md.
 
 LOGROTATE_MANAGED_HEADER='# Managed by nginx-vhost-generator. Do not edit manually; run --ensure-logrotate to regenerate.'
 

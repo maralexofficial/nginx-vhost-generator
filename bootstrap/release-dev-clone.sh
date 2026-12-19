@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Dev-channel fetching for the release channel, split from
-# release-channel.sh by responsibility: local clone detection,
-# fast-forward pull through the clone origin (deploy key / SSH
-# alias), the fetch dispatch between dev clone and stable archive,
-# and local-source detection. Without a clone the dev channel fails
-# closed; nothing is downloaded as a branch archive. Sourced only by
-# release-channel.sh; whenever this file changes, update its SHA256
-# in bootstrap.sh.
+# Dev-channel fetch: fast-forward pull through the clone origin only.
+# Without a clone it fails closed; update SHA256 in bootstrap.sh on change.
+# See docs/RELEASING.md.
 
 nvm_channel_clone_root_in() {
     local dir="$1" root=""

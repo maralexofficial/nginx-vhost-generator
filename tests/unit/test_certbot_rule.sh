@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Guards the certificate rule: Certbot only fetches certificates
-# (`certbot certonly`). It must never edit Nginx configuration — only this
-# tool renders and edits VHost configurations. The only other Certbot
-# invocations in the shipped code are read-only queries (`--version`,
-# `plugins`) and exactly `renew --dry-run --no-random-sleep-on-renew`
-# for the renewal diagnosis
-# (`--check-renewal`, see tests/unit/test_certbot_renewal.sh); `certbot
-# renew` does not edit Nginx configuration either (it reuses the stored
-# webroot/DNS-01 authenticator), but no other renew code may exist —
-# this test asserts the exact argument list.
+# Certbot rule: certonly only, never --nginx, exact argv allowlist.
+# A widened guard would let Certbot edit configs the tool owns.
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 TEST_ROOT="$(mktemp -d)"

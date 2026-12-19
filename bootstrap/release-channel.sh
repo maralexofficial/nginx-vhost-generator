@@ -1,26 +1,7 @@
 #!/usr/bin/env bash
-# Shared release-channel selection for bootstrap.sh: decides which
-# source tree an installer or updater may use, without ever silently
-# falling back to the mutable main branch.
-#
-#   default / --channel stable   latest stable GitHub Release
-#   --version vX.Y.Z             exactly that stable release
-#   --channel dev                main from a local git clone only
-#   NVM_REF=<ref>                legacy dev/test hook (dev only)
-#
-# Fetching lives in the sibling modules sourced at the end of this
-# file: release-fetch.sh (stable download, SHA256 + archive-safety +
-# payload-VERSION verification, fail-closed) and release-dev-clone.sh
-# (dev clone pull, fetch dispatch, local-source detection). Slug:
-# NVM_REPO wins, else clone origin, else the documented default.
-# Whenever any of the three files changes, update its SHA256 in
-# bootstrap.sh.
-#
-# Interface: nvm_channel_init, nvm_channel_parse_args (unknown args
-# land in NVM_CHANNEL_REMAINING_ARGS), nvm_channel_normalize,
-# nvm_channel_selection_is_explicit, nvm_channel_local_source_root
-# and nvm_channel_fetch_source (sets NVM_RELEASE_SOURCE_ROOT and
-# NVM_RELEASE_RESOLVED_VERSION/TAG).
+# Release-channel selection for bootstrap.sh; never falls back to main.
+# Fetching lives in release-fetch.sh / release-dev-clone.sh; update the
+# SHA256 in bootstrap.sh when any of the three changes. docs/RELEASING.md.
 
 # Channel state, consumed by the sourcing entrypoint.
 # shellcheck disable=SC2034

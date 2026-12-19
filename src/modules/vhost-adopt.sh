@@ -1,22 +1,8 @@
 #!/usr/bin/env bash
 
-# Adopting existing VHosts into stub management.
-#
-# --adopt reads a live (hand-written or Certbot-touched) config, renders
-# the equivalent config from the stubs, shows the plan and the diff and
-# replaces the config only after explicit confirmation. Certbot markers
-# are normalized by adopt, never carried over: a config Certbot edited
-# is re-rendered from the stubs (plain `return 301`, certificate lines
-# in standard position after the log lines, no `# managed by Certbot`
-# comments, no duplicate redirect). The diff shows every such change
-# before anything is replaced.
-#
-# Directives the stubs cannot represent are never silently dropped:
-# adopt refuses when the existing config contains them, unless
-# --force is given (then they are listed as a warning and dropped).
-# A file holding additional VHosts (foreign server_name entries) is
-# always refused, even with --force: dropping a whole VHost is never
-# a side effect of a flag; split the file first, then adopt each.
+# Adopt orchestration: arguments, preflight, phase dispatch.
+# Existing behaviour is preserved or adoption refuses; never forced
+# silently. See docs/ARCHITECTURE.md.
 
 # Takes over an existing VHost: reads the live config, re-renders it
 # from the stubs, shows the plan and the diff, and replaces the config

@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Nginx VHost Manager uninstaller.
-#
-# Removes the program files under /opt/nginx-vhost-generator and the
-# CLI symlinks. The configuration directory /etc/nginx-vhost-generator
-# is removed only with --purge. VHost configurations, site
-# directories, certificates and the logrotate rule are NEVER removed:
-# they belong to the live websites, not to the tool.
-#
-# Usage: uninstall.sh [--purge] [--yes]
+# Uninstaller: removes program files and CLI links only.
+# VHosts, certificates and logrotate rule are never removed.
+# See docs/USER-GUIDE.md.
 
 INSTALL_DIR="${NVM_INSTALL_DIR:-/opt/nginx-vhost-generator}"
 BIN_DIR="${NVM_BIN_DIR:-/usr/local/bin}"
