@@ -24,6 +24,7 @@
   "duplicate_fail_blocks": 3,
   "duplicate_window": 8,
   "fail_lines": 400,
+  "header_warn_lines": 10,
   "ignore": [],
   "todo_limit": null,
   "warn_lines": 250

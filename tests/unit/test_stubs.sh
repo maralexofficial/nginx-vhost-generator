@@ -42,7 +42,7 @@ for type in static php laravel proxy node redirect; do
     [[ "$rendered_https" == *'ssl_protocols TLSv1.2 TLSv1.3;'* ]] || fail "${type}.https.stub should enable TLS 1.2/1.3"
     [[ "$rendered_https" == *'ssl_certificate /etc/letsencrypt/live/example.test/fullchain.pem;'* ]] || fail "${type}.https.stub should reference the certificate"
     # Cert lines sit after the log lines and before the central error
-    # pages (node1 standard, decided 2026-12-10).
+    # pages, matching the documented stub layout.
     tls_pos="$(printf '%s' "$rendered_https" | grep -n 'BEGIN NVM MANAGED TLS' | cut -d: -f1)"
     error_pos="$(printf '%s' "$rendered_https" | grep -n 'error_log /var/www/example.test/logs/error.log;' | cut -d: -f1)"
     include_pos="$(printf '%s' "$rendered_https" | grep -n 'include /etc/nginx/snippets/global-error-location.conf;' | cut -d: -f1)"
@@ -70,8 +70,8 @@ done
 redirect_http="$(stub_render "$TEMPLATES/redirect.http.stub" "${PLACEHOLDERS[@]}" "MAIN_LOCATION=$(render_location redirect)")" || fail "redirect HTTP stub should render"
 [[ "$redirect_http" == *'return 301 https://example.org/;'* ]] || fail "redirect stub should return the target URL"
 
-# The HTTPS redirect fragment must keep $ variables byte-identical
-# (regression test for the 2026-12-08 incident).
+# The HTTPS redirect fragment must keep $ variables byte-identical;
+# placeholder substitution must never expand nginx variables.
 redirect_location="$(stub_render "$TEMPLATES/locations/https-redirect.stub" "${PLACEHOLDERS[@]}")" || fail "HTTPS redirect fragment should render"
 [[ "$redirect_location" == *'return 301 https://$host$request_uri;'* ]] || fail "HTTPS redirect must keep \$host\$request_uri byte-identical"
 [[ "$laravel_http" == *'$query_string'* ]] || fail "Laravel stub lost \$query_string"

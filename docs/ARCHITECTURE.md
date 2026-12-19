@@ -628,6 +628,13 @@ bash tests/unit/test_release_channel.sh
   bash -n bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
   shellcheck --severity=warning bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
   ```
+- **Comment policy:** `docs/` is authoritative. File headers stay at
+  most 5 lines (purpose, key invariant, docs reference); inline
+  comments explain why (security invariant, non-obvious ordering,
+  workaround), never what the code does. No dates, versions or audit
+  IDs in code; history lives in section 13 and `CHANGELOG.md`. The
+  guard warns on header blocks above 10 lines
+  (`header_warn_lines` in `guard.json`).
 - **Build:** none (plain Bash, no build step).
 - **Database setup / migrations:** none.
 
@@ -731,6 +738,8 @@ bash tests/unit/test_release_channel.sh
 
 | Date | Decision | Rationale | Consequences |
 |---|---|---|---|
+| 2026-12-19 | Comment policy: docs authoritative, headers max 5 lines, inline only why, no history in code; guard warns on headers above 10 lines | Long headers duplicated docs and drifted | Essay headers shortened phase by phase; unique content moved to docs first; security invariants stay in code |
+| 2026-12-17 | Deep-audit hardening in five phases (symlink/certbot/marker, lock/logrotate/archive, allowlists/foreign installs/dev clone, backups/env/downloads, release assets/CI/docs) | Hostile local state and operator input must not steer root writes | Regression suites `tests/unit/test_audit_phase1.sh` to `test_audit_phase5.sh` keep the invariants; details in `CHANGELOG.md` |
 | 2026-12-09 | Stubs are the single source of truth; `--enable-ssl` renders from stubs instead of Perl-regex rewriting | The regex rewrite was the fragile operation that lost `$` variables on 2026-12-08 | `vhost-ssl.sh` no longer needs `perl`; TLS output is fully determined by the stubs |
 | 2026-12-09 | One stub per VHost type and protocol block (`.http.stub` + `.https.stub`), `location /` as a separate fragment | Users adapt stubs to their needs before generating; the generator only replaces placeholders | 6 types × 2 blocks + 7 fragments; proxy/node/redirect wired into `--create` in Phase 2 |
 | 2026-12-09 | Generated configs carry a `# NVM type:` marker | `--enable-ssl` must know which stub rendered a config; the marker is the single source for that | Configs without the marker (pre-Phase-1) are rejected by `--enable-ssl` with a clear error |

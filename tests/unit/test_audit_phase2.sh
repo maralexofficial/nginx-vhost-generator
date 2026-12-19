@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-# Deep-audit phase 2: global lock, logrotate, archive validation.
+# Global lock, logrotate and archive validation keep concurrent or
+# hostile inputs from corrupting the installation.
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf -- "$TEST_ROOT"' EXIT

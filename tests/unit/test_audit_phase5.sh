@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-# Deep-audit phase 5: release assets, CI coverage, changelog gate,
-# help/docs accuracy. Workflow files are prepared locally for the
-# maintainer upload (snapshot pushes cannot write them).
+# Release assets, CI coverage, changelog gate and help/docs accuracy;
+# workflow files are maintainer-uploaded, so they are checked as data.
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 

@@ -1,41 +1,7 @@
 #!/usr/bin/env python3
-"""Code-structure guard for Maralex projects.
+"""Code-structure guard: size, god-files, duplicates, headers.
 
-Checks a repository tree for violations of the development standard
-(small files, one responsibility per file, no duplicated mechanics):
-
-  a) File size: warn above ``warn_lines`` (default 250),
-     fail above ``fail_lines`` (default 400).
-  b) God-file signals (heuristics, see ``god_signals``): many top-level
-     functions/classes, many route registrations, many SQL statements
-     in one file. Two or more signals = failure, one = warning.
-  c) Duplicated code blocks: normalized line-window hashing
-     (default window 8 significant lines). Blocks found in 2+ places
-     are reported; failure above ``duplicate_fail_blocks`` (default 5).
-  d) TODO/FIXME count (informational; failure only if a limit is set).
-
-Configuration: optional ``guard.json`` in the repo root:
-
-    {
-      "warn_lines": 250,
-      "fail_lines": 400,
-      "duplicate_window": 8,
-      "duplicate_fail_blocks": 5,
-      "todo_limit": null,
-      "ignore": ["vendor/**", "**/*.min.js"],
-      "allowlist": [
-        {"path": "src/legacy.js", "reason": "split planned, issue #12",
-         "expires": "2027-01-31"}
-      ]
-    }
-
-Allowlist entries need a reason AND an expiry date. Expired entries
-fail the run, so exceptions cannot become permanent by accident.
-
-Exit codes: 0 = ok (warnings allowed), 1 = violations, 2 = usage error.
-The guard never modifies files. Python 3 stdlib only, no dependencies.
-
-Usage: python3 guard.py [repo-root] [--json] [--config guard.json]
+Never modifies files. Config: guard.json. See docs/ARCHITECTURE.md.
 """
 
 import argparse
@@ -65,13 +31,15 @@ DEFAULTS = {
     "duplicate_fail_blocks": 5,
     "duplicate_report_top": 10,
     "todo_limit": None,
+    "header_warn_lines": 10,
     "ignore": [],
     "allowlist": [],
 }
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from guard_checks import (  # noqa: E402
-    TODO_RE, check_allowlist, find_duplicates, god_signals)
+    TODO_RE, check_allowlist, find_duplicates, god_signals,
+    header_block_lines)
 
 
 def load_config(root: Path, config_path: Path | None) -> dict:
@@ -137,6 +105,12 @@ def run(root: Path, cfg: dict, today: datetime.date | None = None) -> dict:
         lines = text.splitlines()
         file_lines[rel] = lines
         todo_total += len(TODO_RE.findall(text))
+        header = header_block_lines(lines)
+        if header > cfg["header_warn_lines"]:
+            warnings.append(
+                f"{rel}: header block {header} lines "
+                f"(warn above {cfg['header_warn_lines']}; docs/ is "
+                "authoritative, headers state purpose/invariant/docs)")
         if rel in allowed:
             continue
         count = len(lines)

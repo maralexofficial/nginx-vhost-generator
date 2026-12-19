@@ -1,7 +1,6 @@
-"""Guard checks: god-file signals, duplicate blocks, allowlist.
+"""Guard checks: god-file signals, duplicates, allowlist, headers.
 
-Split out of guard.py (config/scan/report/CLI stay there); imported
-by guard.py from the same directory.
+Imported by guard.py from the same directory. See docs/ARCHITECTURE.md.
 """
 
 import datetime
@@ -114,3 +113,29 @@ def check_allowlist(cfg: dict, today: datetime.date):
     return allowed, failures
 
 
+
+
+def header_block_lines(lines: list[str]) -> int:
+    """Leading comment/docstring block size; shebang/set lines skipped.
+
+    Comment policy: headers stay at most 5 lines, guard warns above 10,
+    because docs/ is authoritative and headers only state purpose,
+    the key invariant and the docs reference.
+    """
+    i = 0
+    while i < len(lines) and (
+            not lines[i].strip() or lines[i].startswith("#!")
+            or re.match(r"set\s+-[A-Za-z]+", lines[i])):
+        i += 1
+    if i < len(lines) and lines[i].lstrip().startswith('"""'):
+        j = i
+        while j < len(lines):
+            if '"""' in lines[j][3:] or (j > i and '"""' in lines[j]):
+                return j - i + 1
+            j += 1
+        return len(lines) - i
+    count = 0
+    while i < len(lines) and re.match(r"\s*(#|//)", lines[i]):
+        count += 1
+        i += 1
+    return count

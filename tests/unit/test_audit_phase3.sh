@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-# Deep-audit phase 3: copy allowlist, foreign install/link refusal,
-# release allowlist file kinds.
+# Copy/release allowlists and foreign install/link refusal keep stray
+# or foreign files out of the installation and release.
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf -- "$TEST_ROOT"; rm -f -- "$ROOT_DIR/src/token.txt"' EXIT

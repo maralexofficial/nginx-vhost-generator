@@ -35,6 +35,12 @@ to the latest stable GitHub Release and fail closed without one.
 
 ### Changed
 
+- Comment cleanup: guard warns on header blocks above 10 lines
+  (`header_warn_lines`), history comments moved to
+  `docs/ARCHITECTURE.md` section 13, essay headers shortened to
+  purpose/invariant/docs reference with unique content kept in docs.
+
+
 - `install.sh` and `update.sh` now default to the latest stable
   GitHub Release (SHA256-verified, fail-closed without a release);
   `main` requires explicit `--channel dev`, `--version vX.Y.Z` pins a

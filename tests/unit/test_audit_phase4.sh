@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-# Deep-audit phase 4: env validation, download hardening, backups.
+# Env validation, download hardening and private unique backups keep
+# operator input from becoming code or leaking secrets.
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
