@@ -65,13 +65,6 @@ certbot_install_cloudflare_plugin() {
 # renewal (exactly `renew --dry-run --no-random-sleep-on-renew`,
 # read-only diagnosis via
 # --check-renewal). It must never edit Nginx configuration — only this
-# tool renders and edits VHost configurations. Never run Certbot with
-# the nginx installer or any Certbot mode that installs into Nginx.
-# This is the single place that decides which Certbot invocations are
-# allowed; every call site checks its arguments here before invoking
-# certbot. That renewal diagnosis may only be constructed by
-# certbot_check_renewal; certbot_request_certificate builds certonly
-# commands and nothing else.
 certbot_assert_allowed_args() {
     local -a args=("$@")
     # Exact allowlist: only the argument shapes this tool constructs.
@@ -113,10 +106,7 @@ certbot_assert_allowed_args() {
 # Resolves the HTTP-01 webroot for a domain. CERTBOT_WEBROOT overrides
 # it (read per invocation so one command can use a different webroot
 # without re-sourcing configuration); otherwise the shared webroot
-# (node1 standard: /var/www/letsencrypt/) is used. There is no config
-# file value for the webroot: the manager reads no general config file,
 # only the Cloudflare token file, so the environment override is the
-# only override besides the default.
 certbot_webroot_for_domain() {
     local webroot="${CERTBOT_WEBROOT:-$DEFAULT_CERTBOT_WEBROOT}"
     validate_absolute_path "$webroot" || {
@@ -162,7 +152,7 @@ certbot_request_certificate() {
     case "$method" in
         http)
             [[ "$wildcard" == false ]] || return 1
-            # The webroot is the shared directory (node1 standard) or
+            # The webroot is the shared directory or
             # the CERTBOT_WEBROOT override. The document root is no
             # longer the default: one shared directory answers the
             # challenge for every domain, and per-VHost document roots

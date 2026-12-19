@@ -19,7 +19,7 @@ readonly DEFAULT_NGINX_ENABLED="${NGINX_SITES_ENABLED:-/etc/nginx/sites-enabled}
 readonly DEFAULT_WEB_OWNER="${WEB_OWNER:-www-data}"
 readonly DEFAULT_WEB_GROUP="${WEB_GROUP:-www-data}"
 readonly DEFAULT_PHP_FPM_SOCKET="${PHP_FPM_SOCKET:-/run/php/php8.4-fpm.sock}"
-# Shared HTTP-01 webroot (node1 standard): the challenge location of
+# Shared HTTP-01 webroot: the challenge location of
 # every VHost serves from here, so one directory answers for all
 # domains. Derived from the web root base so test environments stay
 # inside their own tree. CERTBOT_WEBROOT overrides it per invocation.

@@ -21,9 +21,7 @@ vhost_clean_config_copy() {
 # Detects the VHost type of a (comment-stripped) config: proxy_pass
 # means proxy, fastcgi_pass means php (or laravel when the document
 # root ends in /htmldocs/public), a `return 301` location that is not
-# the HTTPS redirect means redirect, otherwise static. Proxy and node
 # cannot be told apart from a config, so node is never detected here —
-# pass the type explicitly to adopt a node VHost.
 vhost_detect_type() {
     local clean="$1" root
     if grep -q -E '^[[:space:]]*proxy_pass[[:space:]]+http://' "$clean"; then
@@ -49,16 +47,6 @@ vhost_detect_type() {
 # Reads the placeholder values of an existing config into an associative
 # array (nameref): TYPE, HAS_TLS (true/false), DOCROOT, ACCESS_LOG,
 # ERROR_LOG, ACME_WEBROOT, PHP_FPM_SOCKET, UPSTREAM, REDIRECT_TARGET,
-# SSL_CERTIFICATE, SSL_CERTIFICATE_KEY. Values that do not apply to the
-# type are empty.
-# Usage: vhost_read_placeholders VALUES CONFIG_FILE DOMAIN
-# PARENT is read from the '# NVM parent:' marker when present.
-# ACCESS_LOG_MODE (on|off) and FORWARDED_FOR (append|overwrite) are
-# read from their '# NVM access-log:' / '# NVM forwarded-for:' markers
-# when present (managed configs), otherwise detected from the
-# directives themselves (`access_log off;`, X-Forwarded-For set to
-# $remote_addr) so --adopt preserves them. LOCAL_PATHS (space-separated)
-# likewise comes from '# NVM local-path:' markers or from detected
 # exact-match loopback-only location blocks.
 
 

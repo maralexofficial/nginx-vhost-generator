@@ -49,11 +49,7 @@ dependencies_apt_install() {
 # Reads one yes/no answer from /dev/tty (never from stdin: under
 # `curl|bash` stdin is the download pipe). The caller must have
 # checked dependencies_has_tty() first and must have printed the
-# question context to stderr already; the prompt itself is printed
 # by `read -p` to stderr. Never redirect stderr away from this
-# read: a prompt the user cannot see cannot be answered. Returns 0
-# only on an explicit yes (y/yes, any case); anything else,
-# including an empty answer or EOF, counts as no.
 dependencies_ask_yes_no() {
     local prompt="$1" answer=""
     if ! read -r -p "$prompt" answer < /dev/tty; then
@@ -68,20 +64,6 @@ dependencies_ask_yes_no() {
 # Asks about one missing dependency and installs it from APT only on
 # an explicit yes.
 #
-# Usage: dependencies_prompt_install BINARY PACKAGE PURPOSE CONSEQUENCE
-#   BINARY      command to check (certbot)
-#   PACKAGE     APT package to install (same name here)
-#   PURPOSE     what the dependency is needed for
-#   CONSEQUENCE what will not work without it (shown when declined)
-#
-# The nginx prompt additionally warns that installing nginx from APT
-# starts the nginx service immediately and binds ports 80/443: on a
-# host where nginx is deliberately absent or another web server runs,
-# that changes the running system — it is not just a package install.
-# Certbot carries no such note (no service, no ports).
-#
-# Returns 0 when the binary is available afterwards, 1 otherwise
-# (missing and declined, no terminal, or installation failed).
 dependencies_prompt_install() {
     local binary="$1" package="$2" purpose="$3" consequence="$4"
     if command_exists "$binary"; then
@@ -123,27 +105,7 @@ dependencies_prompt_install() {
 # Hard-requirement gate, shared by nginx and logrotate. Called by
 # install.sh, update.sh and migrate.sh BEFORE their first write, so
 # a failed gate leaves nothing behind and the script can simply be
-# re-run after the dependency is installed manually.
-#
-#   binary present                    -> returns 0, silently.
-#   missing + auto-install            -> installs from APT without
-#                                        asking; returns 0 on success.
-#   missing + terminal + yes          -> installs from APT, verifies
-#                                        the binary, returns 0.
-#   missing + terminal + no           -> abort reason + guidance, 1.
-#   missing + no terminal             -> abort reason + guidance, 1
-#                                        (never hangs, never prompts).
-#   APT install fails / binary still  -> error + guidance, 1.
-#     missing
-#
-# Usage: dependencies_require_hard BINARY REASON CANNOT
-#   REASON  why the binary is required (shown before the prompt)
-#   CANNOT  what the tool cannot do without it (abort messages)
-# The nginx gate additionally warns that installing nginx from APT
-# starts the service immediately and binds ports 80/443.
-# The caller aborts on a non-zero return (for example
-# `dependencies_require_nginx || exit 1`); this function only
-# prints the reason, it never exits itself, so it stays testable.
+# (never hangs, never prompts).
 dependencies_require_hard() {
     local binary="$1" reason="$2" cannot="$3"
     if command_exists "$binary"; then

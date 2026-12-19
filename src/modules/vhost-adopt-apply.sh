@@ -138,9 +138,6 @@ vhost_adopt_apply() {
     # Move/create the site structure BEFORE validating: the rendered
     # config references target logs/, and nginx -t fails when the log
     # directory does not exist yet (redirect adopts hit exactly this).
-    # Nested layout migration: an app directory whose public/ was the
-    # document root (e.g. .../htmldocs/cms/public) becomes the new
-    # htmldocs/ itself, so the app layout is preserved.
     move_dest="$target_dir"
     if [[ -n "$parent" && "$old_root" == "$site_dir/public" && -d "$site_dir" ]]; then
         move_dest="${target_dir}/htmldocs"

@@ -55,10 +55,6 @@ nvm_installer_refuse_foreign_install_dir "$INSTALL_DIR"
 # nginx and logrotate are hard requirements, so the gates run here — after source validation and the
 # already-installed refusal, before the first move or copy. A
 # failed gate leaves nothing behind, so migrate.sh can simply be
-# re-run after nginx is installed manually. The modules are sourced
-# from the source checkout; they are sourced exactly once —
-# config.sh declares readonly variables, so sourcing it a second
-# time below would fail.
 nvm_installer_source_modules "$SOURCE_ROOT"
 # The gate prints the abort reason itself; nothing is moved yet.
 dependencies_require_nginx || exit 1

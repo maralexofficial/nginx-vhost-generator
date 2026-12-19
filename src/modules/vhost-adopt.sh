@@ -7,11 +7,7 @@
 # Takes over an existing VHost: reads the live config, re-renders it
 # from the stubs, shows the plan and the diff, and replaces the config
 # only after explicit confirmation.
-# Usage: vhost_adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]
-#        [toggleable options: --no-access-log|--access-log
-#         --no-error-log|--error-log and proxy/node only --forwarded-for,
-#         --local-path, --allow, --intercept-errors, --max-body-size,
-#         --proxy-timeout, --websockets]
+# --no-error-log|--error-log and proxy/node only --forwarded-for,
 vhost_adopt() {
     local rc=0 domain='' type_arg='' extra='' force=false yes=false arg parent=''
     local access_log_mode='' error_log_mode='' forwarded_for='' local_paths=''

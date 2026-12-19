@@ -72,11 +72,6 @@ vhost_local_path_locations() {
 # Prints the marker lines recording the independently toggleable
 # --no-access-log and --forwarded-for overwrite settings plus every
 # --local-path, so --regenerate and --enable-ssl preserve each one.
-# Defaults (access log on, forwarded-for append, no local paths)
-# need no marker.
-# Usage: vhost_print_option_markers ACCESS_LOG FORWARDED_FOR [LOCAL_PATHS]
-#        [INTERCEPT_ERRORS] [ALLOW_RULES] [MAX_BODY_SIZE] [WEBSOCKETS]
-#        [PROXY_TIMEOUT] [ERROR_LOG]
 # Only non-default settings get a marker.
 vhost_print_option_markers() {
     local path rule

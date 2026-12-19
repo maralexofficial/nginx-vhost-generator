@@ -33,7 +33,7 @@ validate_domain() {
 }
 
 # Maps a domain to its per-VHost directory name: dots become underscores
-# (example.com -> example_com), following the node1 directory standard.
+# (example.com -> example_com), following the documented directory standard.
 vhost_site_dir_name() {
     printf '%s' "${1//./_}"
 }
@@ -41,10 +41,6 @@ vhost_site_dir_name() {
 # Site directory of a VHost. Without a parent it is the standard
 # $WEB_ROOT/<domain_underscored>. With --parent PARENT, a subdomain
 # lives nested under the parent site, outside its htmldocs:
-# $WEB_ROOT/<parent_underscored>/subdomains/<label> with its own
-# files/, htmldocs/ and logs/ (e.g. cms.dev.example.org with parent
-# dev.example.org -> dev_example_org/subdomains/cms).
-# Usage: vhost_site_dir_for DOMAIN [PARENT]
 vhost_site_dir_for() {
     local domain="$1" parent="${2:-}" label
     if [[ -z "$parent" ]]; then
@@ -133,10 +129,6 @@ nginx_reload() {
 # Ensures a directory the web server must read/traverse exists with
 # mode 0755 regardless of the caller's umask: a restrictive umask
 # (e.g. 0007) would otherwise create it group-only and the web
-# server user could not serve from it. Missing parents are created
-# 0755 as well; existing parents are left untouched. An existing
-# target directory is chmodded to 0755 because the tool manages it
-# as web-readable. Symlinks are refused.
 ensure_web_readable_dir() {
     local dir="$1" parent
     local -a missing=()
@@ -166,8 +158,6 @@ ensure_web_readable_dir() {
 # (exclusive) and PATH (inclusive) is a symlink. BASE components are
 # operator-controlled (e.g. /var/www may legitimately be a mount
 # symlink); everything below BASE is site-controlled and must never
-# redirect root operations (rm -rf, mv, chmod/chown, tar) elsewhere.
-# Usage: path_has_symlink_component BASE PATH
 path_has_symlink_component() {
     local base="${1%/}" path="${2%/}" rest current part
     [[ "$path" == "$base"/* ]] || { [[ -L "$path" ]]; return; }

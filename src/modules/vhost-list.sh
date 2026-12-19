@@ -70,9 +70,7 @@ vhost_list() {
 # Shows the details of one managed VHost: config path, type, document
 # root / upstream / redirect target / PHP-FPM socket, log paths, the
 # marker-persisted server options (www mode, index, root return,
-# autoindex, charset, custom headers, exact locations, deny rules,
 # server tokens), SSL certificate state, enabled state. Read-only,
-# changes nothing.
 vhost_show() {
     local domain="$1"
     local config_file="${DEFAULT_NGINX_AVAILABLE}/${domain}.conf"

@@ -117,7 +117,7 @@ fi
 [[ "$(vhost_docroot_for_type /var/www/example.test node)" == '/var/www/example.test' ]] || fail "node VHosts serve nothing: document root is the site directory"
 [[ "$(vhost_docroot_for_type /var/www/example.test redirect)" == '/var/www/example.test' ]] || fail "redirect VHosts serve nothing: document root is the site directory"
 
-# Underscored site directory names (node1 standard).
+# Underscored site directory names.
 [[ "$(vhost_site_dir_name example.com)" == 'example_com' ]] || fail "example.com must map to example_com"
 [[ "$(vhost_site_dir_name portainer.maralexno.de)" == 'portainer_maralexno_de' ]] || fail "portainer.maralexno.de must map to portainer_maralexno_de"
 

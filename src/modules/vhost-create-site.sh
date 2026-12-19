@@ -58,7 +58,7 @@ vhost_create_site_dirs() {
     fi
     case "$based_on" in
         proxy|node|redirect)
-            # Proxy-only VHosts have logs/ only (node1 standard).
+            # Proxy-only VHosts have logs/ only.
             if ! mkdir -m 0755 -- "$log_dir"; then
                 ui_error "Unable to create the VHost directory structure."
                 vhost_cleanup_new_site "$site_dir"

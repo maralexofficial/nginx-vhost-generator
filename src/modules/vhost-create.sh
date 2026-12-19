@@ -106,11 +106,9 @@ vhost_create() {
     docroot="$(vhost_docroot_for_type "$site_dir" "$type")" || return 1
 
     # The ACME challenge location serves from the shared Certbot
-    # webroot by default (node1 standard: /var/www/letsencrypt/);
+    # webroot by default (default: /var/www/letsencrypt/);
     # CERTBOT_WEBROOT overrides it per invocation. Existing VHosts are
-    # unaffected: --adopt and --regenerate keep the webroot read from
     # the existing config, so only newly created VHosts get the new
-    # default.
     if [[ -n "${CERTBOT_WEBROOT:-}" ]]; then
         acme_webroot="$CERTBOT_WEBROOT"
     else

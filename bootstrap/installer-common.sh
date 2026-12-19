@@ -167,9 +167,6 @@ nvm_installer_write_stub_manifest() {
 # nvm_installer_ensure_config_dirs CONFIG_DIR
 # Creates the configuration directory and the custom-stubs directory
 # inside it (stubs/ + stubs/locations/). Existing content is never
-# touched: custom stubs survive every update byte-identical because
-# they live in the configuration tree, not the program tree.
-# Symlinks or plain files in their place are refused.
 nvm_installer_ensure_config_dirs() {
     local config_dir="$1" dir
     for dir in "$config_dir" "$config_dir/stubs" "$config_dir/stubs/locations"; do
@@ -204,11 +201,7 @@ nvm_installer_install_links() {
 # nvm_installer_ensure_optional INSTALL_DIR TARGET
 # The optional dependency (certbot) is never installed silently:
 # dependencies_ensure_optional asks first (default No, prompt on
-# /dev/tty, NVM_AUTO_INSTALL_DEPS=true installs without asking)
 # and declining only warns. The managed logrotate rule is ensured
-# either way. nginx and logrotate are settled by the
-# hard-requirement gates before this runs and are not asked about
-# again.
 nvm_installer_ensure_optional() {
     APP_ROOT="$1"
     export APP_ROOT
@@ -220,7 +213,4 @@ nvm_installer_ensure_optional() {
 # --- Entrypoint bootstrap shared by install.sh/update.sh/migrate.sh ---
 # install.sh, update.sh and migrate.sh source this file from
 # their local tree; bootstrap.sh owns all downloading.
-# Checks/traps/source resolution live in the sibling module; sourced
-# here so entrypoints keep loading a single file.
-# shellcheck source=installer-checks.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/installer-checks.sh"

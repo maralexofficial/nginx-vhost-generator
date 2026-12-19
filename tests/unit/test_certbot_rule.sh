@@ -84,7 +84,7 @@ printf '%s\n' \
     '}' > "$TEST_ROOT/nginx/available/example.com.conf"
 ln -s "$TEST_ROOT/nginx/available/example.com.conf" "$TEST_ROOT/nginx/enabled/example.com.conf"
 
-# HTTP-01 uses the shared webroot by default (node1 standard).
+# HTTP-01 uses the shared webroot by default.
 : > "$CERTBOT_ARGV_LOG"
 certbot_request_certificate example.com http admin@example.com false || fail "HTTP-01 request should succeed with mocked certbot"
 grep -q '^certonly ' "$CERTBOT_ARGV_LOG" || fail "HTTP-01 must invoke certbot certonly"

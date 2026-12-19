@@ -44,9 +44,6 @@ vhost_strip_local_path_blocks() {
 # Normalizes a config for line comparison: drops Certbot's
 # `if ($host ...) { return 301 ...; }` redirect block, strips
 # full-line comments and trailing ` #...` comments, collapses
-# whitespace, drops empty lines, and drops plain `listen 443 ssl;`
-# lines (the stub renders them with `http2 on;`, a known safe upgrade, not
-# a lost directive). The result is a sorted list of unique lines.
 vhost_normalize_config() {
     local config_file="$1"
     awk '
@@ -68,9 +65,6 @@ vhost_normalize_config() {
 # Writes a copy of a config with literal string replacements applied
 # (OLD1 -> NEW1, OLD2 -> NEW2, ...) and prints the temp file path.
 # Adopt uses it to rewrite the old document root, ACME webroot and log
-# paths to the new standard paths before comparing, so intended
-# normalization changes are not reported as lost directives.
-# Usage: vhost_rewrite_paths CONFIG_FILE OLD1 NEW1 [OLD2 NEW2 ...]
 vhost_rewrite_paths() {
     local config_file="$1"
     shift
@@ -99,10 +93,6 @@ vhost_rewrite_paths() {
 # changes (standard paths, access-log / X-Forwarded-For option modes)
 # in the old config so they are not reported as lost directives.
 # Option rewrites use full-line literals, never bare words.
-# Usage: vhost_adopt_compare_config CONFIG OLD_ROOT STD_DOCROOT
-#        ACME_OLD ACME_NEW ACCESS_OLD ACCESS_MODE(on|off) TARGET_DIR
-#        ERROR_OLD FORWARDED_FOR [INTERCEPT] [MAX_BODY] [TIMEOUT]
-#        [WEBSOCKETS] [ERROR_MODE]
 vhost_adopt_compare_config() {
     local config_file="$1" old_root="$2" std_docroot="$3"
     local acme_old="$4" acme_new="$5" access_old="$6" access_mode="$7"

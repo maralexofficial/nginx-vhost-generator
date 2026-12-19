@@ -68,9 +68,6 @@ nvm_installer_validate_paths() {
 # Sets SOURCE_ROOT, SOURCE_CHANNEL, SOURCE_TAG, SOURCE_REF. Channel
 # logic lives exactly once in bootstrap.sh: it passes the verified
 # source tree via NVM_BOOTSTRAP_* env (selection consumed, never
-# forwarded). Without it, the local tree next to the entrypoint is
-# the source and nothing is downloaded. OFFLINE_DIR is update.sh's
-# offline/test hook.
 nvm_installer_resolve_source() {
     local script_path="$1" install_dir="$2" verb="$3" offline_dir="${4:-}"
     # shellcheck disable=SC2034

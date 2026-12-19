@@ -18,9 +18,6 @@ vhost_option_defaults() {
 # Shared parser for the toggleable VHost options. Sets the caller's
 # state variables (dynamic scope): access_log_mode, error_log_mode,
 # forwarded_for, local_paths, allow_rules, intercept_errors,
-# max_body_size, proxy_timeout, websockets, plus *_given flags.
-# Usage: vhost_parse_common_option OPTION [VALUE]; rc 2 on bad value.
-# shellcheck disable=SC2034
 vhost_parse_common_option() {
     local opt="$1" value="${2:-}" normalized
     case "$opt" in
@@ -83,9 +80,6 @@ vhost_option_takes_value() {
 # Applies all proxy options to a rendered location fragment and
 # appends local-only and allow locations. With --allow rules the
 # main location returns 404 and only the allowed method+path
-# locations proxy to the upstream.
-# Usage: vhost_apply_proxy_options LOCATION UPSTREAM FORWARDED_FOR
-#        WEBSOCKETS INTERCEPT MAX_BODY TIMEOUT LOCAL_PATHS ALLOW_RULES
 vhost_apply_proxy_options() {
     local location="$1" upstream="$2" forwarded="$3" websockets="$4"
     local intercept="$5" max_body="$6" timeout="$7" local_paths="$8" allow_rules="$9"

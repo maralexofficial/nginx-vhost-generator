@@ -5,10 +5,6 @@ CERTBOT_LIVE_DIR="${CERTBOT_LIVE_DIR:-/etc/letsencrypt/live}"
 # Resolves the certificate directory for a domain and prints it.
 # Prefers the exact /etc/letsencrypt/live/<domain>/ directory when it
 # holds a certificate (fullchain.pem + privkey.pem, both non-empty);
-# otherwise falls back to the highest-numbered <domain>-NNNN/ suffix
-# directory that does (Certbot creates those when the requested
-# certificate name is already taken, e.g. mail.maralexno.de-0001).
-# Fails when no usable directory exists.
 certbot_certificate_dir() {
     local domain="$1" candidate
     local -a suffix_dirs=()

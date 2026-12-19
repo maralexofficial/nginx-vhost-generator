@@ -80,9 +80,6 @@ logrotate_set_compress() {
 # Prints the expected content of the managed logrotate rule.
 # missingok/notifempty/sharedscripts are always rendered: a missing
 # or empty log must not error or rotate, and postrotate must run once
-# for all matched logs. Compression on renders compress+delaycompress;
-# off renders explicit nocompress so a global logrotate.conf compress
-# default cannot silently re-enable it.
 logrotate_rule_content() {
     local compress
     [[ "$DEFAULT_WEB_OWNER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ \

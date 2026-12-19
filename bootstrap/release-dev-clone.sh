@@ -42,11 +42,6 @@ nvm_channel_pull_clone() {
 # nvm_channel_origin_is_this_project ORIGIN_URL
 # A remote origin must resolve to exactly the selected owner/repo
 # slug. SSH host aliases (deploy keys) are accepted because the
-# slug parser reads the path, not the host: e.g.
-# git@github-maralexofficial-nginx-vhost-generator:maralexofficial/nginx-vhost-generator.git
-# A local path/file mirror is operator-configured and the tree
-# identity is verified by the required-files/VERSION checks before
-# anything installs.
 nvm_channel_origin_is_this_project() {
     local origin_url="$1" slug
     case "$origin_url" in
