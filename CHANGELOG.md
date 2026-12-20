@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `error_page` rendering: the `=/path` marker form now renders as
+  `error_page CODE = /path;` (`=` as its own token) instead of the
+  invalid one-token `=/path`. Plain `/path` (original status kept,
+  e.g. a 502 maintenance page) and `=/path` (status taken from the
+  page) are now kept distinct through create, adopt and regenerate
+  instead of plain directives being silently converted to the `=`
+  form.
+
 - Installer entry-point audit: `bash bootstrap.sh uninstall` added
   (local-only), uninstall removes only its own CLI links and reads
   its confirmation from the terminal, install/migrate verify with

@@ -119,9 +119,14 @@ printf '%s\n' "$show_solo" | grep -q "^Certificate:[[:space:]]\+$TEST_ROOT/certs
     exit 1
 }
 
-# --ensure-logrotate: no logrotate binary here, so it warns and fails —
-# but the rule file stays correct.
-if logrotate_ensure_rule >/dev/null 2>&1; then
+# --ensure-logrotate: without a logrotate binary it warns and fails,
+# with one it succeeds; either way the rule file stays correct.
+if command -v logrotate >/dev/null 2>&1; then
+    logrotate_ensure_rule >/dev/null 2>&1 || {
+        printf '%s\n' '--ensure-logrotate must succeed while logrotate is present.' >&2
+        exit 1
+    }
+elif logrotate_ensure_rule >/dev/null 2>&1; then
     printf '%s\n' '--ensure-logrotate must fail while logrotate is missing.' >&2
     exit 1
 fi

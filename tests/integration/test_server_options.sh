@@ -73,7 +73,7 @@ server {
     location ~* \\.(env|ini|log|sql|sqlite|sqlite3|bak|conf|dist)\$ {
         deny all;
     }
-    error_page 502 503 504 /maintenance.html;
+    error_page 502 503 504 = /maintenance.html;
     location = /maintenance.html {
         internal;
         root /opt/legacyapp;
@@ -85,9 +85,9 @@ EOF
     || fail 'adopt with server options'
 conf="$TEST_ROOT/nginx/available/legacy.example.test.conf"
 grep -q '# NVM www-mode: alias' "$conf" || fail 'adopt www detect'
-grep -q '# NVM error-page: 502 503 504 =/maintenance.html' "$conf" || fail 'adopt error-page detect'
+grep -q '# NVM error-page: 502 503 504 =/maintenance.html' "$conf" || fail 'adopt spaced = detect canonical marker'
 grep -q '# NVM error-root: /opt/legacyapp' "$conf" || fail 'adopt error-root detect'
-grep -q 'error_page 502 503 504 =/maintenance.html;' "$conf" || fail 'adopt error_page render'
+grep -q 'error_page 502 503 504 = /maintenance.html;' "$conf" || fail 'adopt spaced = render'
 grep -q 'internal;' "$conf" || fail 'adopt internal location'
 grep -q 'add_header X-Frame-Options "SAMEORIGIN" always;' "$conf" || fail 'adopt header detect'
 grep -q 'charset utf-8;' "$conf" || fail 'adopt charset detect'
@@ -103,13 +103,28 @@ out="$("$CLI" --regenerate legacy.example.test --yes 2>&1)" || fail 'regenerate'
     --error-page '404 =/not-found.html' --error-root /opt/myapp \
     --error-snippet off --no-enable --yes >/dev/null || fail 'error page create'
 conf="$TEST_ROOT/nginx/available/legacyproxy.example.test.conf"
-grep -q 'error_page 502 503 504 =/maintenance.html;' "$conf" || fail 'error_page line'
-grep -q 'error_page 404 =/not-found.html;' "$conf" || fail 'second error_page'
+grep -q 'error_page 502 503 504 = /maintenance.html;' "$conf" || fail 'error_page line renders = as own token'
+grep -q 'error_page 404 = /not-found.html;' "$conf" || fail 'second error_page'
+grep -q '# NVM error-page: 502 503 504 =/maintenance.html' "$conf" || fail 'error-page marker keeps = form'
+if grep -q 'error_page 502 503 504 =/maintenance.html;' "$conf"; then fail 'one-token =/path must not render'; fi
 grep -q 'location = /maintenance.html' "$conf" || fail 'internal location'
 grep -q 'root /opt/myapp;' "$conf" || fail 'error root'
 grep -q '# NVM error-snippet: off' "$conf" || fail 'snippet marker'
 out="$("$CLI" --regenerate legacyproxy.example.test --yes 2>&1)" || fail 'error page regenerate'
 [[ "$out" == *'already up to date'* ]] || fail "error page regenerate noop: $out"
+# Plain form keeps the original status; spaced '= /path' input is
+# accepted and stored in the canonical '=/path' marker form.
+"$CLI" --create plainerr.example.test proxy 127.0.0.1:3001 \
+    --error-page '502 503 504 /maintenance.html' \
+    --error-page '404 = /not-found.html' --error-root /opt/myapp \
+    --no-enable --yes >/dev/null || fail 'plain/spaced error page create'
+conf="$TEST_ROOT/nginx/available/plainerr.example.test.conf"
+grep -q 'error_page 502 503 504 /maintenance.html;' "$conf" || fail 'plain error_page render'
+grep -q 'error_page 404 = /not-found.html;' "$conf" || fail 'spaced = error_page render'
+grep -q '# NVM error-page: 502 503 504 /maintenance.html' "$conf" || fail 'plain marker'
+grep -q '# NVM error-page: 404 =/not-found.html' "$conf" || fail 'spaced = marker canonical'
+out="$("$CLI" --regenerate plainerr.example.test --yes 2>&1)" || fail 'plain error page regenerate'
+[[ "$out" == *'already up to date'* ]] || fail "plain error page regenerate noop: $out"
 if "$CLI" --create bad3.example.test static --error-page 'abc =/x.html' --yes >/dev/null 2>&1; then
     fail 'invalid error-page must fail'
 fi
@@ -182,6 +197,7 @@ EOF
 conf="$TEST_ROOT/nginx/available/oldproxy.example.test.conf"
 grep -q '# NVM proxy-cache: off' "$conf" || fail 'adopt proxy-cache marker'
 grep -q 'proxy_cache off;' "$conf" || fail 'adopt proxy_cache render'
-grep -q '# NVM error-page: 502 503 504 =/maintenance.html' "$conf" || fail 'adopt plain error-page canonical marker'
+grep -q '# NVM error-page: 502 503 504 /maintenance.html' "$conf" || fail 'adopt plain error-page marker stays plain'
+grep -q 'error_page 502 503 504 /maintenance.html;' "$conf" || fail 'adopt plain error_page render stays plain'
 
 printf 'Server options integration tests passed.\n'

@@ -46,8 +46,12 @@ vhost_server_extras() {
     while IFS= read -r line; do
         [[ -n "$line" ]] || continue
         local codes="${line% *}" epath="${line##* }"
-        epath="${epath#=}"
-        printf '    error_page %s =%s;\n' "$codes" "$epath"
+        if [[ "$epath" == =* ]]; then
+            epath="${epath#=}"
+            printf '    error_page %s = %s;\n' "$codes" "$epath"
+        else
+            printf '    error_page %s %s;\n' "$codes" "$epath"
+        fi
         case " ${seen_paths[*]} " in *" $epath "*) ;; *)
             seen_paths+=("$epath")
             printf '    location = %s {\n        internal;\n' "$epath"

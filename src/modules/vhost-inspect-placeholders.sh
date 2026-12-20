@@ -100,7 +100,7 @@ vhost_read_placeholders() {
     root_return_detected="$(awk '/^[[:space:]]*location \/ \{$/{inb=1;next} inb && /return [0-9]{3};/{match($0,/[0-9]{3}/); print substr($0,RSTART,3); exit} inb && /^    }$/{inb=0}' "$clean")"
     headers_detected="$(grep -E '^[[:space:]]*add_header[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*add_header[[:space:]]+//; s/[[:space:]]+always;$//; s/;$//' | sed -E -e 's/^([^ ]+) "(.*)"$/\1: \2/' -e 't' -e 's/^([^ ]+) (.*)$/\1: \2/' | sort -u | paste -sd$'\n' -)"
     local error_pages_detected='' error_root_detected=''
-    error_pages_detected="$(grep -E '^[[:space:]]*error_page[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*error_page[[:space:]]+//; s/;$//; s# /# =/#' | sort -u | paste -sd$'\n' -)"
+    error_pages_detected="$(grep -E '^[[:space:]]*error_page[[:space:]]' "$clean" | sed -E 's/^[[:space:]]*error_page[[:space:]]+//; s/;$//; s# = /# =/#' | sort -u | paste -sd$'\n' -)"
     error_root_detected="$(awk '
         /^[[:space:]]*location[[:space:]]+=[[:space:]]+\/[^[:space:]{]+[[:space:]]*\{/ { inb=1; internal=0; r=""; next }
         inb && /internal;/ { internal=1 }

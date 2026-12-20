@@ -176,7 +176,7 @@ sudo nginx-vhost-generator --logrotate-compress on
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--error-page 'CODE [CODE...] =/path'` (repeatable) | none | Custom error page, e.g. `'502 503 504 =/maintenance.html'`; an `internal;` exact location is generated; `--no-error-pages` clears |
+| `--error-page 'CODE [CODE...] /path'` (repeatable) | none | Custom error page keeping the original status, e.g. `'502 503 504 /maintenance.html'`; the `=/path` form (also `= /path`) instead takes the status from the page itself. An `internal;` exact location is generated; `--no-error-pages` clears |
 | `--error-root PATH` | site root | Directory holding the error-page files (e.g. `/opt/myapp`); `--no-error-root` clears |
 | `--error-snippet on\|off` | on | Include `/etc/nginx/snippets/global-error-location.conf` in the HTTPS block; `--no-error-snippet` = off |
 
@@ -187,12 +187,13 @@ for backend outages is just an error page for 502/503/504:
 
 ```bash
 sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:3001 \
-  --error-page '502 503 504 =/maintenance.html' --error-root /opt/myapp \
+  --error-page '502 503 504 /maintenance.html' --error-root /opt/myapp \
   --enable --ssl --email admin@example.com --method http --yes
 ```
 
-`--adopt` detects existing `error_page` directives plus their
-internal location and root, and keeps them; the same flags override
+`--adopt` detects existing `error_page` directives (plain, `=/path`
+and `= /path` forms, kept distinct) plus their internal location
+and root, and keeps them; the same flags override
 or clear (`--no-error-pages`, `--no-error-root`, `--error-snippet on`).
 
 ## Examples

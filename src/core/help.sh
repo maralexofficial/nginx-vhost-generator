@@ -84,9 +84,10 @@ app_print_help() {
         "       /.well-known (stub default on for static/php/laravel)" \
         "--server-tokens / --no-server-tokens: nginx version in error pages" \
         "       and Server header (default on; off renders server_tokens off;)" \
-        "--error-page 'CODE [CODE...] =/path': repeatable custom error page" \
-        "       (e.g. '502 503 504 =/maintenance.html'); internal location" \
-        "       is generated; --no-error-pages clears" \
+        "--error-page 'CODE [CODE...] /path': repeatable custom error page" \
+        "       keeping the original status (e.g. '502 503 504" \
+        "       /maintenance.html'); '=/path' takes the page status;" \
+        "       internal location is generated; --no-error-pages clears" \
         "--proxy-cache on|off: off renders 'proxy_cache off;' (proxy/node)" \
         "--error-root PATH: directory holding the error-page files" \
         "       (default: site root); --no-error-root clears" \

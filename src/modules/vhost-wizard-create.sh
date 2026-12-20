@@ -166,7 +166,7 @@ app_wizard_create() {
     custom_headers="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
     wizard_ask "Exact locations, |-separated '/path mime/type' (empty for none)" '' || return 1
     exact_locations="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
-    wizard_ask "Error pages, |-separated 'CODE =/path' (empty for none, e.g. 502 503 504 =/maintenance.html)" '' || return 1
+    wizard_ask "Error pages, |-separated 'CODE /path' (empty for none, e.g. 502 503 504 /maintenance.html; =/path takes the page status)" '' || return 1
     error_pages="$(printf '%s' "$WIZARD_ANSWER" | tr '|' '\n')"
     wizard_ask "Error page root directory (empty for site root, e.g. /opt/myapp)" '' || return 1
     error_root="$WIZARD_ANSWER"

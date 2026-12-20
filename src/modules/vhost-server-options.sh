@@ -52,24 +52,33 @@ vhost_exact_add_validated() {
     esac
 }
 
-# Validates --error-page 'CODE [CODE...] =/path' (also plain /path).
+# Validates --error-page 'CODE [CODE...] /path' (keeps the original
+# status) or '... =/path' / '... = /path' (status from the page).
 validate_error_page() {
     local -a parts=($1)
-    local last="${parts[$((${#parts[@]}-1))]}" code
-    [[ ${#parts[@]} -ge 2 ]] || return 1
+    local last="${parts[$((${#parts[@]}-1))]}" code count=${#parts[@]}
+    [[ $count -ge 2 ]] || return 1
     validate_local_path "${last#=}" || return 1
-    for code in "${parts[@]:0:$((${#parts[@]}-1))}"; do
+    [[ "${parts[$((count-2))]}" == '=' ]] && count=$((count-1))
+    [[ $count -ge 2 ]] || return 1
+    for code in "${parts[@]:0:$((count-1))}"; do
         [[ "$code" =~ ^[1-5][0-9][0-9]$ ]] || return 1
     done
 }
 
 vhost_error_page_add_validated() {
     validate_error_page "$2" || {
-        ui_error "--error-page must be 'CODE [CODE...] =/path': $2"
+        ui_error "--error-page must be 'CODE [CODE...] /path' or 'CODE [CODE...] =/path': $2"
         return 2
     }
-    local normalized="${2% *} =${2##* }"
-    normalized="${normalized% =*} =/${normalized##*=/}"
+    local -a parts=($2)
+    local last="${parts[$((${#parts[@]}-1))]}" codes normalized
+    if [[ "${parts[$((${#parts[@]}-2))]}" == '=' ]]; then
+        codes="${parts[*]:0:$((${#parts[@]}-2))}"; last="=$last"
+    else
+        codes="${parts[*]:0:$((${#parts[@]}-1))}"
+    fi
+    normalized="$codes $last"
     case $'\n'"$1"$'\n' in
         *$'\n'"$normalized"$'\n'*) printf '%s' "$1" ;;
         *) printf '%s' "${1:+$1$'\n'}$normalized" ;;
