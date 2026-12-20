@@ -88,10 +88,18 @@ def find_duplicates(files: dict[str, list[str]], window: int, top: int):
 def check_allowlist(cfg: dict, today: datetime.date):
     """Return (allowed_paths, failures) validating reason + expiry."""
     allowed, failures = set(), []
+    permanent = {"bootstrap.sh", "install.sh", "update.sh",
+                 "uninstall.sh", "migrate.sh", "deploy.sh"}
     for entry in cfg["allowlist"]:
         path = entry.get("path", "")
         reason = (entry.get("reason") or "").strip()
         expires_raw = entry.get("expires", "")
+        # Installer entry points are permanently allowlisted with
+        # exactly this reason and no expiry; legacy entries expire.
+        if path in permanent and reason == "single-file installer entry point" \
+                and not expires_raw:
+            allowed.add(path)
+            continue
         if not path or not reason or not expires_raw:
             failures.append(
                 f"allowlist entry {entry!r}: path, reason and expires "

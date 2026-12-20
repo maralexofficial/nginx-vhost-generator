@@ -178,13 +178,13 @@ done
 )
 cp -- "$NOTES_TMP" "$OUTPUT_DIR/RELEASE-NOTES.md"
 # Standalone entrypoint assets next to the tarball, always.
-for asset_script in bootstrap.sh install.sh update.sh; do
+for asset_script in bootstrap.sh install.sh update.sh uninstall.sh migrate.sh; do
     cp -- "$ROOT_DIR/$asset_script" "$OUTPUT_DIR/$asset_script"
     chmod 0755 "$OUTPUT_DIR/$asset_script"
 done
 (
     cd -- "$OUTPUT_DIR"
-    sha256sum "$ASSET" bootstrap.sh install.sh update.sh > SHA256SUMS
+    sha256sum "$ASSET" bootstrap.sh install.sh update.sh uninstall.sh migrate.sh > SHA256SUMS
     sha256sum --check SHA256SUMS >/dev/null
 )
 
@@ -212,7 +212,7 @@ for entrypoint in "${ENTRYPOINTS[@]}"; do
 done
 
 info "Release artifact: $OUTPUT_DIR/$ASSET"
-info "Entrypoint assets: $OUTPUT_DIR/bootstrap.sh, install.sh, update.sh"
+info "Entrypoint assets: $OUTPUT_DIR/bootstrap.sh, install.sh, update.sh, uninstall.sh, migrate.sh"
 info "Checksum file:    $OUTPUT_DIR/SHA256SUMS"
 info "Release notes:    $OUTPUT_DIR/RELEASE-NOTES.md"
 success "Built $ASSET for $TAG (SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)."

@@ -76,8 +76,8 @@ sudo bash bootstrap.sh update --channel dev
 ```
 
 `bootstrap.sh` is the single online entry point
-(`install|update|migrate`); `install.sh`, `update.sh` and
-`migrate.sh` are local-tree-only and refuse to run piped alone.
+(`install|update|migrate|uninstall`); `install.sh`, `update.sh`,
+`migrate.sh` and `uninstall.sh` are local-tree-only and refuse to run piped alone.
 Full walkthrough: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
 
 ## Canonical paths

@@ -21,7 +21,7 @@ warn() { printf '[WARN] %s\n' "$*"; }
 fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    printf 'Usage: uninstall.sh [--purge] [--yes]\n'
+    printf 'Usage: bash uninstall.sh [--purge] [--yes]\n'
     printf '  --purge   Also remove the configuration directory %s.\n' "$CONFIG_DIR"
     printf '  --yes     Skip the confirmation prompt.\n'
     printf 'VHost configurations, site directories, certificates and the\n'
@@ -33,8 +33,8 @@ while [[ $# -gt 0 ]]; do
         -h|--help) usage; exit 0 ;;
         --purge) PURGE=true; shift ;;
         --yes) YES=true; shift ;;
-        --*) fail "Unknown option: $1. See uninstall.sh --help." ;;
-        *) fail "Unexpected argument: $1. See uninstall.sh --help." ;;
+        --*) fail "Unknown option: $1. See bash uninstall.sh --help." ;;
+        *) fail "Unexpected argument: $1. See bash uninstall.sh --help." ;;
     esac
 done
 
@@ -58,13 +58,32 @@ if [[ "$YES" != true ]]; then
     else
         printf 'Remove %s and the CLI symlinks (configuration in %s is kept)? [type %s to confirm]: ' "$INSTALL_DIR" "$CONFIG_DIR" "yes"
     fi
-    read -r answer || fail "Uninstall cancelled."
+    # Confirmation reads the terminal, never piped stdin.
+    [[ -r /dev/tty ]] || fail "No terminal for the confirmation prompt; re-run interactively or pass --yes."
+    read -r answer < /dev/tty || fail "Uninstall cancelled."
     [[ "$answer" == yes ]] || fail "Uninstall cancelled."
 fi
 
-rm -f -- "$TARGET" "$UNINSTALL_TARGET"
+# Only our own CLI links are removed; a foreign file or link at a
+# CLI path is left untouched and reported, never silently deleted.
+remove_own_link() {
+    local link="$1" target="$2"
+    if [[ -L "$link" && "$(readlink -- "$link")" == "$target" ]]; then
+        rm -f -- "$link"
+    elif [[ -e "$link" || -L "$link" ]]; then
+        warn "Foreign file at CLI path left untouched: $link"
+    fi
+}
+remove_own_link "$TARGET" "$INSTALL_DIR/bin/nginx-vhost-generator"
+remove_own_link "$UNINSTALL_TARGET" "$INSTALL_DIR/uninstall.sh"
 rm -rf -- "$INSTALL_DIR"
 if [[ "$PURGE" == true ]]; then
+    if [[ -L "$CONFIG_DIR" ]]; then
+        fail "Refusing to purge a symlinked configuration directory: $CONFIG_DIR"
+    fi
+    if [[ -e "$CONFIG_DIR" && ! -d "$CONFIG_DIR" ]]; then
+        fail "Configuration path exists but is not a directory: $CONFIG_DIR"
+    fi
     rm -rf -- "$CONFIG_DIR"
     info "Configuration directory removed: $CONFIG_DIR"
 else

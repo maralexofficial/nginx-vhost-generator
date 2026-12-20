@@ -23,7 +23,7 @@ fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 usage() {
     printf 'Usage: bash migrate.sh [SOURCE_DIR]\n'
     printf '  SOURCE_DIR        Checked-out repository to migrate (default: the current directory).\n'
-    printf 'Migration is local-only and downloads nothing; use update.sh afterwards\n'
+    printf 'Migration is local-only and downloads nothing; use bash update.sh afterwards\n'
     printf 'to move to the latest stable release.\n'
 }
 
@@ -47,7 +47,7 @@ SOURCE_VERSION="$(nvm_installer_source_version "$SOURCE_ROOT")"
 [[ "$SOURCE_ROOT" != "$INSTALL_DIR" ]] || fail "Source and installation directory are the same; nothing to migrate."
 
 if [[ -f "$INSTALL_DIR/.nvm-install" && ! -L "$INSTALL_DIR/.nvm-install" && "$(head -n 1 "$INSTALL_DIR/.nvm-install")" == "nginx-vhost-generator:system:v1" ]]; then
-    fail "Nginx VHost Manager is already installed at $INSTALL_DIR. Use update.sh to update it instead of migrating."
+    fail "Nginx VHost Manager is already installed at $INSTALL_DIR. Use bash update.sh to update it instead of migrating."
 fi
 if [[ -e "$INSTALL_DIR" && ! -d "$INSTALL_DIR" ]]; then fail "Installation path exists but is not a directory: $INSTALL_DIR"; fi
 nvm_installer_refuse_foreign_install_dir "$INSTALL_DIR"
@@ -89,5 +89,6 @@ nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"
 info "Verifying the migration..."
 "$TARGET" --version || fail "Migrated CLI does not respond to --version."
 "$TARGET" --list >/dev/null || fail "Migrated CLI does not respond to --list."
+nginx -t >/dev/null 2>&1 || fail "Healthcheck failed: nginx -t did not succeed after migration. Fix the nginx configuration; the migrated tree is at $INSTALL_DIR."
 success "Nginx VHost Manager $SOURCE_VERSION migrated to $INSTALL_DIR (local checkout)."
 info "Existing VHosts are untouched. Take them over one at a time with '$TARGET --adopt DOMAIN' (backup + diff + confirmation)."

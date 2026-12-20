@@ -18,7 +18,7 @@ installed copies) to change the house style for all future VHosts.
 ## Installation and bootstrap channels
 
 `bootstrap.sh` is the single online entry point
-(`bash bootstrap.sh install|update|migrate`):
+(`bash bootstrap.sh install|update|migrate|uninstall`):
 
 - **Stable (default):** downloads the latest tagged GitHub release,
   verifies the downloaded tarball against `SHA256SUMS` before
@@ -34,7 +34,13 @@ installed copies) to change the house style for all future VHosts.
   with clone instructions. The install marker records the commit, so
   a same-version dev update with a new commit is a real update.
 - `install.sh`/`update.sh`/`migrate.sh` are local-tree-only and refuse
-  when piped alone, pointing to the bootstrap.
+  when piped alone, pointing to the bootstrap. `uninstall` is
+  local-only too: it runs the installed `bash uninstall.sh`, removes
+  only the program tree and its own CLI links (foreign files at a
+  CLI path stay untouched), and never removes VHosts, certificates
+  or the logrotate rule; `--purge` also removes the configuration
+  directory. Install, migrate and update verify with `nginx -t`
+  plus the installed CLI; a failed update restores its backup.
 
 Canonical paths: program `/opt/nginx-vhost-generator`, CLI
 `/usr/local/bin/nginx-vhost-generator`, config

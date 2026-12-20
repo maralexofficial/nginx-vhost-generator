@@ -14,7 +14,8 @@ checklist for cutting a stable release.
   `CHANGELOG.md`.
 - Release assets are exactly:
   - `nginx-vhost-generator-X.Y.Z.tar.gz`
-  - `bootstrap.sh`, `install.sh`, `update.sh` (standalone entrypoints)
+  - `bootstrap.sh`, `install.sh`, `update.sh`, `uninstall.sh`,
+    `migrate.sh` (standalone entrypoints)
   - `SHA256SUMS` covering every asset
 - The tarball is built by `scripts/build-release.sh` from an
   explicit runtime allowlist (entrypoints, `bin/`, `bootstrap/`,
@@ -67,7 +68,8 @@ Then create the GitHub Release in the web UI:
    commit if it does not exist yet).
 2. Title: `nginx-vhost-generator vX.Y.Z`.
 3. Paste the contents of `dist/RELEASE-NOTES.md` as the notes.
-4. Attach the tarball, `bootstrap.sh`, `install.sh`, `update.sh`
+4. Attach the tarball, `bootstrap.sh`, `install.sh`, `update.sh`,
+   `uninstall.sh`, `migrate.sh`
    and `SHA256SUMS`. A release without the tarball/SHA256SUMS makes the stable
    installer fail closed, so never publish first and attach later
    without immediately completing the upload.

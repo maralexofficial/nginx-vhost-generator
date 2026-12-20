@@ -47,7 +47,7 @@ for arg in "$@"; do
         -h|--help) usage; exit 0 ;;
         --channel|--channel=*|--version|--version=*)
             fail "Channel selection lives in bootstrap.sh: bash bootstrap.sh install $arg" ;;
-        *) fail "Unknown option: $arg. See install.sh --help." ;;
+        *) fail "Unknown option: $arg. See bash install.sh --help." ;;
     esac
 done
 
@@ -98,12 +98,13 @@ fi
 nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"
 
 info "Verifying the installation..."
-"$TARGET" --version || fail "Installed CLI does not respond to --version. The installation is marked at $INSTALL_DIR; remove it with uninstall.sh before retrying."
-"$TARGET" --list >/dev/null || fail "Installed CLI does not respond to --list. The installation is marked at $INSTALL_DIR; remove it with uninstall.sh before retrying."
+"$TARGET" --version || fail "Installed CLI does not respond to --version. The installation is marked at $INSTALL_DIR; remove it with bash uninstall.sh before retrying."
+"$TARGET" --list >/dev/null || fail "Installed CLI does not respond to --list. The installation is marked at $INSTALL_DIR; remove it with bash uninstall.sh before retrying."
 if [[ "$SOURCE_CHANNEL" == "local" ]]; then
     SOURCE_DESCRIPTION="local checkout"
 else
     SOURCE_DESCRIPTION="$SOURCE_CHANNEL channel${SOURCE_TAG:+ $SOURCE_TAG}"
 fi
+nginx -t >/dev/null 2>&1 || fail "Healthcheck failed: nginx -t did not succeed. The installation is marked at $INSTALL_DIR; fix the nginx configuration or remove it with bash uninstall.sh."
 success "Nginx VHost Manager $SOURCE_VERSION installed at $INSTALL_DIR ($SOURCE_DESCRIPTION)."
 info "Next steps: edit the stubs under $INSTALL_DIR/src/templates/ to match your VHost standard, drop custom stub types into $CONFIG_DIR/stubs/ (see '$TARGET --list-stubs'), then run '$TARGET --help'."

@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Single entry point for online install/update/migrate; channel logic
+# Single entry point for install/update/migrate/uninstall; channel logic
 # lives here exactly once and is never forwarded (no recursion).
 # Stable is SHA256-verified fail-closed. See docs/USER-GUIDE.md.
 
 fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 usage() {
-    printf 'Usage: bash bootstrap.sh install|update|migrate [--channel stable|dev] [--version vX.Y.Z] [mode options]\n'
+    printf 'Usage: bash bootstrap.sh install|update|migrate|uninstall [--channel stable|dev] [--version vX.Y.Z] [mode options]\n'
     printf '  install           Install the latest stable release (default).\n'
     printf '  update            Update to the latest stable release (default).\n'
     printf '  migrate           Migrate a local checkout (local-only, no download).\n'
+    printf '  uninstall         Remove the installed program (local-only, no download).\n'
     printf '  --channel stable  Latest stable GitHub Release, SHA256-verified.\n'
     printf '  --channel dev     Mutable main branch (development only, warned).\n'
     printf '  --version vX.Y.Z  Exactly this stable release (pin/rollback).\n'
@@ -20,9 +21,9 @@ usage() {
 
 mode="${1:-}"
 case "$mode" in
-    install|update|migrate) shift ;;
+    install|update|migrate|uninstall) shift ;;
     -h|--help|'') usage; [[ -n "$mode" ]] && exit 0 || exit 2 ;;
-    *) usage >&2; fail "Unknown mode: $mode (expected install, update or migrate)." ;;
+    *) usage >&2; fail "Unknown mode: $mode (expected install, update, migrate or uninstall)." ;;
 esac
 
 # Load the channel core: from the local tree next to this script when
@@ -92,6 +93,19 @@ if [[ -n "$nvm_dir" && -f "$nvm_dir/$mode.sh" \
     && -f "$nvm_dir/bin/nginx-vhost-generator" \
     && ! -f "$nvm_dir/.nvm-install" ]]; then
     local_root="$nvm_dir"
+fi
+
+if [[ "$mode" == uninstall ]]; then
+    if nvm_channel_selection_is_explicit; then
+        fail "uninstall is local-only and takes no channel/version selection. Run: bash bootstrap.sh uninstall [--purge] [--yes]"
+    fi
+    installed_dir="${NVM_INSTALL_DIR:-/opt/nginx-vhost-generator}"
+    if [[ -f "$installed_dir/.nvm-install" && ! -L "$installed_dir/.nvm-install" \
+        && -f "$installed_dir/uninstall.sh" && ! -L "$installed_dir/uninstall.sh" ]]; then
+        exec bash "$installed_dir/uninstall.sh" "${remaining[@]}"
+    fi
+    [[ -n "$local_root" ]] || fail "uninstall needs the installed tree or a local checkout. Run: bash bootstrap.sh uninstall"
+    exec bash "$local_root/uninstall.sh" "${remaining[@]}"
 fi
 
 if [[ "$mode" == migrate ]]; then

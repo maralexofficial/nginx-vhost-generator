@@ -35,9 +35,9 @@ cmp "$TEST_ROOT/dist1/$ASSET" "$TEST_ROOT/dist2/$ASSET" \
     || fail "release artifact is not reproducible"
 (cd "$TEST_ROOT/dist1" && sha256sum --check SHA256SUMS >/dev/null) \
     || fail "SHA256SUMS does not verify"
-[[ "$(wc -l < "$TEST_ROOT/dist1/SHA256SUMS")" -eq 4 ]] \
-    || fail "SHA256SUMS must cover tarball + bootstrap.sh + install.sh + update.sh"
-for asset_script in bootstrap.sh install.sh update.sh; do
+[[ "$(wc -l < "$TEST_ROOT/dist1/SHA256SUMS")" -eq 6 ]] \
+    || fail "SHA256SUMS must cover tarball + all five entrypoint scripts"
+for asset_script in bootstrap.sh install.sh update.sh uninstall.sh migrate.sh; do
     [[ -x "$TEST_ROOT/dist1/$asset_script" ]] || fail "release asset missing/not executable: $asset_script"
 done
 [[ -s "$TEST_ROOT/dist1/RELEASE-NOTES.md" ]] \

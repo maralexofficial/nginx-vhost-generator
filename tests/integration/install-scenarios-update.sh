@@ -64,6 +64,21 @@ export NVM_UPDATE_SOURCE_DIR="$ROOT_DIR"
 bash "$ROOT_DIR/update.sh" --allow-downgrade || fail "update.sh --allow-downgrade should succeed after the nginx-less update"
 [[ "$(<"$INSTALL_DIR/VERSION")" == "$CURRENT_VERSION" ]] || fail "installed version should be $CURRENT_VERSION after the allowed downgrade"
 
+# --- 3b2. update failure after the wipe restores the backup -------
+# A special file in the source templates makes the copy fail after
+# the program tree was wiped; rollback must restore the old version.
+SRC_BAD="$TEST_ROOT/src-bad"
+cp -a -- "$SRC_NEXT" "$SRC_BAD"
+mkfifo "$SRC_BAD/src/templates/bad.stub"
+export NVM_UPDATE_SOURCE_DIR="$SRC_BAD"
+if bash "$ROOT_DIR/update.sh" >"$TEST_ROOT/update-bad.out" 2>&1; then
+    fail "update.sh with a special file in the source must fail"
+fi
+grep -q 'was restored' "$TEST_ROOT/update-bad.out" || fail "failed update must report the rollback, got: $(<"$TEST_ROOT/update-bad.out")"
+[[ "$(<"$INSTALL_DIR/VERSION")" == "$CURRENT_VERSION" ]] || fail "rolled-back update must restore version $CURRENT_VERSION"
+"$BIN_DIR/nginx-vhost-generator" --version >/dev/null || fail "rolled-back CLI must respond"
+export NVM_UPDATE_SOURCE_DIR="$ROOT_DIR"
+
 # --- 3c. migrate.sh with nginx missing: the gate aborts before
 # anything is moved or copied.
 INSTALL_DIR6="$TEST_ROOT/opt6/nginx-vhost-generator"
@@ -118,3 +133,15 @@ bash "$ROOT_DIR/uninstall.sh" --purge --yes || fail "uninstall.sh --purge should
 [[ ! -e "$INSTALL_DIR2" ]] || fail "uninstall --purge should remove the install directory"
 [[ ! -e "$CONFIG_DIR2" ]] || fail "uninstall --purge should remove the config directory"
 [[ -f "$NGINX_SITES_AVAILABLE/keep.example.test.conf" ]] || fail "uninstall --purge must still never remove VHost configurations"
+
+# --- 6. bootstrap uninstall + foreign CLI file protection ---------
+bash "$ROOT_DIR/migrate.sh" "$ROOT_DIR" || fail "migrate.sh should succeed before bootstrap uninstall"
+rm -f -- "$BIN_DIR2/nginx-vhost-generator"
+printf '%s\n' 'foreign tool, do not delete' > "$BIN_DIR2/nginx-vhost-generator"
+bash "$ROOT_DIR/bootstrap.sh" uninstall --yes >"$TEST_ROOT/bootstrap-uninstall.out" 2>&1 \
+    || fail "bash bootstrap.sh uninstall should succeed: $(<"$TEST_ROOT/bootstrap-uninstall.out")"
+[[ ! -e "$INSTALL_DIR2" ]] || fail "bootstrap uninstall should remove the install directory"
+[[ "$(<"$BIN_DIR2/nginx-vhost-generator")" == 'foreign tool, do not delete' ]] \
+    || fail "uninstall must never delete a foreign file at the CLI path"
+grep -q 'Foreign file at CLI path left untouched' "$TEST_ROOT/bootstrap-uninstall.out" \
+    || fail "uninstall must report the foreign CLI file"

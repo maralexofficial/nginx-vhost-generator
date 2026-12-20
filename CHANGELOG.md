@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [0.4.0] - release candidate
 
+### Fixed
+
+- Installer entry-point audit: `bash bootstrap.sh uninstall` added
+  (local-only), uninstall removes only its own CLI links and reads
+  its confirmation from the terminal, install/migrate verify with
+  `nginx -t`, a failed update restores its backup on any failure
+  after the backup (not only on failed verification), release
+  assets now also include `uninstall.sh` and `migrate.sh`, and the
+  guard allowlist carries the permanent installer entries without
+  expiry.
+
+
 First stable release. Version 0.3.0 was a main-only milestone and
 was never published as a stable release; existing main installations
 therefore receive a real update. Installers and updaters now default

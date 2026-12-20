@@ -51,7 +51,7 @@ for arg in "$@"; do
         --allow-downgrade) ALLOW_DOWNGRADE=true ;;
         --channel|--channel=*|--version|--version=*)
             fail "Channel selection lives in bootstrap.sh: bash bootstrap.sh update $arg" ;;
-        --*) fail "Unknown option: $arg. See update.sh --help." ;;
+        --*) fail "Unknown option: $arg. See bash update.sh --help." ;;
         *) fail "Positional refs are not accepted: $arg. Use bash bootstrap.sh update --channel dev for main or --version vX.Y.Z for a release." ;;
     esac
 done
@@ -79,7 +79,7 @@ nvm_installer_validate_paths "$INSTALL_DIR" "$BIN_DIR" "$CONFIG_DIR" "$TEST_UPDA
 
 marker="$INSTALL_DIR/.nvm-install"
 if [[ ! -f "$marker" || -L "$marker" || "$(head -n 1 "$marker")" != "nginx-vhost-generator:system:v1" ]]; then
-    fail "Nginx VHost Manager is not installed at $INSTALL_DIR (no ownership marker). Run install.sh first."
+    fail "Nginx VHost Manager is not installed at $INSTALL_DIR (no ownership marker). Run bash install.sh first."
 fi
 [[ -f "$INSTALL_DIR/VERSION" ]] || fail "Installed VERSION file is missing: $INSTALL_DIR/VERSION"
 INSTALLED_VERSION="$(tr -d '[:space:]' < "$INSTALL_DIR/VERSION")"
@@ -156,6 +156,43 @@ find "$INSTALL_DIR/backup" -mindepth 1 -maxdepth 1 -type d \
     done
 info "Backup: $BACKUP_DIR"
 
+# Restore the backup on any failure after this point, not only on
+# a failed verification: the program tree is wiped below.
+rollback_update() {
+    warn "Restoring the previous installation from ${BACKUP_DIR}..."
+    find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name backup -exec rm -rf -- {} +
+    tar --no-same-owner -xzf "${BACKUP_DIR}/install.tar.gz" -C "$INSTALL_DIR" || fail "Rollback failed: restore ${BACKUP_DIR} manually."
+    ln -sf -- "$INSTALL_DIR/bin/nginx-vhost-generator" "$TARGET"
+    ln -sf -- "$INSTALL_DIR/uninstall.sh" "$UNINSTALL_TARGET"
+    # Restore the parts outside the program tree that the update may
+    # have changed: config .env, logrotate rule, config-dir mode.
+    if [[ -f "${BACKUP_DIR}/.env" ]]; then
+        install -o root -g root -m 0600 "${BACKUP_DIR}/.env" "$CONFIG_DIR/.env" 2>/dev/null \
+            || cp -p -- "${BACKUP_DIR}/.env" "$CONFIG_DIR/.env" || true
+    fi
+    if [[ -f "${BACKUP_DIR}/logrotate-rule" && -n "${LOGROTATE_RULE_FILE:-}" ]]; then
+        cp -p -- "${BACKUP_DIR}/logrotate-rule" "$LOGROTATE_RULE_FILE" || true
+    fi
+    if [[ -f "${BACKUP_DIR}/config-dir-mode" ]]; then
+        chmod "$(cat -- "${BACKUP_DIR}/config-dir-mode")" "$CONFIG_DIR" 2>/dev/null || true
+    fi
+}
+UPDATE_ROLLBACK_ARMED=true
+# EXIT trap, not ERR: fail() exits explicitly and would bypass ERR.
+update_rollback_trap() {
+    local exit_code=$?
+    trap - EXIT INT TERM
+    if [[ "$UPDATE_ROLLBACK_ARMED" == true && "$exit_code" -ne 0 ]]; then
+        rollback_update
+        warn "Update failed (exit code $exit_code); the previous installation (${INSTALLED_VERSION}) was restored from ${BACKUP_DIR}."
+    fi
+    if [[ -n "${TEMP_DIR:-}" && -d "$TEMP_DIR" ]]; then rm -rf -- "$TEMP_DIR"; fi
+    exit "$exit_code"
+}
+trap update_rollback_trap EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # Save the old stubs and the old stub manifest before wiping, so
 # user-edited stubs can be preserved below.
 if [[ -z "$TEMP_DIR" ]]; then
@@ -209,33 +246,16 @@ nvm_installer_install_links "$INSTALL_DIR" "$BIN_DIR"
 
 nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"
 
-# Verify the update; restore the backup on failure.
-rollback_update() {
-    warn "Restoring the previous installation from ${BACKUP_DIR}..."
-    find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name backup -exec rm -rf -- {} +
-    tar --no-same-owner -xzf "${BACKUP_DIR}/install.tar.gz" -C "$INSTALL_DIR" || fail "Rollback failed: restore ${BACKUP_DIR} manually."
-    ln -sf -- "$INSTALL_DIR/bin/nginx-vhost-generator" "$TARGET"
-    ln -sf -- "$INSTALL_DIR/uninstall.sh" "$UNINSTALL_TARGET"
-    # Restore the parts outside the program tree that the update may
-    # have changed: config .env, logrotate rule, config-dir mode.
-    if [[ -f "${BACKUP_DIR}/.env" ]]; then
-        install -o root -g root -m 0600 "${BACKUP_DIR}/.env" "$CONFIG_DIR/.env" 2>/dev/null \
-            || cp -p -- "${BACKUP_DIR}/.env" "$CONFIG_DIR/.env" || true
-    fi
-    if [[ -f "${BACKUP_DIR}/logrotate-rule" && -n "${LOGROTATE_RULE_FILE:-}" ]]; then
-        cp -p -- "${BACKUP_DIR}/logrotate-rule" "$LOGROTATE_RULE_FILE" || true
-    fi
-    if [[ -f "${BACKUP_DIR}/config-dir-mode" ]]; then
-        chmod "$(cat -- "${BACKUP_DIR}/config-dir-mode")" "$CONFIG_DIR" 2>/dev/null || true
-    fi
-}
 if ! nginx -t >/dev/null 2>&1; then
+    UPDATE_ROLLBACK_ARMED=false
     rollback_update
     fail "Verification failed: nginx -t did not succeed. The previous installation (${INSTALLED_VERSION}) was restored."
 fi
 if ! "$TARGET" --list >/dev/null 2>&1; then
+    UPDATE_ROLLBACK_ARMED=false
     rollback_update
     fail "Verification failed: the updated CLI does not respond to --list. The previous installation (${INSTALLED_VERSION}) was restored."
 fi
+UPDATE_ROLLBACK_ARMED=false
 success "Nginx VHost Manager updated: ${INSTALLED_VERSION} -> ${NEW_VERSION}."
 info "Backup of the previous installation: $BACKUP_DIR"
