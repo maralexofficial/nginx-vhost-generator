@@ -1,0 +1,101 @@
+# Release: publish a stable GitHub Release from a version tag.
+#
+# Trigger is a vX.Y.Z tag push only; a push to main never releases
+# or deploys anything. The tag must match VERSION and a CHANGELOG
+# section must exist. The artifact is built by
+# scripts/build-release.sh from an explicit runtime allowlist and
+# is reproducible for the tagged commit.
+#
+# The maintainer uploads this workflow manually (snapshot pushes
+# cannot write .github/workflows) and creates the tag only after
+# explicit release approval. See docs/RELEASING.md, including the
+# manual fallback while Actions jobs are blocked.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Verify, build artifacts and publish release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify tag, VERSION and CHANGELOG agree
+        run: bash scripts/build-release.sh --check-only --tag "$GITHUB_REF_NAME"
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+
+      - name: Run code guard
+        run: python3 scripts/guard.py .
+
+      - name: Validate Bash syntax
+        shell: bash
+        run: |
+          while IFS= read -r -d '' script; do
+            bash -n "$script"
+          done < <(find bin bootstrap scripts src tests -type f \( -name '*.sh' -o -path 'bin/nginx-vhost-generator' \) -print0)
+          bash -n bootstrap.sh
+          bash -n install.sh
+          bash -n update.sh
+          bash -n migrate.sh
+          bash -n uninstall.sh
+
+      - name: Run ShellCheck
+        run: |
+          shellcheck --severity=warning bin/nginx-vhost-generator bootstrap.sh bootstrap/*.sh scripts/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          for test in tests/unit/test_*.sh; do
+            bash "$test"
+          done
+
+      - name: Run integration tests
+        shell: bash
+        run: |
+          for test in tests/integration/test_*.sh; do
+            sudo --preserve-env=PATH bash "$test"
+          done
+
+      - name: Build release artifacts
+        shell: bash
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            bash scripts/build-release.sh --tag "$GITHUB_REF_NAME" --output-dir dist
+          cd dist
+          sha256sum --check SHA256SUMS
+          ls -l
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/nginx-vhost-generator-$version.tar.gz" \
+            dist/bootstrap.sh \
+            dist/install.sh \
+            dist/update.sh \
+            dist/uninstall.sh \
+            dist/migrate.sh \
+            dist/SHA256SUMS \
+            --title "nginx-vhost-generator $GITHUB_REF_NAME" \
+            --notes-file dist/RELEASE-NOTES.md \
+            --verify-tag

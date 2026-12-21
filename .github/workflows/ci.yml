@@ -25,17 +25,24 @@ jobs:
           while IFS= read -r -d '' script; do
             printf 'Checking %s\n' "$script"
             bash -n "$script"
-          done < <(find bin src tests -type f \( -name '*.sh' -o -path 'bin/nginx-vhost-generator' \) -print0)
+          done < <(find bin bootstrap scripts src tests -type f \( -name '*.sh' -o -path 'bin/nginx-vhost-generator' \) -print0)
+          bash -n bootstrap.sh
+          bash -n install.sh
+          bash -n update.sh
+          bash -n migrate.sh
+          bash -n uninstall.sh
       - name: Run unit tests
+        shell: bash
         run: |
-          bash tests/unit/test_helpers.sh
-          bash tests/unit/test_vhost_validation.sh
-          bash tests/unit/test_certbot.sh
-          bash tests/unit/test_certbot_issue.sh
+          for test in tests/unit/test_*.sh; do
+            bash "$test"
+          done
       - name: Run isolated integration tests
+        shell: bash
         run: |
-          sudo --preserve-env=PATH bash tests/integration/test_vhost_create.sh
-          sudo --preserve-env=PATH bash tests/integration/test_vhost_ssl.sh
+          for test in tests/integration/test_*.sh; do
+            sudo --preserve-env=PATH bash "$test"
+          done
       - name: Run ShellCheck
         run: |
-          shellcheck --severity=warning bin/nginx-vhost-generator src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh
+          shellcheck --severity=warning bin/nginx-vhost-generator bootstrap.sh bootstrap/*.sh scripts/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
