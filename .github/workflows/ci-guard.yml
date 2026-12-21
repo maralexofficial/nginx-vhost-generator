@@ -1,0 +1,25 @@
+# Code-structure guard. The maintainer uploads workflow files manually because
+# snapshot pushes cannot write .github/workflows.
+name: Code Guard
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-guard-main
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Code-structure guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Code-structure guard (file size, god-files, duplicates)
+        run: python3 scripts/guard.py .
