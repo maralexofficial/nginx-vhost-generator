@@ -381,7 +381,7 @@ detects a missing Upgrade header); `--no-error-log`
 `X-Forwarded-Host $host` so the upstream never sees a
 client-supplied forwarded host.
 
-Nested subdomain layout (`--parent PARENT_DOMAIN`, also on `--create`):
+Explicit layout (`--layout subdomain|domain` on `--create`/`--adopt`, asked in the wizard): `domain` (default) is the own site directory; `subdomain` nests under the parent, derived by stripping the first label unless `--parent PARENT_DOMAIN` names another parent. `--parent` alone stays compatible and implies `subdomain`; `--layout domain` with `--parent` is refused. Nested subdomain layout:
 a subdomain lives under the parent site directory but outside its
 `htmldocs`, at `<webroot>/<parent_underscored>/subdomains/<label>/`
 with its own `files/`, `htmldocs/` and `logs/`. The config records a

@@ -53,6 +53,10 @@ CLI="$ROOT_DIR/bin/nginx-vhost-generator"
     || fail 'static one-liner'
 "$CLI" --create one-php.example.test php /run/php/php8.4-fpm.sock --enable --yes >/dev/null \
     || fail 'php one-liner'
+"$CLI" --create one-sub.example.test laravel --layout subdomain --yes >/dev/null \
+    || fail 'laravel one-liner with layout subdomain'
+[[ -d "$TEST_ROOT/www/example_test/subdomains/one-sub/htmldocs/public" ]] \
+    || fail 'one-liner layout subdomain'
 "$CLI" --create one-app.example.test laravel --parent example.test --yes >/dev/null \
     || fail 'laravel one-liner with parent'
 [[ -d "$TEST_ROOT/www/example_test/subdomains/one-app/htmldocs/public" ]] \

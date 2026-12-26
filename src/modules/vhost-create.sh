@@ -2,7 +2,7 @@
 
 # --intercept-errors, --max-body-size, --proxy-timeout, --websockets.
 vhost_create() {
-    local domain="${1:-}" type="${2:-}" type_arg='' parent='' arg websockets=yes
+    local domain="${1:-}" type="${2:-}" type_arg='' parent='' layout='' arg websockets=yes
     local access_log_mode error_log_mode forwarded_for local_paths allow_rules
     # shellcheck disable=SC2034
     local intercept_errors max_body_size proxy_timeout local_paths_given allow_rules_given proxy_cache_mode proxy_cache_given
@@ -15,6 +15,7 @@ vhost_create() {
         arg="$1"; shift
         case "$arg" in
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
+            --layout) layout="${1:-}"; shift 2>/dev/null || true ;;
             --*) rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
                 if [[ $rc -eq 3 ]]; then shift 2>/dev/null || true
                 elif [[ $rc -eq 2 ]]; then return 2
@@ -47,7 +48,12 @@ vhost_create() {
         ui_error "--index only applies to static/php/laravel VHosts."
         return 2
     fi
-    local site_dir
+    local site_dir layout_rc=0
+    parent="$(vhost_resolve_layout_parent "$domain" "$layout" "$parent")" || layout_rc=$?
+    if [[ $layout_rc -ne 0 ]]; then
+        ui_error "--layout must be subdomain or domain; --layout domain cannot combine with --parent, and subdomain needs a parent domain."
+        return 2
+    fi
     site_dir="$(vhost_site_dir_for "$domain" "$parent")" || {
         ui_error "--parent must be a parent domain of ${domain}: ${parent}"
         return 1

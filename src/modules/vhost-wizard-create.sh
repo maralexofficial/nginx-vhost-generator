@@ -13,7 +13,7 @@ app_wizard_create() {
     local www_mode index_files root_return autoindex_mode custom_headers charset_value
     local exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
     vhost_server_option_defaults
-    local ssl=no email='' method=http host port suggested_parent logrotate_compress logrotate_default
+    local ssl=no email='' method=http host port suggested_parent logrotate_compress logrotate_default layout=domain
     wizard_say "Create a new VHost (Ctrl+C aborts; nothing is written before the summary confirmation)."
     while true; do
         wizard_ask "Domain name" '' || return 1
@@ -177,11 +177,18 @@ app_wizard_create() {
     if wizard_yes_no "Hide server tokens (server_tokens off)?" no; then server_tokens_mode=off; else [[ $? -eq 2 ]] && return 1; fi
     suggested_parent="${domain#*.}"
     [[ "$suggested_parent" == "$domain" || "$suggested_parent" != *.* ]] && suggested_parent=''
-    wizard_ask "Parent domain for nested layout (empty for standard layout${suggested_parent:+, e.g. $suggested_parent})" '' || return 1
-    parent="$WIZARD_ANSWER"
-    if [[ -n "$parent" ]] && ! vhost_site_dir_for "$domain" "$parent" >/dev/null; then
-        wizard_say "Parent must be a parent domain of $domain: $parent"
-        return 1
+    while true; do
+        wizard_ask "Layout (domain = own directory, subdomain = nested under parent)" "domain" || return 1
+        layout="$WIZARD_ANSWER"
+        case "$layout" in domain|subdomain) break ;; *) wizard_say "Layout must be domain or subdomain." ;; esac
+    done
+    if [[ "$layout" == subdomain ]]; then
+        wizard_ask "Parent domain" "$suggested_parent" || return 1
+        parent="$WIZARD_ANSWER"
+        if [[ -z "$parent" ]] || ! vhost_site_dir_for "$domain" "$parent" >/dev/null; then
+            wizard_say "Parent must be a parent domain of $domain: $parent"
+            return 1
+        fi
     fi
     if wizard_yes_no "Enable the VHost now?" yes; then
         enable=yes
@@ -226,7 +233,7 @@ app_wizard_create() {
     [[ -n "$charset_value" ]] && wizard_say "  Charset:    $charset_value"
     [[ -n "$error_pages" ]] && wizard_say "  Error pages: $(printf '%s' "$error_pages" | paste -sd';' -)"
     wizard_say "  Error snippet: $error_snippet"
-    wizard_say "  Parent:     ${parent:-none (standard layout)}"
+    wizard_say "  Layout:     $layout${parent:+ (parent: $parent)}"
     wizard_say "  Enable:     $enable"
     wizard_say "  SSL:        $ssl${email:+ ($method, $email)}"
     if ! wizard_yes_no "Create this VHost now?" no; then
@@ -234,5 +241,5 @@ app_wizard_create() {
         return 1
     fi
     app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
-        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$logrotate_compress"
+        "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$logrotate_compress" "$layout"
 }

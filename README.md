@@ -5,7 +5,6 @@ Debian 13. VHosts are generated from user-editable stub templates: the
 generator only replaces placeholders such as the domain, so every user
 can adapt the generated VHosts to their own needs before generating.
 
-[![CI](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/maralexofficial/nginx-vhost-generator/actions/workflows/ci.yml)
 
 ## Contents
 
@@ -26,7 +25,7 @@ can adapt the generated VHosts to their own needs before generating.
   `/etc/nginx-vhost-generator/stubs/` (`--list-stubs`).
 - Per-VHost directories `/var/www/<domain_underscored>/` with
   `htmldocs/`, `logs/`, `files/` (proxy-only: `logs/` only; nested
-  subdomains via `--parent`).
+  subdomains via `--layout subdomain`, optionally `--parent`).
 - HTTPS from the stub (TLS 1.2/1.3, HTTP/2, ACME HTTP-01 location),
   atomic config writes, `nginx -t` before every reload, rollback on
   failure, a global operation lock.

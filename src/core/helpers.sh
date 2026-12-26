@@ -55,6 +55,23 @@ vhost_site_dir_for() {
         "$(vhost_site_dir_name "$parent")" "${label//./_}"
 }
 
+# Resolves explicit layout choice to the parent domain (empty =
+# domain layout). --parent stays compatible and implies subdomain.
+vhost_resolve_layout_parent() {
+    local domain="$1" layout="${2:-}" parent="${3:-}"
+    case "$layout" in
+        ''|domain|subdomain) ;;
+        *) return 2 ;;
+    esac
+    if [[ "$layout" == domain && -n "$parent" ]]; then return 2; fi
+    if [[ -n "$parent" ]]; then printf '%s' "$parent"; return 0; fi
+    if [[ "$layout" == subdomain ]]; then
+        parent="${domain#*.}"
+        [[ "$parent" != "$domain" && "$parent" == *.* ]] || return 1
+        printf '%s' "$parent"
+    fi
+}
+
 # Validates a reverse-proxy upstream (host:port, port 1-65535).
 validate_upstream() {
     local upstream="$1" host port

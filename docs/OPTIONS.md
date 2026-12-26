@@ -137,7 +137,16 @@ sudo nginx-vhost-generator --logrotate-compress on
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--parent PARENT` | standard layout | Nest under `<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs}` |
+| `--layout subdomain\|domain` | `domain` | Explicit layout: `domain` = own `<webroot>/<domain_underscored>/`; `subdomain` = nested under the parent (derived by stripping the first label, or named by `--parent`) |
+| `--parent PARENT` | derived for subdomain | Nest under `<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs}`; implies `--layout subdomain`, conflicts with `--layout domain` |
+
+Examples:
+
+```bash
+sudo nginx-vhost-generator --create example.com static --layout domain
+sudo nginx-vhost-generator --create cms.example.com laravel --layout subdomain
+sudo nginx-vhost-generator --create cms.dev.example.com laravel --layout subdomain --parent example.com
+```
 | `--enable` / `--no-enable` | enable | Enable after creation |
 | `--ssl --email E [--method http\|cloudflare]` | off | Request certificate and enable SSL |
 | `--yes` | prompt | Non-interactive confirmation |

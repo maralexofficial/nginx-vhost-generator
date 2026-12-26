@@ -34,6 +34,8 @@ to the latest stable GitHub Release and fail closed without one.
 
 ### Added
 
+- Explicit `--layout subdomain|domain` choice on create/adopt and in the wizard; `--parent` stays compatible (implies subdomain, names a non-derived parent).
+
 - Code-structure guard (`scripts/guard.py` + `guard.json`): warn above
   250 lines, fail above 400, god-file signals and duplicate-block
   detection. The duplicate baseline is capped at the exact current

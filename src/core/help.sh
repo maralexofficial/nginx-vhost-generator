@@ -5,7 +5,7 @@ app_print_help() {
         "Usage:" \
         "  nginx-vhost-generator [--help|--version]" \
         "  nginx-vhost-generator --wizard" \
-        "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA] [--parent P] [--websockets|--no-websockets]" \
+        "  nginx-vhost-generator --create DOMAIN TYPE [EXTRA] [--layout subdomain|domain] [--parent P] [--websockets|--no-websockets]" \
         "      [--no-access-log|--access-log] [--forwarded-for append|overwrite]" \
         "      [--local-path /path ...] [--allow 'METHOD =/path' ...]" \
         "      [--no-intercept-errors] [--max-body-size SIZE] [--proxy-timeout SEC]" \
@@ -30,7 +30,7 @@ app_print_help() {
         "  nginx-vhost-generator --request-certificate DOMAIN METHOD EMAIL [--wildcard]" \
         "  nginx-vhost-generator --enable-ssl DOMAIN" \
         "  nginx-vhost-generator --check-renewal" \
-        "  nginx-vhost-generator --adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN]" \
+        "  nginx-vhost-generator --adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--layout subdomain|domain] [--parent PARENT_DOMAIN]" \
         "      [--no-access-log|--access-log] [--forwarded-for append|overwrite]" \
         "      [--local-path /path ...] [--allow 'METHOD =/path' ...] [--no-allow]" \
         "      [--no-intercept-errors] [--max-body-size SIZE] [--proxy-timeout SEC]" \
@@ -96,7 +96,12 @@ app_print_help() {
         "--logrotate-compress on|off: compress rotated logs (default on;" \
         "       persisted in the config tree, respected by --ensure-logrotate," \
         "       install/update and --create; off renders nocompress)" \
+        "--layout subdomain|domain: explicit site layout (default domain:" \
+        "       own <webroot>/<domain_underscored>/ directory; subdomain:" \
+        "       nested under the parent, derived by stripping the first" \
+        "       label unless --parent names another parent domain)" \
         "--parent: nest a subdomain under the parent site directory" \
-        "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs})" "" \
+        "       (<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs});" \
+        "       implies --layout subdomain and conflicts with domain" "" \
         "Options:" "  -h, --help       Show this help" "  -V, --version    Show version"
 }

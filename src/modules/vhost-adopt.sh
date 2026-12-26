@@ -9,7 +9,7 @@
 # only after explicit confirmation.
 # --no-error-log|--error-log and proxy/node only --forwarded-for,
 vhost_adopt() {
-    local rc=0 domain='' type_arg='' extra='' force=false yes=false arg parent=''
+    local rc=0 domain='' type_arg='' extra='' force=false yes=false arg parent='' layout=''
     local access_log_mode='' error_log_mode='' forwarded_for='' local_paths=''
     local allow_rules='' intercept_errors='' max_body_size='' proxy_timeout='' websockets=''
     local local_paths_given=false allow_rules_given=false proxy_cache_mode='' proxy_cache_given=false
@@ -24,6 +24,7 @@ vhost_adopt() {
             --force) force=true ;;
             --yes) yes=true ;;
             --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
+            --layout) layout="${1:-}"; shift 2>/dev/null || true ;;
             --*)
                 rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
                 case $rc in
@@ -39,6 +40,12 @@ vhost_adopt() {
     type_arg="${positionals[1]:-}"
     extra="${positionals[2]:-}"
     [[ -n "$domain" ]] || { ui_error "--adopt requires a domain."; return 2; }
+    local layout_rc=0
+    parent="$(vhost_resolve_layout_parent "$domain" "$layout" "$parent")" || layout_rc=$?
+    if [[ $layout_rc -ne 0 ]]; then
+        ui_error "--layout must be subdomain or domain; --layout domain cannot combine with --parent, and subdomain needs a parent domain."
+        return 2
+    fi
 
     local config_file="${DEFAULT_NGINX_AVAILABLE}/${domain}.conf"
     local enabled_link="${DEFAULT_NGINX_ENABLED}/${domain}.conf"
