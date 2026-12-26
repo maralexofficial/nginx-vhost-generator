@@ -3,20 +3,19 @@
 # Guided create wizard plus full-parameter one-liner; prompts use tty.
 # Every wizard field has a CLI equivalent. See docs/USER-GUIDE.md.
 
-# app_create_full DOMAIN TYPE EXTRA PARENT WEBSOCKETS ENABLE SSL EMAIL METHOD
+# app_create_full DOMAIN TYPE EXTRA WEBSOCKETS ENABLE SSL EMAIL METHOD
 #                 [ACCESS_LOG(on|off)] [FORWARDED_FOR(append|overwrite)]
 #                 [LOCAL_PATHS(space-separated)]
 # Shared orchestration for wizard and one-liner: reuses vhost_create,
 # vhost_enable, certbot_request_certificate and vhost_enable_ssl.
 app_create_full() {
-    local domain="$1" type="$2" extra="$3" parent="$4" websockets="$5"
-    local enable="$6" ssl="$7" email="$8" method="$9"
-    local access_log_mode="${10:-on}" forwarded_for="${11:-append}" local_paths="${12:-}"
-    local error_log_mode="${13:-on}" allow_rules="${14:-}" intercept_errors="${15:-on}"
-    local max_body_size="${16:-0}" proxy_timeout="${17:-3600}" logrotate_compress="${18:-}" layout="${19:-}"
+    local domain="$1" type="$2" extra="$3" websockets="$4"
+    local enable="$5" ssl="$6" email="$7" method="$8"
+    local access_log_mode="${9:-on}" forwarded_for="${10:-append}" local_paths="${11:-}"
+    local error_log_mode="${12:-on}" allow_rules="${13:-}" intercept_errors="${14:-on}"
+    local max_body_size="${15:-0}" proxy_timeout="${16:-3600}" logrotate_compress="${17:-}" layout="${18:-}"
     local -a create_args=("$domain" "$type")
     [[ -n "$extra" ]] && create_args+=("$extra")
-    [[ -n "$parent" ]] && create_args+=(--parent "$parent")
     [[ -n "$layout" ]] && create_args+=(--layout "$layout")
     [[ "$websockets" == no ]] && create_args+=(--no-websockets)
     [[ "$access_log_mode" == off ]] && create_args+=(--no-access-log)
@@ -67,12 +66,12 @@ app_create_full() {
     fi
 }
 
-# --create DOMAIN TYPE [EXTRA] [--parent P] [--websockets|--no-websockets]
+# --create DOMAIN TYPE [EXTRA] [--layout subdomain|domain] [--websockets|--no-websockets]
 #          [--no-access-log|--access-log] [--forwarded-for append|overwrite]
 #          [--local-path /path ...]
 #          [--enable|--no-enable] [--ssl --email E [--method http|cloudflare]] [--yes]
 app_create_cli() {
-    local domain="${1:-}" type="${2:-}" extra='' parent='' layout='' websockets=yes
+    local domain="${1:-}" type="${2:-}" extra='' layout='' websockets=yes
     local enable=yes ssl=no email='' method=http arg rc=0 access_log_mode error_log_mode
     local forwarded_for local_paths allow_rules intercept_errors max_body_size
     # shellcheck disable=SC2034
@@ -84,7 +83,6 @@ app_create_cli() {
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
         case "$arg" in
-            --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
             --layout) layout="${1:-}"; shift 2>/dev/null || true ;;
             --enable) enable=yes ;;
             --no-enable) enable=no ;;
@@ -121,7 +119,7 @@ app_create_cli() {
         [[ "$method" == http || "$method" == cloudflare ]] \
             || { ui_error "--method must be http or cloudflare."; return 2; }
     fi
-    app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
+    app_create_full "$domain" "$type" "$extra" "$websockets" \
         "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$logrotate_compress" "$layout"
 }
 

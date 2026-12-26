@@ -7,13 +7,13 @@
 app_wizard_create() {
     wizard_open_tty || return 1
     trap wizard_close_tty RETURN
-    local domain type extra='' parent='' websockets=yes enable=yes
+    local domain type extra='' websockets=yes enable=yes
     local access_log_mode=on error_log_mode=on forwarded_for=append local_paths=''
     local allow_rules='' intercept_errors=on max_body_size=0 proxy_timeout=3600 proxy_cache_mode=on
     local www_mode index_files root_return autoindex_mode custom_headers charset_value
     local exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
     vhost_server_option_defaults
-    local ssl=no email='' method=http host port suggested_parent logrotate_compress logrotate_default layout=domain
+    local ssl=no email='' method=http host port logrotate_compress logrotate_default layout=domain
     wizard_say "Create a new VHost (Ctrl+C aborts; nothing is written before the summary confirmation)."
     while true; do
         wizard_ask "Domain name" '' || return 1
@@ -175,20 +175,14 @@ app_wizard_create() {
     if wizard_yes_no "Deny sensitive files (.env, .sql, ...)?" no; then deny_sensitive=on; else [[ $? -eq 2 ]] && return 1; fi
     if wizard_yes_no "Deny hidden files (dotfiles)?" yes; then deny_hidden=on; else [[ $? -eq 2 ]] && return 1; deny_hidden=off; fi
     if wizard_yes_no "Hide server tokens (server_tokens off)?" no; then server_tokens_mode=off; else [[ $? -eq 2 ]] && return 1; fi
-    suggested_parent="${domain#*.}"
-    [[ "$suggested_parent" == "$domain" || "$suggested_parent" != *.* ]] && suggested_parent=''
     while true; do
         wizard_ask "Layout (domain = own directory, subdomain = nested under parent)" "domain" || return 1
         layout="$WIZARD_ANSWER"
         case "$layout" in domain|subdomain) break ;; *) wizard_say "Layout must be domain or subdomain." ;; esac
     done
-    if [[ "$layout" == subdomain ]]; then
-        wizard_ask "Parent domain" "$suggested_parent" || return 1
-        parent="$WIZARD_ANSWER"
-        if [[ -z "$parent" ]] || ! vhost_site_dir_for "$domain" "$parent" >/dev/null; then
-            wizard_say "Parent must be a parent domain of $domain: $parent"
-            return 1
-        fi
+    if [[ "$layout" == subdomain ]] && ! vhost_resolve_layout_parent "$domain" "$layout" >/dev/null; then
+        wizard_say "Subdomain layout needs a parent domain: $domain has no label to strip."
+        return 1
     fi
     if wizard_yes_no "Enable the VHost now?" yes; then
         enable=yes
@@ -233,13 +227,13 @@ app_wizard_create() {
     [[ -n "$charset_value" ]] && wizard_say "  Charset:    $charset_value"
     [[ -n "$error_pages" ]] && wizard_say "  Error pages: $(printf '%s' "$error_pages" | paste -sd';' -)"
     wizard_say "  Error snippet: $error_snippet"
-    wizard_say "  Layout:     $layout${parent:+ (parent: $parent)}"
+    wizard_say "  Layout:     $layout$([[ "$layout" == subdomain ]] && printf ' (parent: %s)' "${domain#*.}")"
     wizard_say "  Enable:     $enable"
     wizard_say "  SSL:        $ssl${email:+ ($method, $email)}"
     if ! wizard_yes_no "Create this VHost now?" no; then
         wizard_say "Cancelled; nothing was written."
         return 1
     fi
-    app_create_full "$domain" "$type" "$extra" "$parent" "$websockets" \
+    app_create_full "$domain" "$type" "$extra" "$websockets" \
         "$enable" "$ssl" "$email" "$method" "$access_log_mode" "$forwarded_for" "$local_paths" "$error_log_mode" "$allow_rules" "$intercept_errors" "$max_body_size" "$proxy_timeout" "$logrotate_compress" "$layout"
 }

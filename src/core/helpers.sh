@@ -39,8 +39,8 @@ vhost_site_dir_name() {
 }
 
 # Site directory of a VHost. Without a parent it is the standard
-# $WEB_ROOT/<domain_underscored>. With --parent PARENT, a subdomain
-# lives nested under the parent site, outside its htmldocs:
+# $WEB_ROOT/<domain_underscored>. With a parent (subdomain layout),
+# it lives nested under the parent site, outside its htmldocs:
 vhost_site_dir_for() {
     local domain="$1" parent="${2:-}" label
     if [[ -z "$parent" ]]; then
@@ -56,20 +56,19 @@ vhost_site_dir_for() {
 }
 
 # Resolves explicit layout choice to the parent domain (empty =
-# domain layout). --parent stays compatible and implies subdomain.
+# domain layout). The subdomain parent is always derived by
+# stripping the first label; there is no separate parent option.
 vhost_resolve_layout_parent() {
-    local domain="$1" layout="${2:-}" parent="${3:-}"
+    local domain="$1" layout="${2:-}" parent
     case "$layout" in
-        ''|domain|subdomain) ;;
+        ''|domain) ;;
+        subdomain)
+            parent="${domain#*.}"
+            [[ "$parent" != "$domain" && "$parent" == *.* ]] || return 1
+            printf '%s' "$parent"
+            ;;
         *) return 2 ;;
     esac
-    if [[ "$layout" == domain && -n "$parent" ]]; then return 2; fi
-    if [[ -n "$parent" ]]; then printf '%s' "$parent"; return 0; fi
-    if [[ "$layout" == subdomain ]]; then
-        parent="${domain#*.}"
-        [[ "$parent" != "$domain" && "$parent" == *.* ]] || return 1
-        printf '%s' "$parent"
-    fi
 }
 
 # Validates a reverse-proxy upstream (host:port, port 1-65535).

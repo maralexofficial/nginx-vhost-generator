@@ -137,15 +137,15 @@ sudo nginx-vhost-generator --logrotate-compress on
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--layout subdomain\|domain` | `domain` | Explicit layout: `domain` = own `<webroot>/<domain_underscored>/`; `subdomain` = nested under the parent (derived by stripping the first label, or named by `--parent`) |
-| `--parent PARENT` | derived for subdomain | Nest under `<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs}`; implies `--layout subdomain`, conflicts with `--layout domain` |
+| `--layout subdomain\|domain` | `domain` | Explicit layout: `domain` = own `<webroot>/<domain_underscored>/` (a subdomain laid out like its own domain); `subdomain` = nested under the parent derived by stripping the first label, at `<webroot>/<parent>/subdomains/<label>/{files,htmldocs,logs}`. There is no separate parent option |
 
 Examples:
 
 ```bash
 sudo nginx-vhost-generator --create example.com static --layout domain
 sudo nginx-vhost-generator --create cms.example.com laravel --layout subdomain
-sudo nginx-vhost-generator --create cms.dev.example.com laravel --layout subdomain --parent example.com
+sudo nginx-vhost-generator --create cms.dev.example.com laravel --layout subdomain
+# -> nested under dev.example.com: /var/www/dev_example_com/subdomains/cms/
 ```
 | `--enable` / `--no-enable` | enable | Enable after creation |
 | `--ssl --email E [--method http\|cloudflare]` | off | Request certificate and enable SSL |

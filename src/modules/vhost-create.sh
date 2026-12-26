@@ -14,7 +14,6 @@ vhost_create() {
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift
         case "$arg" in
-            --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
             --layout) layout="${1:-}"; shift 2>/dev/null || true ;;
             --*) rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
                 if [[ $rc -eq 3 ]]; then shift 2>/dev/null || true
@@ -49,13 +48,13 @@ vhost_create() {
         return 2
     fi
     local site_dir layout_rc=0
-    parent="$(vhost_resolve_layout_parent "$domain" "$layout" "$parent")" || layout_rc=$?
+    parent="$(vhost_resolve_layout_parent "$domain" "$layout")" || layout_rc=$?
     if [[ $layout_rc -ne 0 ]]; then
-        ui_error "--layout must be subdomain or domain; --layout domain cannot combine with --parent, and subdomain needs a parent domain."
+        ui_error "--layout must be subdomain or domain, and subdomain needs a parent domain (strip the first label)."
         return 2
     fi
     site_dir="$(vhost_site_dir_for "$domain" "$parent")" || {
-        ui_error "--parent must be a parent domain of ${domain}: ${parent}"
+        ui_error "Derived parent must be a parent domain of ${domain}: ${parent}"
         return 1
     }
     local docroot log_dir="${site_dir}/logs" private_dir="${site_dir}/files"

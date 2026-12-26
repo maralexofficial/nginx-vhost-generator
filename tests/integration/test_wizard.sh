@@ -15,7 +15,7 @@ run_wizard() {
 }
 
 # Proxy wizard: websockets declined, forwarded-for append, access log
-# on, parent empty, enable yes, SSL no.
+# on, layout domain, enable yes, SSL no.
 run_wizard wiz.example.test 4 '' 9000 n append '' '' y y 0 3600 n n y '' '' '' '' '' '' y n n y n '' y n y \
     || fail "proxy wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
 grep -q 'proxy_pass http://127.0.0.1:9000;' \
@@ -35,6 +35,14 @@ fi
     || fail 'cancelled wizard must write nothing'
 [[ ! -e "$TEST_ROOT/www/cancel_example_test" ]] \
     || fail 'cancelled wizard must create no site dir'
+
+# Wizard subdomain layout: parent derived, no parent prompt.
+run_wizard wiz-sub.example.test 1 n n y '' '' '' '' '' '' '' '' y n n y n subdomain y n y \
+    || fail "subdomain wizard should succeed: $(<"$TEST_ROOT/wizard.out")"
+[[ -d "$TEST_ROOT/www/example_test/subdomains/wiz-sub/htmldocs" ]] \
+    || fail 'wizard subdomain layout must nest under derived parent'
+grep -q '^# NVM parent: example.test$' \
+    "$TEST_ROOT/nginx/available/wiz-sub.example.test.conf" || fail 'wizard parent marker'
 
 # Wizard SSL path (certbot + enable-ssl stubbed in-process).
 certbot_request_certificate() { printf 'certbot %s %s %s\n' "$1" "$2" "$3" >> "$TEST_ROOT/ssl.log"; }
@@ -57,10 +65,9 @@ CLI="$ROOT_DIR/bin/nginx-vhost-generator"
     || fail 'laravel one-liner with layout subdomain'
 [[ -d "$TEST_ROOT/www/example_test/subdomains/one-sub/htmldocs/public" ]] \
     || fail 'one-liner layout subdomain'
-"$CLI" --create one-app.example.test laravel --parent example.test --yes >/dev/null \
-    || fail 'laravel one-liner with parent'
-[[ -d "$TEST_ROOT/www/example_test/subdomains/one-app/htmldocs/public" ]] \
-    || fail 'one-liner parent layout'
+if "$CLI" --create one-app.example.test laravel --parent example.test --yes >/dev/null 2>&1; then
+    fail 'removed --parent option must be refused by the one-liner'
+fi
 "$CLI" --create one-proxy.example.test proxy 127.0.0.1:9001 --websockets --yes >/dev/null \
     || fail 'proxy one-liner'
 grep -q 'proxy_set_header Upgrade' \

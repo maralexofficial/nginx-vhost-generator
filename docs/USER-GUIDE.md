@@ -67,6 +67,18 @@ sudo nginx-vhost-generator --create app.example.com proxy 127.0.0.1:9000 \
   --websockets --enable --ssl --email admin@example.com --method http --yes
 ```
 
+Layout is an explicit choice (`--layout`, asked in the wizard):
+`domain` (default) gives every name its own directory, so
+`example.domain.de` can be laid out exactly like `domain.de`
+(`/var/www/example_domain_de/htmldocs`); `subdomain` nests it under
+the parent derived by stripping the first label
+(`/var/www/domain_de/subdomains/example/htmldocs`):
+
+```bash
+sudo nginx-vhost-generator --create example.domain.de static --layout domain
+sudo nginx-vhost-generator --create example.domain.de static --layout subdomain
+```
+
 Rotated logs are compressed by default (`compress` +
 `delaycompress`, plus `missingok`/`notifempty`/`sharedscripts`).
 Turn it off globally — persisted in

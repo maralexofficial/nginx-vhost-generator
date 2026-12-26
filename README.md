@@ -25,7 +25,7 @@ can adapt the generated VHosts to their own needs before generating.
   `/etc/nginx-vhost-generator/stubs/` (`--list-stubs`).
 - Per-VHost directories `/var/www/<domain_underscored>/` with
   `htmldocs/`, `logs/`, `files/` (proxy-only: `logs/` only; nested
-  subdomains via `--layout subdomain`, optionally `--parent`).
+  subdomains via `--layout subdomain`, parent derived from the name).
 - HTTPS from the stub (TLS 1.2/1.3, HTTP/2, ACME HTTP-01 location),
   atomic config writes, `nginx -t` before every reload, rollback on
   failure, a global operation lock.

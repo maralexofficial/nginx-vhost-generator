@@ -105,26 +105,23 @@ fi
 [[ ! -e "$TEST_ROOT/nginx/available/rejected.example.test.conf" ]]
 [[ ! -e "$TEST_ROOT/www/rejected_example_test" ]]
 
-# Nested subdomain layout via --parent.
+# Nested subdomain layout via --layout subdomain (parent derived).
 export FAKE_NGINX_FAIL=0
-vhost_create cms.dev.example.test laravel --parent dev.example.test >/dev/null || { printf '%s\n' 'nested create failed' >&2; exit 1; }
+vhost_create cms.dev.example.test laravel --layout subdomain >/dev/null || { printf '%s\n' 'nested create failed' >&2; exit 1; }
 [[ -d "$TEST_ROOT/www/dev_example_test/subdomains/cms/htmldocs/public" ]]
 [[ -d "$TEST_ROOT/www/dev_example_test/subdomains/cms/files" ]]
 [[ -d "$TEST_ROOT/www/dev_example_test/subdomains/cms/logs" ]]
 grep -q '^# NVM parent: dev.example.test$' "$TEST_ROOT/nginx/available/cms.dev.example.test.conf"
 grep -q "root $TEST_ROOT/www/dev_example_test/subdomains/cms/htmldocs/public;" "$TEST_ROOT/nginx/available/cms.dev.example.test.conf"
-if vhost_create other.example.test static --parent dev.example.test >/dev/null 2>&1; then
-    printf '%s\n' '--parent with non-subdomain was accepted' >&2; exit 1
-fi
 # Explicit layout choice: domain = own dir, subdomain = nested
-# (parent derived), --parent compatible, conflicts refused.
+# (parent derived); the removed --parent option is refused.
 vhost_create plain.example.test static --layout domain >/dev/null || { printf '%s\n' 'layout domain failed' >&2; exit 1; }
 [[ -d "$TEST_ROOT/www/plain_example_test/htmldocs" ]]
 vhost_create blog.example.test static --layout subdomain >/dev/null || { printf '%s\n' 'layout subdomain failed' >&2; exit 1; }
 [[ -d "$TEST_ROOT/www/example_test/subdomains/blog/htmldocs" ]]
 grep -q '^# NVM parent: example.test$' "$TEST_ROOT/nginx/available/blog.example.test.conf"
-if vhost_create clash.example.test static --layout domain --parent example.test >/dev/null 2>&1; then
-    printf '%s\n' '--layout domain with --parent was accepted' >&2; exit 1
+if vhost_create clash.example.test static --parent example.test >/dev/null 2>&1; then
+    printf '%s\n' 'removed --parent option was accepted' >&2; exit 1
 fi
 if vhost_create bad.example.test static --layout sideways >/dev/null 2>&1; then
     printf '%s\n' 'invalid --layout was accepted' >&2; exit 1

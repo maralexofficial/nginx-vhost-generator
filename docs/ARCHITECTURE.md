@@ -267,7 +267,7 @@ own marker (`# NVM www-mode:`, `# NVM index:`, `# NVM root-return:`,
    package if needed, load the token from the root-owned `0600` `.env`
    file, write a `0600` credentials file, run Certbot non-interactively.
 
-### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--parent PARENT_DOMAIN] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...] [--no-local-paths] [--www-mode none|alias|to-www|to-apex] [--index 'a b'] [--root-return CODE|--no-root-return] [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers] [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations] [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden] [--server-tokens|--no-server-tokens]`)
+### Adopt a VHost (`--adopt DOMAIN [TYPE [EXTRA]] [--force] [--yes] [--layout subdomain|domain] [--no-access-log|--access-log] [--forwarded-for append|overwrite] [--local-path /path ...] [--no-local-paths] [--www-mode none|alias|to-www|to-apex] [--index 'a b'] [--root-return CODE|--no-root-return] [--autoindex|--no-autoindex] [--header 'Name: value' ...|--no-headers] [--charset NAME] [--exact-location '/path mime/type' ...|--no-exact-locations] [--deny-sensitive|--no-deny-sensitive] [--deny-hidden|--no-deny-hidden] [--server-tokens|--no-server-tokens]`)
 
 1. Require root and a valid domain; the config must be a regular file
    and must not already carry the `# NVM type:` marker (already-managed
@@ -381,7 +381,7 @@ detects a missing Upgrade header); `--no-error-log`
 `X-Forwarded-Host $host` so the upstream never sees a
 client-supplied forwarded host.
 
-Explicit layout (`--layout subdomain|domain` on `--create`/`--adopt`, asked in the wizard): `domain` (default) is the own site directory; `subdomain` nests under the parent, derived by stripping the first label unless `--parent PARENT_DOMAIN` names another parent. `--parent` alone stays compatible and implies `subdomain`; `--layout domain` with `--parent` is refused. Nested subdomain layout:
+Explicit layout (`--layout subdomain|domain` on `--create`/`--adopt`, asked in the wizard): `domain` (default) is the own site directory, so a subdomain can be laid out like its own domain; `subdomain` nests under the parent derived by stripping the first label. There is no separate parent option; existing `# NVM parent:` markers are preserved as recorded. Nested subdomain layout:
 a subdomain lives under the parent site directory but outside its
 `htmldocs`, at `<webroot>/<parent_underscored>/subdomains/<label>/`
 with its own `files/`, `htmldocs/` and `logs/`. The config records a

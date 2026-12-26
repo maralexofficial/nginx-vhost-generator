@@ -151,7 +151,7 @@ vhost_adopt_plan() {
         site_dir="$(vhost_site_dir_from_root "$old_root")"
     fi
     target_dir="$(vhost_site_dir_for "$domain" "$parent")" || {
-        ui_error "--parent must be a parent domain of ${domain}: ${parent}"
+        ui_error "Derived parent must be a parent domain of ${domain}: ${parent}"
         return 1
     }
     std_docroot="$(vhost_docroot_for_type "$target_dir" "$type")" || return 1

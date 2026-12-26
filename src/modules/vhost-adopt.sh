@@ -23,7 +23,6 @@ vhost_adopt() {
         case "$arg" in
             --force) force=true ;;
             --yes) yes=true ;;
-            --parent) parent="${1:-}"; shift 2>/dev/null || true ;;
             --layout) layout="${1:-}"; shift 2>/dev/null || true ;;
             --*)
                 rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
@@ -41,9 +40,9 @@ vhost_adopt() {
     extra="${positionals[2]:-}"
     [[ -n "$domain" ]] || { ui_error "--adopt requires a domain."; return 2; }
     local layout_rc=0
-    parent="$(vhost_resolve_layout_parent "$domain" "$layout" "$parent")" || layout_rc=$?
+    parent="$(vhost_resolve_layout_parent "$domain" "$layout")" || layout_rc=$?
     if [[ $layout_rc -ne 0 ]]; then
-        ui_error "--layout must be subdomain or domain; --layout domain cannot combine with --parent, and subdomain needs a parent domain."
+        ui_error "--layout must be subdomain or domain, and subdomain needs a parent domain (strip the first label)."
         return 2
     fi
 

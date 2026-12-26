@@ -70,7 +70,7 @@ printf '%s\n' "$multi_out" | grep -q 'api.multi.example.test' || fail "refusal m
 [[ "$(sha256sum "$NGINX_SITES_AVAILABLE/multi.example.test.conf")" == "$multi_before" ]] || fail "refused multi-VHost adopt must leave the config unchanged"
 
 
-# --- 11. Nested subdomain adopt (--parent) + delete safety -----------
+# --- 11. Nested subdomain adopt (--layout subdomain) + delete safety -
 mkdir -p "$TEST_ROOT/www/dev_example_test/htmldocs/cms/public" "$TEST_ROOT/www/dev_example_test/htmldocs" "$TEST_ROOT/www/dev_example_test/subdomains/sibling"
 echo keep-parent > "$TEST_ROOT/www/dev_example_test/htmldocs/keep.txt"
 echo keep-sibling > "$TEST_ROOT/www/dev_example_test/subdomains/sibling/keep.txt"
@@ -86,7 +86,8 @@ server {
     location ~ \.php$ { include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php8.4-fpm.sock; }
 }
 EOF
-vhost_adopt cms.dev.example.test laravel --parent dev.example.test --yes --force >/dev/null || fail "nested adopt should succeed"
+if vhost_adopt cms.dev.example.test laravel --parent dev.example.test --yes --force >/dev/null 2>&1; then fail "removed --parent option must be refused by adopt"; fi
+vhost_adopt cms.dev.example.test laravel --layout subdomain --yes --force >/dev/null || fail "nested adopt should succeed"
 [[ -f "$TEST_ROOT/www/dev_example_test/subdomains/cms/htmldocs/public/index.php" ]] || fail "app dir must become nested htmldocs"
 [[ -d "$TEST_ROOT/www/dev_example_test/subdomains/cms/files" && -d "$TEST_ROOT/www/dev_example_test/subdomains/cms/logs" ]] || fail "nested structure incomplete"
 grep -q '^# NVM parent: dev.example.test$' "$NGINX_SITES_AVAILABLE/cms.dev.example.test.conf" || fail "parent marker missing"

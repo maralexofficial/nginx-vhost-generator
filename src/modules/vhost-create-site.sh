@@ -32,7 +32,7 @@ vhost_cleanup_new_site() {
     rmdir -- "${site_dir}/htmldocs/public" "${site_dir}/htmldocs" "${site_dir}/logs" "${site_dir}/files" "$site_dir" 2>/dev/null || true
 }
 
-# Usage: vhost_create DOMAIN TYPE [EXTRA] [--parent PARENT_DOMAIN] [options]
+# Usage: vhost_create DOMAIN TYPE [EXTRA] [--layout subdomain|domain] [options]
 # Options: --no-access-log|--access-log --no-error-log|--error-log and,
 # proxy/node only: --forwarded-for, --local-path, --allow,
 

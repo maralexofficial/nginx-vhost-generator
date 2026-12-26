@@ -34,7 +34,7 @@ to the latest stable GitHub Release and fail closed without one.
 
 ### Added
 
-- Explicit `--layout subdomain|domain` choice on create/adopt and in the wizard; `--parent` stays compatible (implies subdomain, names a non-derived parent).
+- Explicit `--layout subdomain|domain` choice on create/adopt and in the wizard; the subdomain parent is always derived by stripping the first label (no separate `--parent` option).
 
 - Code-structure guard (`scripts/guard.py` + `guard.json`): warn above
   250 lines, fail above 400, god-file signals and duplicate-block
@@ -289,7 +289,7 @@ to the latest stable GitHub Release and fail closed without one.
   with per-input validation, summary and confirmation before
   writing; prompts read from `/dev/tty`. Every wizard field has a
   `--create` CLI equivalent (`--websockets`/`--no-websockets`,
-  `--enable`/`--no-enable`, `--ssl --email --method`, `--parent`,
+  `--enable`/`--no-enable`, `--ssl --email --method`, `--layout`,
   `--yes`) for fully non-interactive one-liners.
 
 - `bootstrap.sh` as the single online entry point
@@ -302,7 +302,7 @@ to the latest stable GitHub Release and fail closed without one.
   `install.sh` and `update.sh` next to the tarball, all covered by
   `SHA256SUMS`.
 
-- Nested subdomain layout: `--create`/`--adopt --parent PARENT_DOMAIN`
+- Nested subdomain layout: `--create`/`--adopt --layout subdomain`
   places a subdomain under `<webroot>/<parent>/subdomains/<label>/`
   with its own `files/`, `htmldocs/` and `logs/` (outside the parent
   `htmldocs`), recorded via a `# NVM parent:` marker. `--delete` of a
