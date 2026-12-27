@@ -43,7 +43,8 @@ app_print_help() {
         "      [--server-tokens|--no-server-tokens]" \
         "      [--error-page 'CODE =/path' ...|--no-error-pages] [--error-root PATH|--no-error-root]" \
         "      [--error-snippet on|off|--no-error-snippet] [--proxy-cache on|off] [--logrotate-compress on|off]" \
-        "  nginx-vhost-generator --regenerate [DOMAIN|--all] [--yes]" \
+        "  nginx-vhost-generator --regenerate DOMAIN [--yes] [OPTION ...]" \
+        "  nginx-vhost-generator --regenerate --all [--yes]" \
         "  nginx-vhost-generator --delete DOMAIN [--yes]" "" \
         "Types: static, php, laravel, proxy, node, redirect, plus custom" \
         "       stub types from /etc/nginx-vhost-generator/stubs (see --list-stubs)" \
@@ -69,7 +70,8 @@ app_print_help() {
         "--www-mode none|alias|to-www|to-apex: www handling (default none;" \
         "       alias serves both names, to-www/to-apex 301-redirect the" \
         "       non-canonical name to the canonical one)" \
-        "--index 'a b': index files, space-separated (default: stub index)" \
+        "--index 'a b': index files, space-separated (default: stub index;" \
+        "       --no-index restores the stub index)" \
         "--root-return CODE: location / returns CODE instead of serving" \
         "       (toggle off with --no-root-return)" \
         "--autoindex / --no-autoindex: directory listing on/off (default off)" \
@@ -96,6 +98,10 @@ app_print_help() {
         "--logrotate-compress on|off: compress rotated logs (default on;" \
         "       persisted in the config tree, respected by --ensure-logrotate," \
         "       install/update and --create; off renders nocompress)" \
+        "--regenerate DOMAIN [OPTION ...]: change marker-persisted options" \
+        "       on a managed VHost (same flags as --create/--adopt;" \
+        "       unspecified options keep their marker value, repeatable" \
+        "       lists replace the stored list; --all takes no options)" \
         "--layout subdomain|domain: explicit site layout (default domain:" \
         "       own <webroot>/<domain_underscored>/ directory, so a" \
         "       subdomain can be laid out like its own domain; subdomain:" \

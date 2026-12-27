@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 
-# Re-rendering managed VHosts from the stubs. --regenerate shows the
-# diff first and replaces a config only after confirmation, with a
-# backup of the previous config. Unchanged VHosts are reported as
-# already up to date and are not touched.
+# Re-rendering managed VHosts from the stubs, optionally changing
+# marker-persisted options. Diff first, backup, confirmation.
+# See docs/OPTIONS.md.
 
 # Re-renders one managed VHost from the stubs. Shows the diff first;
 # replaces only after confirmation (unless YES is true). Reports
@@ -26,35 +25,26 @@ vhost_regenerate_one() {
         ui_error "Cannot read ${config_file}."
         return 1
     }
+    local based_on
+    vhost_stub_resolve "${values[TYPE]}" || return 1
+    based_on="$STUB_BASED_ON"
+    vhost_validate_given_option_types "$based_on" || return 2
+    vhost_merge_options
     candidate="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.regen.XXXXXX")" || return 1
-    if ! vhost_render_full_config "$domain" "${values[TYPE]}" "${values[HAS_TLS]}" "$candidate" \
-        "DOMAIN=${domain}" \
-        "WEB_ROOT=${values[DOCROOT]}" \
-        "ACCESS_LOG=$([[ "${values[ACCESS_LOG_MODE]}" == off ]] && printf off || printf '%s' "${values[ACCESS_LOG]}")" \
-        "ERROR_LOG=$([[ "${values[ERROR_LOG_MODE]:-on}" == off ]] && printf off || printf '%s' "${values[ERROR_LOG]}")" \
-        "ACME_WEBROOT=${values[ACME_WEBROOT]}" \
-        "PHP_FPM_SOCKET=${values[PHP_FPM_SOCKET]}" \
-        "UPSTREAM=${values[UPSTREAM]}" \
-        "REDIRECT_TARGET=${values[REDIRECT_TARGET]}" \
-        "SSL_CERTIFICATE=${values[SSL_CERTIFICATE]}" \
-        "SSL_CERTIFICATE_KEY=${values[SSL_CERTIFICATE_KEY]}" \
-        "PARENT_DOMAIN=${values[PARENT]}" \
-        "ACCESS_LOG_MODE=${values[ACCESS_LOG_MODE]}" \
-        "FORWARDED_FOR=${values[FORWARDED_FOR]}" \
-        "LOCAL_PATHS=${values[LOCAL_PATHS]:-}" \
-        "ERROR_LOG_MODE=${values[ERROR_LOG_MODE]:-on}" \
-        "ALLOW_RULES=${values[ALLOW_RULES]:-}" \
-        "INTERCEPT_ERRORS=${values[INTERCEPT_ERRORS]:-on}" \
-        "MAX_BODY_SIZE=${values[MAX_BODY_SIZE]:-0}" \
-        "PROXY_TIMEOUT=${values[PROXY_TIMEOUT]:-3600}" \
-        "PROXY_CACHE=${values[PROXY_CACHE]:-on}" \
-        "WEBSOCKETS=${values[WEBSOCKETS]:-yes}" \
-        "WWW_MODE=${values[WWW_MODE]:-none}" "INDEX_FILES=${values[INDEX_FILES]:-}" \
-        "ROOT_RETURN=${values[ROOT_RETURN]:-}" "AUTOINDEX=${values[AUTOINDEX]:-off}" \
-        "CUSTOM_HEADERS=${values[CUSTOM_HEADERS]:-}" "CHARSET=${values[CHARSET]:-}" \
-        "EXACT_LOCATIONS=${values[EXACT_LOCATIONS]:-}" "DENY_SENSITIVE=${values[DENY_SENSITIVE]:-off}" \
-        "DENY_HIDDEN=${values[DENY_HIDDEN]:-}" "SERVER_TOKENS=${values[SERVER_TOKENS]:-on}" \
-        "ERROR_PAGES=${values[ERROR_PAGES]:-}" "ERROR_ROOT=${values[ERROR_ROOT]:-}" "ERROR_SNIPPET=${values[ERROR_SNIPPET]:-on}"; then
+    local -a placeholders=(
+        "DOMAIN=${domain}" "WEB_ROOT=${values[DOCROOT]}"
+        "ACCESS_LOG=$([[ "$access_log_mode" == off ]] && printf off || printf '%s' "${values[ACCESS_LOG]}")"
+        "ERROR_LOG=$([[ "$error_log_mode" == off ]] && printf off || printf '%s' "${values[ERROR_LOG]}")"
+        "ACME_WEBROOT=${values[ACME_WEBROOT]}"
+        "PHP_FPM_SOCKET=${values[PHP_FPM_SOCKET]}"
+        "UPSTREAM=${values[UPSTREAM]}"
+        "REDIRECT_TARGET=${values[REDIRECT_TARGET]}"
+        "SSL_CERTIFICATE=${values[SSL_CERTIFICATE]}"
+        "SSL_CERTIFICATE_KEY=${values[SSL_CERTIFICATE_KEY]}"
+        "PARENT_DOMAIN=${values[PARENT]}"
+    )
+    vhost_option_placeholders placeholders
+    if ! vhost_render_full_config "$domain" "${values[TYPE]}" "${values[HAS_TLS]}" "$candidate" "${placeholders[@]}"; then
         rm -f -- "$candidate"
         return 1
     fi
@@ -87,23 +77,50 @@ vhost_regenerate_one() {
     ui_success "Regenerated VHost ${domain}."
 }
 
-# Re-renders managed VHosts from the stubs; diff first, replace only
-# after confirmation per VHost (or once with --yes).
-# Usage: vhost_regenerate [DOMAIN|--all] [--yes]
+# Re-renders managed VHosts; option flags change one VHost only.
+# Usage: vhost_regenerate [DOMAIN|--all] [--yes] [OPTION ...]
 vhost_regenerate() {
-    local target='' yes=false arg
+    local target='' yes=false arg rc=0 options_given=false
+    local access_log_mode error_log_mode forwarded_for local_paths allow_rules
+    local intercept_errors max_body_size proxy_timeout websockets
+    local local_paths_given allow_rules_given proxy_cache_mode proxy_cache_given
+    local www_mode index_files root_return autoindex_mode custom_headers
+    local charset_value exact_locations deny_sensitive deny_hidden
+    local server_tokens_mode headers_given exact_given error_pages
+    local error_root error_snippet error_pages_given
+    local access_log_given error_log_given forwarded_for_given
+    local intercept_errors_given max_body_size_given proxy_timeout_given
+    local websockets_given www_mode_given index_given root_return_given
+    local autoindex_given charset_given deny_sensitive_given
+    local deny_hidden_given server_tokens_given error_root_given
+    local error_snippet_given
     local -a positionals=()
-    for arg in "$@"; do
+    vhost_option_defaults
+    while [[ $# -gt 0 ]]; do
+        arg="$1"; shift
         case "$arg" in
             --yes) yes=true ;;
             --all) positionals+=(--all) ;;
-            --*) ui_error "Unknown option for --regenerate: ${arg}"; return 2 ;;
+            --*)
+                rc=0; vhost_parse_option_arg "$arg" "${1:-}" || rc=$?
+                case $rc in
+                    0) options_given=true ;;
+                    3)
+                        [[ $# -ge 1 ]] || { ui_error "Missing value for ${arg}."; return 2; }
+                        shift; options_given=true ;;
+                    2) return 2 ;;
+                    *) ui_error "Unknown option for --regenerate: ${arg}"; return 2 ;;
+                esac ;;
             *) positionals+=("$arg") ;;
         esac
     done
     [[ "${#positionals[@]}" -le 1 ]] || { ui_error "Only one VHost or --all for --regenerate."; return 2; }
     target="${positionals[0]:-}"
     [[ -n "$target" ]] || { ui_error "--regenerate requires a domain or --all."; return 2; }
+    if [[ "$target" == --all && "$options_given" == true ]]; then
+        ui_error "--all cannot be combined with option flags; change options per VHost: --regenerate DOMAIN [OPTION ...]"
+        return 2
+    fi
     require_root || return 1
     if [[ "$target" == --all ]]; then
         local config_file domain status=0 found=false

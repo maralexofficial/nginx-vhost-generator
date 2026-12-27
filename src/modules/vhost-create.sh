@@ -8,6 +8,7 @@ vhost_create() {
     local intercept_errors max_body_size proxy_timeout local_paths_given allow_rules_given proxy_cache_mode proxy_cache_given
     # shellcheck disable=SC2034
     local www_mode index_files root_return autoindex_mode custom_headers charset_value exact_locations deny_sensitive deny_hidden server_tokens_mode headers_given exact_given error_pages error_root error_snippet error_pages_given
+    local access_log_given error_log_given forwarded_for_given intercept_errors_given max_body_size_given proxy_timeout_given websockets_given www_mode_given index_given root_return_given autoindex_given charset_given deny_sensitive_given deny_hidden_given server_tokens_given error_root_given error_snippet_given
     # shellcheck disable=SC2034
     vhost_option_defaults
     shift 2 2>/dev/null || true
@@ -138,19 +139,8 @@ vhost_create() {
         vhost_cleanup_new_site "$site_dir"
         return 1
     fi
-    placeholders+=(
-        "ACCESS_LOG_MODE=${access_log_mode}" "FORWARDED_FOR=${forwarded_for}"
-        "LOCAL_PATHS=${local_paths}" "ERROR_LOG_MODE=${error_log_mode}"
-        "ALLOW_RULES=${allow_rules}" "INTERCEPT_ERRORS=${intercept_errors}"
-        "MAX_BODY_SIZE=${max_body_size}" "PROXY_TIMEOUT=${proxy_timeout}" "PROXY_CACHE=${proxy_cache_mode}"
-        "WEBSOCKETS=${websockets}" "SSL_CERTIFICATE=" "SSL_CERTIFICATE_KEY="
-        "WWW_MODE=${www_mode}" "INDEX_FILES=${index_files}"
-        "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}"
-        "CUSTOM_HEADERS=${custom_headers}" "CHARSET=${charset_value}"
-        "EXACT_LOCATIONS=${exact_locations}" "DENY_SENSITIVE=${deny_sensitive}"
-        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}" \
-        "ERROR_PAGES=${error_pages}" "ERROR_ROOT=${error_root}" "ERROR_SNIPPET=${error_snippet}"
-    )
+    placeholders+=("SSL_CERTIFICATE=" "SSL_CERTIFICATE_KEY=")
+    vhost_option_placeholders placeholders
     if ! vhost_render_full_config "$domain" "$type" false "$temp_config" "${placeholders[@]}"; then
         rm -f -- "$temp_config"
         vhost_cleanup_new_site "$site_dir"

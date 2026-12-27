@@ -200,4 +200,51 @@ grep -q 'proxy_cache off;' "$conf" || fail 'adopt proxy_cache render'
 grep -q '# NVM error-page: 502 503 504 /maintenance.html' "$conf" || fail 'adopt plain error-page marker stays plain'
 grep -q 'error_page 502 503 504 /maintenance.html;' "$conf" || fail 'adopt plain error_page render stays plain'
 
+
+# Regenerate with flags changes options in place; unspecified stay.
+"$CLI" --create regenopt.example.test proxy 127.0.0.1:3001 \
+    --www-mode alias --header 'X-One: 1' --header 'X-Two: 2' \
+    --no-websockets --max-body-size 10m --no-enable --yes >/dev/null \
+    || fail 'regen options create'
+conf="$TEST_ROOT/nginx/available/regenopt.example.test.conf"
+"$CLI" --regenerate regenopt.example.test --no-access-log \
+    --proxy-cache off --header 'X-Three: 3' --yes >/dev/null \
+    || fail 'regenerate with flags'
+grep -q 'access_log off;' "$conf" || fail 'regen access-log off'
+grep -q 'proxy_cache off;' "$conf" || fail 'regen proxy-cache off'
+grep -q 'X-Three' "$conf" || fail 'regen header list replaced (new)'
+if grep -q 'X-One' "$conf"; then fail 'regen header list must replace, not append'; fi
+grep -q '# NVM www-mode: alias' "$conf" || fail 'regen keeps unspecified www-mode'
+grep -q 'client_max_body_size 10m;' "$conf" || fail 'regen keeps unspecified max-body'
+out="$("$CLI" --regenerate regenopt.example.test --yes 2>&1)" || fail 'regen noop after flags'
+[[ "$out" == *'already up to date'* ]] || fail "regen noop after flags: $out"
+# Back to defaults, clear list.
+"$CLI" --regenerate regenopt.example.test --www-mode none \
+    --max-body-size 0 --websockets --no-headers --access-log \
+    --proxy-cache on --yes >/dev/null || fail 'regen back to defaults'
+if grep -q '# NVM www-mode' "$conf"; then fail 'www-mode none clears marker'; fi
+if grep -q 'X-Three' "$conf"; then fail '--no-headers clears list'; fi
+grep -q 'proxy_set_header Upgrade' "$conf" || fail 'websockets back on'
+grep -q 'client_max_body_size 0;' "$conf" || fail 'max-body back to 0'
+# --all with flags refused, nothing changed.
+before="$(md5sum "$conf")"
+if "$CLI" --regenerate --all --no-access-log --yes >/dev/null 2>&1; then
+    fail '--all with option flags must fail'
+fi
+[[ "$(md5sum "$conf")" == "$before" ]] || fail '--all refusal must not change configs'
+# Proxy flag on static refused; unknown flag refused.
+if "$CLI" --regenerate site.example.test --proxy-cache off --yes >/dev/null 2>&1; then
+    fail 'proxy flag on static must fail'
+fi
+if "$CLI" --regenerate regenopt.example.test --bogus --yes >/dev/null 2>&1; then
+    fail 'unknown regenerate flag must fail'
+fi
+# --no-index restores stub index on the static site.
+conf="$TEST_ROOT/nginx/available/site.example.test.conf"
+grep -q 'index index.php index.html;' "$conf" || fail 'precondition custom index'
+"$CLI" --regenerate site.example.test --no-index --yes >/dev/null \
+    || fail 'regenerate --no-index'
+if grep -q 'index index.php index.html;' "$conf"; then fail '--no-index must drop custom index'; fi
+if grep -q '# NVM index' "$conf"; then fail '--no-index must clear index marker'; fi
+
 printf 'Server options integration tests passed.\n'

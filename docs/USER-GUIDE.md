@@ -164,7 +164,12 @@ Migration recipe: full backup (`/etc/nginx`, `/etc/letsencrypt`,
 compare status/redirects/headers after each, roll back on mismatch.
 
 `--regenerate` re-renders a managed VHost from stubs + markers
-(no-op when unchanged), `--delete` removes config and site directory
+(no-op when unchanged). The same option flags as `--create`/`--adopt`
+change options on one managed VHost, e.g.
+`sudo nginx-vhost-generator --regenerate app.example.com --no-access-log --proxy-cache off`;
+unspecified options keep their marker value, repeatable lists
+replace the stored list, and `--regenerate --all` takes no option
+flags. `--delete` removes config and site directory
 with a backup, `--list`/`--show` inspect without root.
 
 ## Security options in one place

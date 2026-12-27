@@ -76,6 +76,7 @@ app_create_cli() {
     local forwarded_for local_paths allow_rules intercept_errors max_body_size
     # shellcheck disable=SC2034
     local proxy_timeout local_paths_given allow_rules_given proxy_cache_mode proxy_cache_given
+    local access_log_given error_log_given forwarded_for_given intercept_errors_given max_body_size_given proxy_timeout_given websockets_given www_mode_given index_given root_return_given autoindex_given charset_given deny_sensitive_given deny_hidden_given server_tokens_given error_root_given error_snippet_given
     local exact_given headers_given server_tokens_mode deny_hidden deny_sensitive exact_locations charset_value custom_headers autoindex_mode root_return index_files www_mode error_pages error_root error_snippet error_pages_given logrotate_compress=''
     # shellcheck disable=SC2034
     vhost_option_defaults

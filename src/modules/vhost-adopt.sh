@@ -17,6 +17,11 @@ vhost_adopt() {
     local charset_value='' exact_locations='' deny_sensitive='' deny_hidden=''
     local server_tokens_mode='' headers_given=false exact_given=false
     local error_pages='' error_root='' error_snippet='' error_pages_given=false
+    local access_log_given=false error_log_given=false forwarded_for_given=false
+    local intercept_errors_given=false max_body_size_given=false proxy_timeout_given=false websockets_given=false
+    local www_mode_given=false index_given=false root_return_given=false autoindex_given=false
+    local charset_given=false deny_sensitive_given=false deny_hidden_given=false server_tokens_given=false
+    local error_root_given=false error_snippet_given=false
     local -a positionals=()
     while [[ $# -gt 0 ]]; do
         arg="$1"; shift

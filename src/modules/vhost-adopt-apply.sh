@@ -6,34 +6,17 @@
 
 vhost_adopt_apply() {
     candidate="$(mktemp "${DEFAULT_NGINX_AVAILABLE}/.${domain}.adopt.XXXXXX")" || return 1
-    if ! vhost_render_full_config "$domain" "$type" "$has_tls" "$candidate" \
-        "DOMAIN=${domain}" \
-        "WEB_ROOT=${std_docroot}" \
-        "ACCESS_LOG=$([[ "$access_log_mode" == off ]] && printf off || printf '%s/logs/access.log' "$target_dir")" \
-        "ERROR_LOG=$([[ "$error_log_mode" == off ]] && printf off || printf '%s/logs/error.log' "$target_dir")" \
-        "ACME_WEBROOT=${acme_webroot}" \
-        "PHP_FPM_SOCKET=${php_socket}" \
-        "UPSTREAM=${upstream}" \
-        "REDIRECT_TARGET=${redirect_target}" \
-        "SSL_CERTIFICATE=${ssl_cert}" \
-        "SSL_CERTIFICATE_KEY=${ssl_key}" \
-        "PARENT_DOMAIN=${parent}" \
-        "ACCESS_LOG_MODE=${access_log_mode}" \
-        "FORWARDED_FOR=${forwarded_for}" \
-        "LOCAL_PATHS=${local_paths}" \
-        "ERROR_LOG_MODE=${error_log_mode}" \
-        "ALLOW_RULES=${allow_rules}" \
-        "INTERCEPT_ERRORS=${intercept_errors}" \
-        "MAX_BODY_SIZE=${max_body_size}" \
-        "PROXY_TIMEOUT=${proxy_timeout}" \
-        "PROXY_CACHE=${proxy_cache_mode}" \
-        "WEBSOCKETS=${websockets}" \
-        "WWW_MODE=${www_mode}" "INDEX_FILES=${index_files}" \
-        "ROOT_RETURN=${root_return}" "AUTOINDEX=${autoindex_mode}" \
-        "CUSTOM_HEADERS=${custom_headers}" "CHARSET=${charset_value}" \
-        "EXACT_LOCATIONS=${exact_locations}" "DENY_SENSITIVE=${deny_sensitive}" \
-        "DENY_HIDDEN=${deny_hidden}" "SERVER_TOKENS=${server_tokens_mode}" \
-        "ERROR_PAGES=${error_pages}" "ERROR_ROOT=${error_root}" "ERROR_SNIPPET=${error_snippet}"; then
+    local -a placeholders=(
+        "DOMAIN=${domain}" "WEB_ROOT=${std_docroot}"
+        "ACCESS_LOG=$([[ "$access_log_mode" == off ]] && printf off || printf '%s/logs/access.log' "$target_dir")"
+        "ERROR_LOG=$([[ "$error_log_mode" == off ]] && printf off || printf '%s/logs/error.log' "$target_dir")"
+        "ACME_WEBROOT=${acme_webroot}" "PHP_FPM_SOCKET=${php_socket}"
+        "UPSTREAM=${upstream}" "REDIRECT_TARGET=${redirect_target}"
+        "SSL_CERTIFICATE=${ssl_cert}" "SSL_CERTIFICATE_KEY=${ssl_key}"
+        "PARENT_DOMAIN=${parent}"
+    )
+    vhost_option_placeholders placeholders
+    if ! vhost_render_full_config "$domain" "$type" "$has_tls" "$candidate" "${placeholders[@]}"; then
         rm -f -- "$candidate"
         return 1
     fi

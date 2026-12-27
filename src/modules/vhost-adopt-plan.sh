@@ -85,31 +85,9 @@ vhost_adopt_plan() {
             ;;
     esac
 
-    # Toggleable options: explicit flags win; otherwise the existing
-    # config's settings are kept (each option independently).
-    access_log_mode="${access_log_mode:-${values[ACCESS_LOG_MODE]}}"
-    error_log_mode="${error_log_mode:-${values[ERROR_LOG_MODE]:-on}}"
-    forwarded_for="${forwarded_for:-${values[FORWARDED_FOR]}}"
-    [[ "$local_paths_given" == true ]] || local_paths="${values[LOCAL_PATHS]:-}"
-    [[ "$allow_rules_given" == true ]] || allow_rules="${values[ALLOW_RULES]:-}"
-    intercept_errors="${intercept_errors:-${values[INTERCEPT_ERRORS]:-on}}"
-    max_body_size="${max_body_size:-${values[MAX_BODY_SIZE]:-0}}"
-    proxy_timeout="${proxy_timeout:-${values[PROXY_TIMEOUT]:-3600}}"
-    websockets="${websockets:-${values[WEBSOCKETS]:-yes}}"
-    [[ "$proxy_cache_given" == true ]] || proxy_cache_mode="${values[PROXY_CACHE]:-on}"
-    www_mode="${www_mode:-${values[WWW_MODE]:-none}}"
-    index_files="${index_files:-${values[INDEX_FILES]:-}}"
-    root_return="${root_return:-${values[ROOT_RETURN]:-}}"
-    autoindex_mode="${autoindex_mode:-${values[AUTOINDEX]:-off}}"
-    [[ "$headers_given" == true ]] || custom_headers="${values[CUSTOM_HEADERS]:-}"
-    charset_value="${charset_value:-${values[CHARSET]:-}}"
-    [[ "$exact_given" == true ]] || exact_locations="${values[EXACT_LOCATIONS]:-}"
-    deny_sensitive="${deny_sensitive:-${values[DENY_SENSITIVE]:-off}}"
-    deny_hidden="${deny_hidden:-${values[DENY_HIDDEN]:-}}"
-    server_tokens_mode="${server_tokens_mode:-${values[SERVER_TOKENS]:-on}}"
-    [[ "$error_pages_given" == true ]] || error_pages="${values[ERROR_PAGES]:-}"
-    error_root="${error_root:-${values[ERROR_ROOT]:-}}"
-    error_snippet="${error_snippet:-${values[ERROR_SNIPPET]:-on}}"
+    # Toggleable options: explicit flags win; otherwise kept.
+    vhost_validate_given_option_types "$based_on" || return 2
+    vhost_merge_options
     if [[ "$based_on" != proxy && "$based_on" != node ]] && { [[ "$forwarded_for" == overwrite ]] || [[ -n "$local_paths" ]] || [[ -n "$allow_rules" ]] || [[ "$intercept_errors" == off ]] || [[ "$max_body_size" != 0 ]] || [[ "$proxy_timeout" != 3600 ]] || [[ "$websockets" == no ]] || [[ "$proxy_cache_mode" == off ]]; }; then
         ui_error "Proxy options (--forwarded-for/--local-path/--allow/--intercept-errors/--max-body-size/--proxy-timeout/--websockets) only apply to proxy/node VHosts."
         return 2

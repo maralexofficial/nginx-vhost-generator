@@ -34,6 +34,11 @@ to the latest stable GitHub Release and fail closed without one.
 
 ### Added
 
+- `--regenerate DOMAIN [options]` changes marker-persisted options
+  on a managed VHost with the same flags as create/adopt
+  (unspecified options keep their marker value, repeatable lists
+  replace, `--all` takes no option flags), plus `--no-index` to
+  restore the stub index.
 - Explicit `--layout subdomain|domain` choice on create/adopt and in the wizard; the subdomain parent is always derived by stripping the first label (no separate `--parent` option).
 
 - Code-structure guard (`scripts/guard.py` + `guard.json`): warn above

@@ -35,7 +35,8 @@ can adapt the generated VHosts to their own needs before generating.
 - Toggleable, marker-persisted options (logs, forwarded-for,
   websockets, allow/local paths, www mode, headers, error pages,
   proxy cache, logrotate compression, and more), preserved by
-  `--regenerate`/`--enable-ssl` and detected by `--adopt`.
+  `--regenerate`/`--enable-ssl` and detected by `--adopt`;
+  `--regenerate DOMAIN [options]` also changes them in place.
 - `--adopt` takes over hand-written VHosts with backup, diff and
   explicit confirmation; unrepresentable directives are refused
   unless `--force` is given.

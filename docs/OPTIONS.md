@@ -7,6 +7,25 @@ Every VHost option is independently toggleable, recorded in its own
 listed by `--show`, and available in the non-interactive one-liner.
 Defaults need no marker.
 
+Changing options on a managed VHost uses the same flags on
+`--regenerate DOMAIN`: unspecified options keep their marker value,
+a given flag replaces it (including back to the default, e.g.
+`--www-mode none`, `--max-body-size 0`, `--websockets`,
+`--no-index`), and a repeatable list (`--header`, `--allow`,
+`--local-path`, `--exact-location`, `--error-page`) replaces the
+stored list as soon as one value is given — clear it with
+`--no-headers`/`--no-allow`/`--no-local-paths`/
+`--no-exact-locations`/`--no-error-pages`. Diff, confirmation,
+backup, `nginx -t` and rollback work as for a plain regenerate.
+`--regenerate --all` takes no option flags (no mass changes);
+type, layout, upstream and SSL stay structural (own commands or
+delete + create).
+
+```bash
+sudo nginx-vhost-generator --regenerate app.example.com --no-access-log --proxy-cache off
+sudo nginx-vhost-generator --regenerate app.example.com --error-page '502 503 504 /maintenance.html' --yes
+```
+
 ## Commands
 
 | Command | Purpose |
@@ -17,7 +36,7 @@ Defaults need no marker.
 | `--list` / `--show DOMAIN` | List/inspect VHosts (read-only) |
 | `--list-stubs` | List builtin + custom stub types (invalid custom stubs with their error; exit non-zero) |
 | `--adopt DOMAIN [TYPE [EXTRA]] [options]` | Take over a hand-written VHost |
-| `--regenerate [DOMAIN\|--all]` | Re-render from stubs + markers |
+| `--regenerate DOMAIN [options]` / `--regenerate --all` | Re-render from stubs + markers; option flags change one managed VHost |
 | `--delete DOMAIN` | Delete with backup (soft, restorable) |
 | `--request-certificate DOMAIN METHOD EMAIL [--wildcard]` | Certbot `certonly` |
 | `--enable-ssl DOMAIN` | Render the HTTPS block from the stub |
@@ -171,7 +190,7 @@ sudo nginx-vhost-generator --create cms.dev.example.com laravel --layout subdoma
 | Option | Default | Meaning |
 |---|---|---|
 | `--www-mode none\|alias\|to-www\|to-apex` | none | Alias serves both names; to-www/to-apex 301-redirect the non-canonical name |
-| `--index 'a b'` | stub index | Space-separated index files |
+| `--index 'a b'` / `--no-index` | stub index | Space-separated index files; `--no-index` restores the stub index |
 | `--root-return CODE` / `--no-root-return` | serving | `location /` returns CODE (e.g. autoconfig root 404) |
 | `--autoindex` / `--no-autoindex` | off | Directory listing |
 | `--header 'Name: value'` (repeatable) | none | `add_header Name "value" always;` (CORS, security headers); `--no-headers` clears |
