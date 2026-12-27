@@ -8,31 +8,15 @@ set -Eeuo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/helper.sh"
 test_init_root
 
-cat > "$TEST_ROOT/bin/certbot" <<'SH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${CERTBOT_ARGV_LOG:-/dev/null}"
-if [[ "${1:-}" == --version ]]; then
-    printf '%s\n' 'certbot 5.0.0'
-    exit 0
-fi
-cat -- "${CERTBOT_DRYRUN_OUTPUT:-/dev/null}"
-exit "${CERTBOT_DRYRUN_EXIT:-0}"
-SH
-chmod +x "$TEST_ROOT/bin/certbot"
+# shellcheck source=../shared/fixtures.sh
+source "$ROOT_DIR/tests/shared/fixtures.sh"
+write_certbot_mock "$TEST_ROOT/bin/certbot" with-version
 
 export PATH="$TEST_ROOT/bin:$PATH"
 export CERTBOT_ARGV_LOG="$TEST_ROOT/certbot-argv.log"
 export APP_ROOT="$ROOT_DIR"
 
-cat > "$TEST_ROOT/dryrun-ok.txt" <<'EOF'
-Processing /etc/letsencrypt/renewal/example.com.conf
-Cert not due for renewal, but simulating renewal for dry run
-Processing /etc/letsencrypt/renewal/other.example.com.conf
-Cert not due for renewal, but simulating renewal for dry run
-Congratulations, all simulated renewals succeeded:
-  /etc/letsencrypt/live/example.com/fullchain.pem (success)
-  /etc/letsencrypt/live/other.example.com/fullchain.pem (success)
-EOF
+write_certbot_dryrun_ok "$TEST_ROOT/dryrun-ok.txt"
 export CERTBOT_DRYRUN_OUTPUT="$TEST_ROOT/dryrun-ok.txt" CERTBOT_DRYRUN_EXIT=0
 : > "$CERTBOT_ARGV_LOG"
 renewal_output="$("$ROOT_DIR/bin/nginx-vhost-generator" --check-renewal)" || {
@@ -57,12 +41,7 @@ if grep -q -- '--nginx' "$CERTBOT_ARGV_LOG"; then
 fi
 
 # A failing renewal: exit code 1, FAIL line, no real renew.
-cat > "$TEST_ROOT/dryrun-fail.txt" <<'EOF'
-Processing /etc/letsencrypt/renewal/broken.example.com.conf
-Failed to renew certificate broken.example.com
-The following simulated renewals failed:
-  /etc/letsencrypt/live/broken.example.com/fullchain.pem (failure)
-EOF
+write_certbot_dryrun_fail "$TEST_ROOT/dryrun-fail.txt"
 export CERTBOT_DRYRUN_OUTPUT="$TEST_ROOT/dryrun-fail.txt" CERTBOT_DRYRUN_EXIT=1
 : > "$CERTBOT_ARGV_LOG"
 if renewal_output="$("$ROOT_DIR/bin/nginx-vhost-generator" --check-renewal 2>&1)"; then

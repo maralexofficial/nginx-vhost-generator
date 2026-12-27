@@ -62,6 +62,12 @@ to the latest stable GitHub Release and fail closed without one.
 
 ### Changed
 
+- Module layout: the 28 files under `src/modules/` moved into domain
+  folders (`vhost/`, `adopt/`, `certbot/`, `wizard/`, `system/`);
+  installer/release allowlists and ShellCheck globs follow the new
+  paths. Shared test fixtures (`tests/shared/fixtures.sh`) replace
+  the last duplicated test blocks — guard duplicates are now 0 and
+  the duplicate cap is 0.
 - Dev version identity: `main` carries `0.4.0-dev` in `VERSION` and
   every dev build/install reports `0.4.0-dev+<short-commit>`
   (`--version`, help, installer messages, install marker), so two

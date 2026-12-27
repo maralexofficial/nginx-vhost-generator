@@ -8,7 +8,7 @@ only this tool renders and edits VHost configurations.**
 - Certificate requests always run as `certbot certonly` (webroot HTTP-01
   or Cloudflare DNS-01). The manager refuses to invoke Certbot any other
   way; a runtime guard (`certbot_assert_allowed_args` in
-  `src/modules/certbot-issue.sh`) aborts anything that is not a
+  `src/modules/certbot/certbot-issue.sh`) aborts anything that is not a
   `certonly` command — including `certonly --nginx` and any
   `--installer`/`--authenticator nginx|apache` mode, since the nginx
   authenticator temporarily rewrites VHost configs.

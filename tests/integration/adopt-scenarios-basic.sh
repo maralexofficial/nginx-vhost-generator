@@ -50,38 +50,9 @@ printf 'test private key' > "$TEST_ROOT/certs/certbot.example.test/privkey.pem"
 mkdir -p "$TEST_ROOT/certs/wg.example.test"
 printf 'test certificate' > "$TEST_ROOT/certs/wg.example.test/fullchain.pem"
 printf 'test private key' > "$TEST_ROOT/certs/wg.example.test/privkey.pem"
-cat > "$NGINX_SITES_AVAILABLE/wg.example.test.conf" <<EOF
-server {
-    if (\$host = wg.example.test) {
-        return 301 https://\$host\$request_uri;
-    } # managed by Certbot
-    listen 80;
-    listen [::]:80;
-    server_name wg.example.test;
-    root $TEST_ROOT/www/wg.example.test;
-    access_log $TEST_ROOT/www/wg.example.test/logs/access.log;
-    error_log $TEST_ROOT/www/wg.example.test/logs/error.log;
-    location / {
-        proxy_pass http://127.0.0.1:9000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host \$host;
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
-        proxy_connect_timeout 3600s;
-        proxy_buffering off;
-        client_max_body_size 0;
-        proxy_intercept_errors on;
-    }
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    # ssl_certificate $TEST_ROOT/certs/wg.example.test/fullchain.pem;
-    # ssl_certificate_key $TEST_ROOT/certs/wg.example.test/privkey.pem;
-    ssl_certificate $TEST_ROOT/certs/wg.example.test/fullchain.pem; # managed by Certbot
-    ssl_certificate_key $TEST_ROOT/certs/wg.example.test/privkey.pem; # managed by Certbot
-}
-EOF
+# shellcheck source=../shared/fixtures.sh
+source "$ROOT_DIR/tests/shared/fixtures.sh"
+write_certbot_proxy_fixture "$NGINX_SITES_AVAILABLE/wg.example.test.conf" wg.example.test "$TEST_ROOT/www/wg.example.test" "$TEST_ROOT/certs/wg.example.test"
 printf 'yes\n' | vhost_adopt wg.example.test || fail "adopt of the Certbot-touched proxy VHost should succeed"
 grep -q 'managed by Certbot' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" && fail "adopted config must not contain Certbot markers"
 grep -q 'if (\$host' "$NGINX_SITES_AVAILABLE/wg.example.test.conf" && fail "adopted config must not contain the Certbot redirect block"

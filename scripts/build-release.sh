@@ -103,7 +103,7 @@ done
 while IFS= read -r -d '' file; do
     case "$file" in
         bin/nginx-vhost-generator|bootstrap/*.sh|docs/*.md|\
-        src/core/*.sh|src/modules/*.sh|src/templates/*.stub|\
+        src/core/*.sh|src/modules/*/*.sh|src/templates/*.stub|\
         src/templates/locations/*.stub) ;;
         *) fail "File is not on the runtime allowlist: $file" ;;
     esac

@@ -29,8 +29,8 @@ nvm_installer_require_source_files() {
         src/core/custom-stubs.sh \
         src/core/custom-stubs-validate.sh \
         src/core/custom-stubs-discover.sh \
-        src/modules/dependencies.sh \
-        src/modules/logrotate.sh; do
+        src/modules/system/dependencies.sh \
+        src/modules/system/logrotate.sh; do
         [[ -f "$source_root/$required" ]] \
             || fail "Required source file is missing: $required"
     done
@@ -77,9 +77,9 @@ nvm_installer_source_modules() {
     # shellcheck disable=SC1091
     source "$1/src/core/ui.sh"
     # shellcheck disable=SC1091
-    source "$1/src/modules/dependencies.sh"
+    source "$1/src/modules/system/dependencies.sh"
     # shellcheck disable=SC1091
-    source "$1/src/modules/logrotate.sh"
+    source "$1/src/modules/system/logrotate.sh"
 }
 
 # nvm_installer_copy_source SOURCE_ROOT INSTALL_DIR
@@ -120,7 +120,7 @@ nvm_installer_copy_source() {
     while IFS= read -r -d '' found; do
         case "$found" in
             bin/nginx-vhost-generator|bootstrap/*.sh|docs/*.md|\
-            src/core/*.sh|src/modules/*.sh|src/templates/*.stub|\
+            src/core/*.sh|src/modules/*/*.sh|src/templates/*.stub|\
             src/templates/locations/*.stub) copy_list+=("$found") ;;
         esac
     done < <(cd "$source_root" && find bin bootstrap docs src -type f -print0)

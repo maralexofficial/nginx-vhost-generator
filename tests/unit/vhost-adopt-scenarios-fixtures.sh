@@ -15,39 +15,10 @@ server {
 }
 EOF
 
-# --- Fixture: Certbot-touched proxy config (wg.maralexno.de style) ---
-cat > "$TEST_ROOT/certbot.example.test.conf" <<'EOF'
-server {
-    if ($host = certbot.example.test) {
-        return 301 https://$host$request_uri;
-    } # managed by Certbot
-    listen 80;
-    listen [::]:80;
-    server_name certbot.example.test;
-    root /var/www/certbot.example.test;
-    access_log /var/www/certbot.example.test/logs/access.log;
-    error_log /var/www/certbot.example.test/logs/error.log;
-    location / {
-        proxy_pass http://127.0.0.1:9000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
-        proxy_connect_timeout 3600s;
-        proxy_buffering off;
-        client_max_body_size 0;
-        proxy_intercept_errors on;
-    }
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    # ssl_certificate /etc/letsencrypt/live/certbot.example.test/fullchain.pem;
-    # ssl_certificate_key /etc/letsencrypt/live/certbot.example.test/privkey.pem;
-    ssl_certificate /etc/letsencrypt/live/certbot.example.test/fullchain.pem; # managed by Certbot
-    ssl_certificate_key /etc/letsencrypt/live/certbot.example.test/privkey.pem; # managed by Certbot
-}
-EOF
+# --- Fixture: Certbot-touched proxy config (shared fixture) ---------
+# shellcheck source=../shared/fixtures.sh
+source "$ROOT_DIR/tests/shared/fixtures.sh"
+write_certbot_proxy_fixture "$TEST_ROOT/certbot.example.test.conf" certbot.example.test /var/www/certbot.example.test /etc/letsencrypt/live/certbot.example.test
 
 # --- Fixture: Laravel config -----------------------------------------
 cat > "$TEST_ROOT/laravel.example.test.conf" <<'EOF'

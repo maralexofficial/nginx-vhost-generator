@@ -35,7 +35,7 @@ while IFS= read -r -d '' file; do
     fi
 done < <(find "$ROOT_DIR/bin" "$ROOT_DIR/src" -type f \( -name '*.sh' -o -name 'nginx-vhost-generator' \) -print0)
 [[ -z "$found_forbidden" ]] || fail "forbidden config-editing Certbot invocation found in shipped code"
-grep -Fq 'certbot_args=(certonly' "$ROOT_DIR/src/modules/certbot-issue.sh" || fail "certbot_request_certificate must build a certonly command"
+grep -Fq 'certbot_args=(certonly' "$ROOT_DIR/src/modules/certbot/certbot-issue.sh" || fail "certbot_request_certificate must build a certonly command"
 
 # --- Mocks: certbot logs its argv; dpkg claims the DNS plugin installed.
 cat > "$TEST_ROOT/bin/certbot" <<'SH'

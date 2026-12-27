@@ -61,13 +61,9 @@ if certbot_certificate_dir missing.example.test >/dev/null 2>&1; then
 fi
 
 # --- certbot_check_renewal (mocked certbot) ---------------------------
-cat > "$TEST_ROOT/bin/certbot" <<'SH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${CERTBOT_ARGV_LOG:-/dev/null}"
-cat -- "${CERTBOT_DRYRUN_OUTPUT:-/dev/null}"
-exit "${CERTBOT_DRYRUN_EXIT:-0}"
-SH
-chmod +x "$TEST_ROOT/bin/certbot"
+# shellcheck source=../shared/fixtures.sh
+source "$ROOT_DIR/tests/shared/fixtures.sh"
+write_certbot_mock "$TEST_ROOT/bin/certbot"
 
 require_root() { return 0; }
 require_command() { return 0; }
@@ -75,16 +71,7 @@ require_command() { return 0; }
 # All renewals succeed: one OK line per certificate, exit 0, and the
 # only Certbot invocation is exactly
 # `renew --dry-run --no-random-sleep-on-renew`.
-cat > "$TEST_ROOT/dryrun-ok.txt" <<'EOF'
-Saving debug log to /var/log/letsencrypt/letsencrypt.log
-Processing /etc/letsencrypt/renewal/example.com.conf
-Cert not due for renewal, but simulating renewal for dry run
-Processing /etc/letsencrypt/renewal/other.example.com.conf
-Cert not due for renewal, but simulating renewal for dry run
-Congratulations, all simulated renewals succeeded:
-  /etc/letsencrypt/live/example.com/fullchain.pem (success)
-  /etc/letsencrypt/live/other.example.com/fullchain.pem (success)
-EOF
+write_certbot_dryrun_ok "$TEST_ROOT/dryrun-ok.txt" with-debug-log
 export CERTBOT_DRYRUN_OUTPUT="$TEST_ROOT/dryrun-ok.txt" CERTBOT_DRYRUN_EXIT=0
 : > "$CERTBOT_ARGV_LOG"
 renewal_output="$(certbot_check_renewal)" || fail "renewal check should succeed when all renewals succeed"
@@ -95,14 +82,7 @@ grep -q -x 'renew --dry-run --no-random-sleep-on-renew' "$CERTBOT_ARGV_LOG" || f
 
 # One renewal fails: FAIL for the broken cert, OK for the other,
 # exit 1, and the certbot output is shown for diagnosis.
-cat > "$TEST_ROOT/dryrun-fail.txt" <<'EOF'
-Processing /etc/letsencrypt/renewal/example.com.conf
-Cert not due for renewal, but simulating renewal for dry run
-Processing /etc/letsencrypt/renewal/broken.example.com.conf
-Failed to renew certificate broken.example.com
-The following simulated renewals failed:
-  /etc/letsencrypt/live/broken.example.com/fullchain.pem (failure)
-EOF
+write_certbot_dryrun_fail "$TEST_ROOT/dryrun-fail.txt" with-ok-cert
 export CERTBOT_DRYRUN_OUTPUT="$TEST_ROOT/dryrun-fail.txt" CERTBOT_DRYRUN_EXIT=1
 : > "$CERTBOT_ARGV_LOG"
 if renewal_output="$(certbot_check_renewal 2>&1)"; then

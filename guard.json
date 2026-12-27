@@ -21,7 +21,7 @@
       "reason": "single-file installer entry point"
     }
   ],
-  "duplicate_fail_blocks": 3,
+  "duplicate_fail_blocks": 0,
   "duplicate_window": 8,
   "fail_lines": 400,
   "header_warn_lines": 10,

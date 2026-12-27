@@ -42,6 +42,10 @@
 
 ## 3. Repository structure
 
+Modules live in domain folders under `src/modules/` (`vhost/`,
+`adopt/`, `certbot/`, `wizard/`, `system/`) — no flat module dump;
+the path names the responsibility.
+
 | Path | Responsibility |
 |---|---|
 | `bin/nginx-vhost-generator` | CLI entry point, argument parsing, exit codes |
@@ -63,34 +67,39 @@
 | `src/core/custom-stubs-validate.sh` | Custom stub validation at load: placeholder allowlist, file/symlink checks, loading a validated definition |
 | `src/core/custom-stubs-discover.sh` | Custom stub discovery in `/etc/nginx-vhost-generator/stubs/`, type resolution (`vhost_stub_resolve`: builtin or custom, based-on + extra), `--list-stubs` |
 | `src/core/ui.sh` | Terminal output (colours, status, info/warning/error), `ui_confirm` |
-| `src/modules/vhost-create.sh` | `--create`: option validation, rendering, atomic write |
-| `src/modules/vhost-create-site.sh` | `--create`: document-root derivation, site-directory preparation, cleanup |
-| `src/modules/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser |
-| `src/modules/vhost-server-render.sh` | Server options: `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
-| `src/modules/vhost-enable.sh` | `--enable`: symlink + `nginx -t` + reload, rollback |
-| `src/modules/vhost-disable.sh` | `--disable`: remove symlink + `nginx -t` + reload, rollback |
-| `src/modules/vhost-ssl.sh` | `--enable-ssl`: render HTTPS block from stub, atomic replace, rollback |
-| `src/modules/certbot.sh` | Certbot availability check, optional APT install (Debian 13 only) |
-| `src/modules/certbot-issue.sh` | `--request-certificate`: HTTP-01 webroot / Cloudflare DNS-01 |
-| `src/modules/vhost-list.sh` | `--list`/`--show`: managed VHosts, details, enabled/SSL state |
-| `src/modules/dependencies.sh` | Interactive dependency handling for `install.sh`/`update.sh`/`migrate.sh`: `dependencies_require_nginx()` and `dependencies_require_logrotate()` are the hard-requirement gates (run before the first write in all three scripts, abort with guidance when nginx/logrotate is missing and not installed on request); `dependencies_prompt_install()` asks for the optional missing dependency (certbot) and installs from APT only on an explicit yes; `NVM_AUTO_INSTALL_DEPS=true` installs without asking |
-| `src/modules/logrotate.sh` | `--ensure-logrotate`: managed rule; the binary is a hard requirement enforced by `install.sh`/`update.sh`/`migrate.sh` (see `dependencies.sh`) — the CLI itself never installs packages |
-| `src/modules/backup.sh` | `vhost_backup_dir`, `vhost_backup_config`, `vhost_backup_site` (config copy + verified site tarball under `$BACKUP_ROOT/<domain>-<timestamp>/`) |
-| `src/modules/vhost-inspect-detect.sh` | Existing-config detection: comment stripping, type detection, loopback/allow location detection |
-| `src/modules/vhost-inspect-placeholders.sh` | Placeholder and option-marker reading from existing configs |
-| `src/modules/vhost-inspect-validate.sh` | Re-validation of marker/directive values read back from configs |
-| `src/modules/vhost-inspect-compare.sh` | Adopt comparison: normalization, intended-change rewrites, unrepresentable-directive detection |
-| `src/modules/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation |
-| `src/modules/vhost-adopt-site.sh` | Atomic config replace with rollback, site-directory alignment/structure |
-| `src/modules/vhost-adopt.sh` | `--adopt` orchestration: argument parsing, preflight (managed/foreign-VHost refusal), placeholder reading, phase dispatch |
-| `src/modules/vhost-adopt-plan.sh` | Adopt planning: type resolution (incl. custom stubs), toggleable-option merge, TLS check, site/target directory and ACME webroot resolution |
-| `src/modules/vhost-adopt-apply.sh` | Adopt apply: candidate rendering, unrepresentable-directive refusal, plan/diff, confirmation, backup, config replacement, directory move, validation, reload, rollback |
-| `src/modules/vhost-regenerate.sh` | `--regenerate`: re-render managed VHosts from stubs, diff first, backup before replacement |
-| `src/modules/vhost-delete.sh` | `--delete`: managed VHosts only, backup first, disable, remove config and site directory |
+| `src/modules/vhost/vhost-create.sh` | `--create`: option validation, rendering, atomic write |
+| `src/modules/vhost/vhost-create-site.sh` | `--create`: document-root derivation, site-directory preparation, cleanup |
+| `src/modules/vhost/vhost-server-options.sh` | Generic server-level options (`--www-mode`, `--index`, `--root-return`, `--autoindex`, `--header`, `--charset`, `--exact-location`, `--deny-sensitive`, `--deny-hidden`, `--server-tokens`): validation, shared flag parser |
+| `src/modules/vhost/vhost-server-render.sh` | Server options: `# NVM ...:` marker printing, applying the options to a rendered serving block, www redirect block |
+| `src/modules/vhost/vhost-enable.sh` | `--enable`: symlink + `nginx -t` + reload, rollback |
+| `src/modules/vhost/vhost-disable.sh` | `--disable`: remove symlink + `nginx -t` + reload, rollback |
+| `src/modules/vhost/vhost-ssl.sh` | `--enable-ssl`: render HTTPS block from stub, atomic replace, rollback |
+| `src/modules/certbot/certbot.sh` | Certbot availability check, optional APT install (Debian 13 only) |
+| `src/modules/certbot/certbot-issue.sh` | `--request-certificate`: HTTP-01 webroot / Cloudflare DNS-01 |
+| `src/modules/certbot/certbot-renewal.sh` | `--check-renewal`: read-only `certbot renew --dry-run` diagnosis |
+| `src/modules/wizard/vhost-wizard.sh` | Interactive wizard orchestration |
+| `src/modules/wizard/vhost-wizard-prompts.sh` | Wizard prompts for the shared option set |
+| `src/modules/wizard/vhost-wizard-create.sh` | Wizard create/adopt dispatch |
+| `src/modules/vhost/vhost-list.sh` | `--list`/`--show`: managed VHosts, details, enabled/SSL state |
+| `src/modules/system/dependencies.sh` | Interactive dependency handling for `install.sh`/`update.sh`/`migrate.sh`: `dependencies_require_nginx()` and `dependencies_require_logrotate()` are the hard-requirement gates (run before the first write in all three scripts, abort with guidance when nginx/logrotate is missing and not installed on request); `dependencies_prompt_install()` asks for the optional missing dependency (certbot) and installs from APT only on an explicit yes; `NVM_AUTO_INSTALL_DEPS=true` installs without asking |
+| `src/modules/system/logrotate.sh` | `--ensure-logrotate`: managed rule; the binary is a hard requirement enforced by `install.sh`/`update.sh`/`migrate.sh` (see `dependencies.sh`) — the CLI itself never installs packages |
+| `src/modules/system/backup.sh` | `vhost_backup_dir`, `vhost_backup_config`, `vhost_backup_site` (config copy + verified site tarball under `$BACKUP_ROOT/<domain>-<timestamp>/`) |
+| `src/modules/adopt/vhost-inspect-detect.sh` | Existing-config detection: comment stripping, type detection, loopback/allow location detection |
+| `src/modules/adopt/vhost-inspect-placeholders.sh` | Placeholder and option-marker reading from existing configs |
+| `src/modules/adopt/vhost-inspect-validate.sh` | Re-validation of marker/directive values read back from configs |
+| `src/modules/adopt/vhost-inspect-compare.sh` | Adopt comparison: normalization, intended-change rewrites, unrepresentable-directive detection |
+| `src/modules/adopt/vhost-adopt-render.sh` | Full-config rendering from stubs, `nginx -t` validation |
+| `src/modules/adopt/vhost-adopt-site.sh` | Atomic config replace with rollback, site-directory alignment/structure |
+| `src/modules/adopt/vhost-adopt.sh` | `--adopt` orchestration: argument parsing, preflight (managed/foreign-VHost refusal), placeholder reading, phase dispatch |
+| `src/modules/adopt/vhost-adopt-plan.sh` | Adopt planning: type resolution (incl. custom stubs), toggleable-option merge, TLS check, site/target directory and ACME webroot resolution |
+| `src/modules/adopt/vhost-adopt-apply.sh` | Adopt apply: candidate rendering, unrepresentable-directive refusal, plan/diff, confirmation, backup, config replacement, directory move, validation, reload, rollback |
+| `src/modules/vhost/vhost-regenerate.sh` | `--regenerate`: re-render managed VHosts from stubs, diff first, backup before replacement |
+| `src/modules/vhost/vhost-delete.sh` | `--delete`: managed VHosts only, backup first, disable, remove config and site directory |
 | `src/templates/*.stub` | User-editable VHost stubs, one per type and protocol block (`.http.stub` + `.https.stub`) |
 | `src/templates/locations/*.stub` | `location /` fragments per type + shared HTTPS-redirect fragment |
 | `/etc/nginx-vhost-generator/stubs/` (runtime, not in repo) | Operator-defined custom stub types: `<name>.http.stub` + `<name>.https.stub` (required), optional `locations/<name>.stub`; created by the installer, preserved by updates |
 | `tests/unit/` | Unit tests (helpers, validation, Certbot, stubs, adopt) |
+| `tests/shared/` | Fixtures shared by unit and integration tests (Certbot proxy config, renewal mocks/outputs) |
 | `tests/integration/` | Isolated integration tests with mocked `nginx`/`systemctl` (create, TLS, list, adopt, install); shared sandbox setup in `helper.sh` |
 | `scripts/guard.py`, `scripts/guard_checks.py`, `guard.json` | Code-structure guard: warn above 250 lines, fail above 400, god-file signals and duplicate blocks |
 | `docs/` | `certbot-integration.md`, `tls-activation.md`, `LIVE-TEST.md`, this file |
@@ -112,28 +121,28 @@
   - Responsibility: Render a stub file by substituting `@@PLACEHOLDER@@` values; fail loudly if any placeholder remains after rendering; resolve stub paths per type; read the `# NVM type:` marker from a generated config. Custom stub types are discovered in the configuration directory (`/etc/nginx-vhost-generator/stubs/`, `NVM_STUBS_DIR`/`NVM_CONFIG_DIR` override), validated at load (name `^[a-z][a-z0-9-]*$`, no builtin collision, no symlinks/traversal, metadata header `# NVM stub/description/extra/based-on`, placeholder allowlist per stub kind) and resolved to their based-on builtin for every generic behaviour; `--list-stubs` reports builtin + custom types and invalid custom stubs with their error.
   - Inputs / outputs: stub file + `NAME=value` pairs; rendered config on stdout.
   - Dependencies: `src/core/helpers.sh` (error output).
-- **VHost creation (`src/modules/vhost-create.sh`):**
+- **VHost creation (`src/modules/vhost/vhost-create.sh`):**
   - Responsibility: Validate domain/socket, create `/var/www/<domain_underscored>/` (proxy-only: `logs/` only), render the HTTP stub, write the config atomically (hard link), validate with a temporarily enabled config, roll back on failure.
   - Dependencies: stub engine, helpers, `nginx -t`.
-- **TLS activation (`src/modules/vhost-ssl.sh`):**
+- **TLS activation (`src/modules/vhost/vhost-ssl.sh`):**
   - Responsibility: Render the HTTPS block from the type's HTTPS stub and re-render the HTTP block with the HTTPS-redirect location; atomic replace with backup, `nginx -t`, reload, rollback on failure; per-VHost `flock`.
   - Dependencies: stub engine, helpers, `flock`, `nginx -t`, `systemctl`/`service`.
-- **Certbot (`src/modules/certbot.sh`, `src/modules/certbot-issue.sh`):**
+- **Certbot (`src/modules/certbot/certbot.sh`, `src/modules/certbot/certbot-issue.sh`):**
   - Responsibility: Availability check and optional install; certificate requests via webroot HTTP-01 (document root read from the managed VHost config) or Cloudflare DNS-01 (token from `.env`, parsed as data, never sourced).
   - Dependencies: `certbot` binary, APT (Debian 13), root-owned `0600` credential file.
-- **Server options (`src/modules/vhost-server-options.sh`):**
+- **Server options (`src/modules/vhost/vhost-server-options.sh`):**
   - Responsibility: The generic, independently toggleable server-level options shared by `--create`, `--adopt`, `--regenerate`, `--enable-ssl` and the wizard: www mode (`none|alias|to-www|to-apex`), index files, root return code, autoindex, custom `add_header` lines, charset, exact-match file locations, deny-sensitive, deny-hidden and server tokens. Validates values injection-safely, prints the `# NVM ...:` markers for non-default settings, applies the options to a rendered serving block, and renders the 301 redirect block for the non-canonical www/apex name.
   - Dependencies: helpers (validation, error output); state lives in caller variables (dynamic scope).
-- **VHost listing (`src/modules/vhost-list.sh`):**
+- **VHost listing (`src/modules/vhost/vhost-list.sh`):**
   - Responsibility: List managed VHosts (domain, type, enabled state, SSL state) from the `# NVM type:` marker and the enable symlink; show one VHost's details (config path, type, document root / upstream / redirect target / PHP-FPM socket, log paths, server options from their markers, certificate state, enabled state). Read-only, no root required.
   - Dependencies: stub engine (type marker), helpers (directive reading).
-- **Log rotation (`src/modules/logrotate.sh`):**
-  - Responsibility: Create and check the managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `missingok`, `notifempty`, `sharedscripts`, `create 0640 <web owner> <web group>`, postrotate `invoke-rc.d nginx rotate`); compression is a persisted global setting (`--logrotate-compress on|off`, default on renders `compress`+`delaycompress`, off renders explicit `nocompress`) stored as data in `<config dir>/logrotate.conf` (0600, never sourced, invalid content fails closed) and respected by ensure/install/update/create; refuse rule files without the managed header; back up changed managed rules; verify the `logrotate` binary exists and warn loudly when it is missing. The binary is a hard requirement: `install.sh`/`update.sh`/`migrate.sh` install it from APT after confirmation or abort before the first write (`src/modules/dependencies.sh`) — the CLI itself never installs packages.
+- **Log rotation (`src/modules/system/logrotate.sh`):**
+  - Responsibility: Create and check the managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `missingok`, `notifempty`, `sharedscripts`, `create 0640 <web owner> <web group>`, postrotate `invoke-rc.d nginx rotate`); compression is a persisted global setting (`--logrotate-compress on|off`, default on renders `compress`+`delaycompress`, off renders explicit `nocompress`) stored as data in `<config dir>/logrotate.conf` (0600, never sourced, invalid content fails closed) and respected by ensure/install/update/create; refuse rule files without the managed header; back up changed managed rules; verify the `logrotate` binary exists and warn loudly when it is missing. The binary is a hard requirement: `install.sh`/`update.sh`/`migrate.sh` install it from APT after confirmation or abort before the first write (`src/modules/system/dependencies.sh`) — the CLI itself never installs packages.
   - Dependencies: helpers.
-- **VHost backups (`src/modules/backup.sh`):**
+- **VHost backups (`src/modules/system/backup.sh`):**
   - Responsibility: Create per-VHost backup directories under `$BACKUP_ROOT/<domain>-<timestamp>/` (default `/var/backups/nginx-vhost-generator`, mode `0700`); copy the config (`cp -p`) and archive the site directory as a verified `site.tar.gz` (mode `0600`; symlinked site directories are refused). Backups are never deleted by the tool.
   - Dependencies: helpers, `tar`.
-- **VHost adoption (`src/modules/vhost-adopt*.sh`, `vhost-regenerate.sh`, `vhost-delete.sh`):**
+- **VHost adoption (`src/modules/adopt/vhost-adopt*.sh`, `vhost-regenerate.sh`, `vhost-delete.sh`):**
   - Responsibility: inspection (`vhost-inspect-detect.sh`, `vhost-inspect-placeholders.sh`, `vhost-inspect-compare.sh`) detects the type, reads placeholders from the existing config with Certbot comments stripped, normalizes Certbot markers and detects directives the stubs cannot represent; rendering/replacement (`vhost-adopt-render.sh`) renders the full config from the stubs, validates with `nginx -t`, replaces atomically with rollback and aligns the site directory; `--adopt` (`vhost-adopt.sh`) shows the plan and diff and replaces only after confirmation; `--regenerate` re-renders managed VHosts from the stubs (diff first, no-op when unchanged); `--delete` removes managed VHosts only, with backup first.
   - Dependencies: stub engine, backup module, helpers, `nginx -t`, `systemctl`/`service`.
 
@@ -165,7 +174,7 @@
    checked, and a missing `logrotate` binary only warns — creation never
    fails because rotation is not (yet) configured.
 
-Server-level options (`src/modules/vhost-server-options.sh`, same
+Server-level options (`src/modules/vhost/vhost-server-options.sh`, same
 toggleable/marker-persisted contract as the other options; the wizard
 prompts for them and every field has a `--create` one-liner form):
 `--www-mode none|alias|to-www|to-apex` (default `none`; `alias` adds
@@ -229,7 +238,7 @@ own marker (`# NVM www-mode:`, `# NVM index:`, `# NVM root-return:`,
 1. Require root. With `--logrotate-compress`, persist the setting
    atomically in `<config dir>/logrotate.conf` first. Write or check
    the managed rule
-   `/etc/logrotate.d/nginx-vhosts` (see `src/modules/logrotate.sh`).
+   `/etc/logrotate.d/nginx-vhosts` (see `src/modules/system/logrotate.sh`).
 2. A rule file without the managed header is refused unchanged; a
    changed managed rule is backed up (`<file>.bak-<timestamp>`) before
    replacement; an up-to-date rule is a no-op.
@@ -625,8 +634,8 @@ bash tests/unit/test_release_channel.sh
   `systemctl`; they need root because `vhost_create` requires it.
 - **Lint / static analysis:**
   ```bash
-  bash -n bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
-  shellcheck --severity=warning bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*.sh tests/unit/*.sh tests/integration/*.sh install.sh update.sh migrate.sh uninstall.sh
+  bash -n bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*/*.sh tests/unit/*.sh tests/integration/*.sh tests/shared/*.sh install.sh update.sh migrate.sh uninstall.sh
+  shellcheck --severity=warning bin/nginx-vhost-generator bootstrap/*.sh src/core/*.sh src/modules/*/*.sh tests/unit/*.sh tests/integration/*.sh tests/shared/*.sh install.sh update.sh migrate.sh uninstall.sh
   ```
 - **Comment policy:** `docs/` is authoritative. File headers stay at
   most 5 lines (purpose, key invariant, docs reference); inline
@@ -789,8 +798,8 @@ bash tests/unit/test_release_channel.sh
 | 2026-12-10 | Phase 3: `--list`/`--show`, logrotate rule | Managed-VHost listing and inspection (read-only, no root), managed rule `/etc/logrotate.d/nginx-vhosts` (daily, rotate 14, `create 0640 <web owner> <web group>`, postrotate `invoke-rc.d nginx rotate`), `--ensure-logrotate` with loud warning + non-zero exit when the `logrotate` binary is missing, best-effort rule ensure on `--create` |
 | 2026-12-10 | Phase 4: `--adopt`/`--regenerate`/`--delete`, packaging | Adopt existing VHosts (type detection, Certbot normalization, unrepresentable-directive refusal/`--force`, site-directory alignment, backup + diff + confirmation), regenerate from stubs, delete with backup; `install.sh`/`update.sh`/`migrate.sh`/`uninstall.sh` (canonical `/opt/nginx-vhost-generator`, stub manifest, logrotate installed from APT when missing); dashboard extended to 11 entries; `docs/LIVE-TEST.md` |
 | 2026-12-10 | Phase 5: Certbot alignment | TLS block in all six HTTPS stubs moved after the log lines (node1 standard, project decision 2026-12-10); HTTP-01 webroot default is now the shared `/var/www/letsencrypt/` (`CERTBOT_WEBROOT` override kept, existing VHosts keep their stored webroot); `-NNNN` certificate tolerance in `--enable-ssl`/`--show` (exact preferred, highest suffix otherwise); `--check-renewal` (`certbot renew --dry-run`, read-only, per-certificate report) with the guard extended narrowly; dashboard extended to 12 entries; `tests/unit/test_certbot_renewal.sh` + `tests/integration/test_certbot_renewal.sh` |
-| 2026-12-10 | Interactive dependency prompts (project decision 2026-12-10) | `src/modules/dependencies.sh`: `install.sh`/`update.sh`/`migrate.sh` ask per missing dependency (nginx, certbot, logrotate) and install from APT only on an explicit yes (default No, prompt read from `/dev/tty`); no terminal → warn and continue; `NVM_AUTO_INSTALL_DEPS=true` installs without asking; the logrotate rule is still ensured even when the binary is declined; `update.sh` skips the `nginx -t` verification with a warning when nginx is not installed; `logrotate_install()` removed; `tests/unit/test_dependencies.sh` (PTY yes/no/mixed, no-TTY, auto-install) + `tests/integration/test_install.sh` extended |
-| 2026-12-10 | nginx hard-requirement gate (project decision 2026-12-10) | `dependencies_require_nginx()` in `src/modules/dependencies.sh`: `install.sh`/`update.sh`/`migrate.sh` abort before their first write when nginx is missing and not installed on request (declined, or no terminal), with guidance to install nginx and re-run; `NVM_AUTO_INSTALL_DEPS=true` installs without asking; certbot/logrotate stay optional (prompt + warn-and-continue); `update.sh` `nginx -t` verification is mandatory again (the skip from the dependency-prompts build is reverted, with rollback on failure); `dependencies_ensure_all()` renamed to `dependencies_ensure_optional()`; modules sourced once from the source tree at the gate (config.sh readonly variables); tests in `tests/unit/test_dependencies.sh` (gate: present/yes/no/no-TTY/auto-install/APT failure) + `tests/integration/test_install.sh` (abort + clean re-run for all three scripts) |
+| 2026-12-10 | Interactive dependency prompts (project decision 2026-12-10) | `src/modules/system/dependencies.sh`: `install.sh`/`update.sh`/`migrate.sh` ask per missing dependency (nginx, certbot, logrotate) and install from APT only on an explicit yes (default No, prompt read from `/dev/tty`); no terminal → warn and continue; `NVM_AUTO_INSTALL_DEPS=true` installs without asking; the logrotate rule is still ensured even when the binary is declined; `update.sh` skips the `nginx -t` verification with a warning when nginx is not installed; `logrotate_install()` removed; `tests/unit/test_dependencies.sh` (PTY yes/no/mixed, no-TTY, auto-install) + `tests/integration/test_install.sh` extended |
+| 2026-12-10 | nginx hard-requirement gate (project decision 2026-12-10) | `dependencies_require_nginx()` in `src/modules/system/dependencies.sh`: `install.sh`/`update.sh`/`migrate.sh` abort before their first write when nginx is missing and not installed on request (declined, or no terminal), with guidance to install nginx and re-run; `NVM_AUTO_INSTALL_DEPS=true` installs without asking; certbot/logrotate stay optional (prompt + warn-and-continue); `update.sh` `nginx -t` verification is mandatory again (the skip from the dependency-prompts build is reverted, with rollback on failure); `dependencies_ensure_all()` renamed to `dependencies_ensure_optional()`; modules sourced once from the source tree at the gate (config.sh readonly variables); tests in `tests/unit/test_dependencies.sh` (gate: present/yes/no/no-TTY/auto-install/APT failure) + `tests/integration/test_install.sh` (abort + clean re-run for all three scripts) |
 | 2026-12-10 | 0.3.0 main milestone | Phases 0–5 rework, interactive dependency prompts and nginx hard-requirement gate pushed to main as 0.3.0 (never tagged or published as stable); MIT license confirmed |
 | 2026-12-15 | Release conversion Phase 4 (local) | Version bumped to 0.4.0 release candidate (first stable; 0.3.0 was a main-only milestone, never a stable release), changelog section prepared, tests read the current version dynamically, artifact built and clean installed-tree acceptance run locally; push, node1 live acceptance and tag/release still require separate approval |
 | 2026-12-14 | Release conversion Phase 3 (local) | Tag-only `.github/workflows/release.yml` (tag/VERSION/CHANGELOG check, guard, syntax, ShellCheck, full unit+integration suites, reproducible artifact, GitHub Release with changelog notes, no deployment), `scripts/build-release.sh` runtime-allowlist build with duplicate/forbidden-path/mode verification, `docs/RELEASING.md` release contract/checklist/manual fallback for the Actions billing lock, release-build tests for reproducibility, allowlist, modes, notes and fail-closed changelog/tag cases |
