@@ -11,7 +11,7 @@
   user-editable stub templates. The generator only replaces placeholders;
   everything else in a stub stays exactly as the user wrote it, so every
   user can adapt the generated VHosts to their own needs before generating.
-- **Current version:** 0.4.0 (tagged stable release); on `main` after the release the next version carries `-dev` and dev builds report `X.Y.Z-dev+<short-commit>` (`VERSION` file; `APP_VERSION` is read from it, `APP_DISPLAY_VERSION` adds the commit)
+- **Current version:** 0.4.1-dev on `main` (latest tagged stable release: 0.4.0); dev builds carry `-dev` and dev builds report `X.Y.Z-dev+<short-commit>` (`VERSION` file; `APP_VERSION` is read from it, `APP_DISPLAY_VERSION` adds the commit)
 - **Status:** Rework Phases 0–5 complete (foundations, stubs as the
   single source of truth, node1 standard, `--list`/`--show`/logrotate,
   `--adopt`/`--regenerate`/`--delete` + docker-watchdog-style packaging,
