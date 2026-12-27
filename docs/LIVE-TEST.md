@@ -1,14 +1,14 @@
 # Live test on node1 (release-candidate acceptance)
 
 > **Not part of the automated test suite.** Run this by hand, in
-> daylight, with the 0.4.0 release candidate before tagging.
+> daylight, with the 0.4.0-dev release candidate before tagging.
 > Everything happens
 > in **one single SSH session** — the operator gets an ntfy push for every SSH
 > login/logout, so batch all steps into one session and do not open a
 > second one.
 >
 > Preconditions: the release candidate is pushed to `main` and
-> `VERSION` reads 0.4.0; you have the
+> `VERSION` reads 0.4.0-dev; you have the
 > node1 SSH access (WireGuard, then SSH as `eduardo`, `sudo` for root
 > commands). Nothing below touches a live VHost until the adopt step,
 > and every destructive step has a backup first.
@@ -59,7 +59,7 @@ the same version but a new commit is a real update, not a no-op.
 Expected output ends with:
 
 ```text
-[ OK ] Nginx VHost Manager 0.4.0 installed at /opt/nginx-vhost-generator.
+[ OK ] Nginx VHost Manager 0.4.0-dev+<short-commit> installed at /opt/nginx-vhost-generator.
 ```
 
 During the install the installer asks about any missing dependency

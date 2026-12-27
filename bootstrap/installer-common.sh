@@ -39,13 +39,27 @@ nvm_installer_require_source_files() {
 }
 
 # nvm_installer_source_version SOURCE_ROOT
-# Prints the validated plain MAJOR.MINOR.PATCH version of a source tree.
+# Prints the validated version of a source tree: bare MAJOR.MINOR.PATCH
+# only on a tagged release, MAJOR.MINOR.PATCH-dev on main/dev trees.
 nvm_installer_source_version() {
     local version
     version="$(tr -d '[:space:]' < "$1/VERSION")"
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-        || fail "Source version is not a plain MAJOR.MINOR.PATCH version: ${version:-none}"
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev)?$ ]] \
+        || fail "Source version is not MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-dev: ${version:-none}"
     printf '%s' "$version"
+}
+
+# nvm_installer_display_version VERSION [COMMIT]
+# The one display form everywhere a version is shown: -dev builds carry
+# their short commit, bare releases stay exactly as tagged.
+nvm_installer_display_version() {
+    if [[ "$1" == *-dev ]]; then
+        local commit="${2:-}"
+        [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]] || commit="unknown"
+        printf '%s+%s' "$1" "${commit:0:8}"
+    else
+        printf '%s' "$1"
+    fi
 }
 
 # nvm_installer_source_modules SOURCE_ROOT

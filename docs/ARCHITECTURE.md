@@ -11,7 +11,7 @@
   user-editable stub templates. The generator only replaces placeholders;
   everything else in a stub stays exactly as the user wrote it, so every
   user can adapt the generated VHosts to their own needs before generating.
-- **Current version:** 0.4.0 (release candidate, not yet tagged) (`VERSION` file; `APP_VERSION` is read from it)
+- **Current version:** 0.4.0-dev on `main` (next release 0.4.0, not yet tagged); dev builds report `0.4.0-dev+<short-commit>` (`VERSION` file; `APP_VERSION` is read from it, `APP_DISPLAY_VERSION` adds the commit)
 - **Status:** Rework Phases 0–5 complete (foundations, stubs as the
   single source of truth, node1 standard, `--list`/`--show`/logrotate,
   `--adopt`/`--regenerate`/`--delete` + docker-watchdog-style packaging,
@@ -19,7 +19,7 @@
   hard-requirement gate). Release conversion Phases 0–4 (code guard,
   adopt-module split, integration-test helper, shared
   release-channel core, installer/updater wiring, release workflow,
-  reproducible artifact build and 0.4.0 release candidate) are complete
+  reproducible artifact build and 0.4.0-dev release candidate) are complete
   locally; the first stable release is 0.4.0 and does not
   exist yet, so the stable one-liner currently fails closed. The first real
   `nginx -t` on node1 is still open — see `docs/LIVE-TEST.md`.
@@ -54,7 +54,7 @@
 | `src/core/bootstrap.sh` | Sourcing order |
 | `src/core/help.sh` | CLI help text |
 | `src/core/prompts.sh` | Interactive prompts and dashboard |
-| `src/core/config.sh` | Constants (`APP_NAME`, `APP_VERSION`, default paths) |
+| `src/core/config.sh` | Constants (`APP_NAME`, `APP_VERSION`, `APP_DISPLAY_VERSION` with `-dev+<short-commit>`, default paths) |
 | `src/core/helpers.sh` | Generic helpers: command checks, root check, domain validation, `nginx -t`/reload, config-directive reading |
 | `src/core/stubs.sh` | Stub engine: placeholder substitution (`stub_render`), stub path resolution |
 | `src/core/stubs-options.sh` | Generic option fragments/validators: forwarded-for, local paths, allow rules, body size, proxy timeout, option markers |
@@ -94,7 +94,7 @@
 | `tests/integration/` | Isolated integration tests with mocked `nginx`/`systemctl` (create, TLS, list, adopt, install); shared sandbox setup in `helper.sh` |
 | `scripts/guard.py`, `scripts/guard_checks.py`, `guard.json` | Code-structure guard: warn above 250 lines, fail above 400, god-file signals and duplicate blocks |
 | `docs/` | `certbot-integration.md`, `tls-activation.md`, `LIVE-TEST.md`, this file |
-| `VERSION`, `CHANGELOG.md`, `LICENSE` | Version (0.4.0), changelog (Keep a Changelog), MIT license |
+| `VERSION`, `CHANGELOG.md`, `LICENSE` | Version (`0.4.0-dev` on `main`; bare `0.4.0` only on the tagged release), changelog (Keep a Changelog), MIT license |
 | `install.sh`, `update.sh`, `migrate.sh`, `uninstall.sh` | Docker-watchdog-style packaging: canonical install under `/opt/nginx-vhost-generator`, CLI symlink, config in `/etc/nginx-vhost-generator`; `update.sh` keeps user-edited stubs via `.stub-manifest` |
 
 ## 4. Architecture and components

@@ -9,6 +9,15 @@ checklist for cutting a stable release.
 
 - One repository, development directly on `main`, no release
   branches.
+- On `main`, `VERSION` always carries the next release version with
+  a `-dev` suffix (currently `0.4.0-dev`). A dev build or install
+  reports itself everywhere a version is shown (`--version`, help,
+  install/update/migrate messages, install marker) as
+  `X.Y.Z-dev+<short-commit>`, so two different commits never present
+  the same bare version. The bare `X.Y.Z` exists only on the tagged
+  release; `scripts/build-release.sh` refuses a `-dev` `VERSION`,
+  the stable channel refuses a `-dev` payload, the dev channel
+  refuses a bare version, and `--version vX.Y.Z-dev` is rejected.
 - A stable release is a tag `vX.Y.Z` whose version matches the
   `VERSION` file and a non-empty `## [X.Y.Z]` section in
   `CHANGELOG.md`.
@@ -77,8 +86,10 @@ Then create the GitHub Release in the web UI:
 
 ## Checklist
 
-1. `VERSION`, `CHANGELOG.md` (`## [X.Y.Z]` section with date),
-   README and `docs/ARCHITECTURE.md` agree on the version.
+1. Cut the version: set `VERSION` from `X.Y.Z-dev` to the bare
+   `X.Y.Z` (only for the tagged release commit), and make
+   `CHANGELOG.md` (`## [X.Y.Z]` section with date), README and
+   `docs/ARCHITECTURE.md` agree on the version.
 2. Full local verification is green: guard, `bash -n`, ShellCheck,
    unit tests, integration tests, workflow YAML.
 3. Clean installed-tree acceptance passed: install from the built
@@ -99,6 +110,10 @@ Then create the GitHub Release in the web UI:
    - `--channel dev` still warns and follows `main`.
 8. Only then, with separate maintainer approval, update production
    hosts through the stable channel, with backup and healthcheck.
+9. Immediately after the release, move `main` to the next release
+   version with a `-dev` suffix (e.g. `0.4.1-dev` or `0.5.0-dev`)
+   and open the next changelog section, so `main` never carries the
+   bare released version.
 
 ## Rollback
 

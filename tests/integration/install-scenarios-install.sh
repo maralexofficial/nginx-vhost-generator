@@ -27,7 +27,7 @@ grep -q 'static.http.stub' "$INSTALL_DIR/.stub-manifest" || fail "stub manifest 
 env -u NVM_STUBS_DIR "$BIN_DIR/nginx-vhost-generator" --list-stubs >/dev/null \
     || fail "installed CLI --list-stubs should work"
 [[ -f "$LOGROTATE_CONFIG" ]] || fail "install.sh should ensure the logrotate rule"
-"$BIN_DIR/nginx-vhost-generator" --version | grep -q "^Nginx VHost Manager $CURRENT_VERSION$" || fail "installed CLI --version via symlink should work"
+"$BIN_DIR/nginx-vhost-generator" --version | grep -Eq "^Nginx VHost Manager $CURRENT_VERSION\+([0-9a-f]+|unknown)$" || fail "installed CLI --version via symlink should work"
 "$BIN_DIR/nginx-vhost-generator" --list >/dev/null || fail "installed CLI --list should work"
 
 # --- 1b. NVM_AUTO_INSTALL_DEPS installs missing deps unattended -----
@@ -45,7 +45,7 @@ grep -q 'apt-get install --yes certbot' "$FAKE_APT_LOG" || fail "NVM_AUTO_INSTAL
 [[ -x "$FAKE_BIN/logrotate" ]] || fail "auto-install must provide the logrotate binary"
 [[ -x "$FAKE_BIN/certbot" ]] || fail "auto-install must provide the certbot binary"
 [[ -f "$LOGROTATE_CONFIG" ]] || fail "auto-install must still ensure the logrotate rule"
-"$BIN_DIR3/nginx-vhost-generator" --version | grep -q "^Nginx VHost Manager $CURRENT_VERSION$" || fail "auto-installed CLI --version should work"
+"$BIN_DIR3/nginx-vhost-generator" --version | grep -Eq "^Nginx VHost Manager $CURRENT_VERSION\+([0-9a-f]+|unknown)$" || fail "auto-installed CLI --version should work"
 unset NVM_AUTO_INSTALL_DEPS
 export NVM_INSTALL_DIR="$INSTALL_DIR"
 export NVM_BIN_DIR="$BIN_DIR"
@@ -87,7 +87,7 @@ grep -q 'Install nginx first' "$TEST_ROOT/install-no-nginx.out" || fail "install
 mv -- "$TEST_ROOT/bin/nginx.disabled" "$TEST_ROOT/bin/nginx"
 bash "$ROOT_DIR/install.sh" || fail "install.sh must succeed after nginx is installed manually"
 [[ -f "$INSTALL_DIR4/.nvm-install" ]] || fail "install after manual nginx install must write the ownership marker"
-"$BIN_DIR4/nginx-vhost-generator" --version | grep -q "^Nginx VHost Manager $CURRENT_VERSION$" || fail "install after manual nginx install must provide a working CLI"
+"$BIN_DIR4/nginx-vhost-generator" --version | grep -Eq "^Nginx VHost Manager $CURRENT_VERSION\+([0-9a-f]+|unknown)$" || fail "install after manual nginx install must provide a working CLI"
 export NVM_INSTALL_DIR="$INSTALL_DIR"
 export NVM_BIN_DIR="$BIN_DIR"
 export NVM_CONFIG_DIR="$CONFIG_DIR"
@@ -128,7 +128,7 @@ unset NVM_AUTO_INSTALL_DEPS
 grep -q 'apt-get install --yes nginx' "$FAKE_APT_LOG" || fail "NVM_AUTO_INSTALL_DEPS must install the missing nginx from APT"
 [[ -x "$FAKE_BIN/nginx" ]] || fail "auto-install must provide the nginx binary"
 [[ -f "$INSTALL_DIR5/.nvm-install" ]] || fail "auto-installed ownership marker should exist"
-"$BIN_DIR5/nginx-vhost-generator" --version | grep -q "^Nginx VHost Manager $CURRENT_VERSION$" || fail "auto-installed CLI --version should work"
+"$BIN_DIR5/nginx-vhost-generator" --version | grep -Eq "^Nginx VHost Manager $CURRENT_VERSION\+([0-9a-f]+|unknown)$" || fail "auto-installed CLI --version should work"
 export NVM_INSTALL_DIR="$INSTALL_DIR"
 export NVM_BIN_DIR="$BIN_DIR"
 export NVM_CONFIG_DIR="$CONFIG_DIR"

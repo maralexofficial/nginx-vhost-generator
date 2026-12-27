@@ -58,8 +58,9 @@ done
 
 # compare_versions A B: prints -1 if A < B, 0 if equal, 1 if A > B.
 # Only plain MAJOR.MINOR.PATCH is accepted; anything else fails.
+# A -dev build sorts before the bare release of the same base version.
 compare_versions() {
-    local a="$1" b="$2" i a_part b_part
+    local a="${1%-dev}" b="${2%-dev}" i a_part b_part
     local -a a_parts b_parts
     IFS='.' read -r -a a_parts <<< "$a"
     IFS='.' read -r -a b_parts <<< "$b"
@@ -70,6 +71,8 @@ compare_versions() {
         if [[ "$a_part" -lt "$b_part" ]]; then printf '%s' '-1'; return 0; fi
         if [[ "$a_part" -gt "$b_part" ]]; then printf '%s' '1'; return 0; fi
     done
+    if [[ "$1" == *-dev && "$2" != *-dev ]]; then printf '%s' '-1'; return 0; fi
+    if [[ "$1" != *-dev && "$2" == *-dev ]]; then printf '%s' '1'; return 0; fi
     printf '%s' '0'
 }
 
@@ -83,11 +86,14 @@ if [[ ! -f "$marker" || -L "$marker" || "$(head -n 1 "$marker")" != "nginx-vhost
 fi
 [[ -f "$INSTALL_DIR/VERSION" ]] || fail "Installed VERSION file is missing: $INSTALL_DIR/VERSION"
 INSTALLED_VERSION="$(tr -d '[:space:]' < "$INSTALL_DIR/VERSION")"
-[[ "$INSTALLED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Installed version is not a plain MAJOR.MINOR.PATCH version: $INSTALLED_VERSION"
+[[ "$INSTALLED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev)?$ ]] || fail "Installed version is not MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-dev: $INSTALLED_VERSION"
 
 nvm_installer_resolve_source "${BASH_SOURCE[0]:-}" "$INSTALL_DIR" "Updating" "$UPDATE_SOURCE_DIR"
 nvm_installer_load_validated_source "$SOURCE_ROOT" "$SOURCE_CHANNEL"
 NEW_VERSION="$NVM_INSTALLER_SOURCE_VERSION"
+installed_commit="$(sed -n 's/^commit=//p' "$marker" | head -n 1)"
+INSTALLED_DISPLAY="$(nvm_installer_display_version "$INSTALLED_VERSION" "$installed_commit")"
+NEW_DISPLAY="$(nvm_installer_display_version "$NEW_VERSION" "${SOURCE_COMMIT:-}")"
 
 comparison="$(compare_versions "$INSTALLED_VERSION" "$NEW_VERSION")"
 if [[ "$comparison" == "0" ]]; then
@@ -96,16 +102,16 @@ if [[ "$comparison" == "0" ]]; then
     installed_commit="$(sed -n 's/^commit=//p' "$marker" | head -n 1)"
     if [[ ( "$SOURCE_CHANNEL" == "dev" || "$SOURCE_CHANNEL" == "local" ) \
         && -n "$SOURCE_COMMIT" && "$SOURCE_COMMIT" != "$installed_commit" ]]; then
-        info "Same version ${INSTALLED_VERSION}, new commit ${SOURCE_COMMIT:0:8} (was ${installed_commit:0:8}); updating."
+        info "Same version ${INSTALLED_DISPLAY}, new commit ${SOURCE_COMMIT:0:8} (was ${installed_commit:0:8}); updating."
     else
-        info "Nginx VHost Manager is already up to date (${INSTALLED_VERSION})."
+        info "Nginx VHost Manager is already up to date (${INSTALLED_DISPLAY})."
         exit 0
     fi
 fi
 if [[ "$comparison" == "1" && "$ALLOW_DOWNGRADE" != "true" ]]; then
-    fail "Refusing to downgrade from ${INSTALLED_VERSION} to ${NEW_VERSION}. Pass --allow-downgrade (or set NVM_ALLOW_DOWNGRADE=true) only if you really mean it."
+    fail "Refusing to downgrade from ${INSTALLED_DISPLAY} to ${NEW_DISPLAY}. Pass --allow-downgrade (or set NVM_ALLOW_DOWNGRADE=true) only if you really mean it."
 fi
-info "Updating Nginx VHost Manager: ${INSTALLED_VERSION} -> ${NEW_VERSION}"
+info "Updating Nginx VHost Manager: ${INSTALLED_DISPLAY} -> ${NEW_DISPLAY}"
 
 # nginx and logrotate are hard requirements, so the gates run here — after the version checks, before
 # the backup and before any write. A failed gate leaves the installed
@@ -184,7 +190,7 @@ update_rollback_trap() {
     trap - EXIT INT TERM
     if [[ "$UPDATE_ROLLBACK_ARMED" == true && "$exit_code" -ne 0 ]]; then
         rollback_update
-        warn "Update failed (exit code $exit_code); the previous installation (${INSTALLED_VERSION}) was restored from ${BACKUP_DIR}."
+        warn "Update failed (exit code $exit_code); the previous installation (${INSTALLED_DISPLAY}) was restored from ${BACKUP_DIR}."
     fi
     if [[ -n "${TEMP_DIR:-}" && -d "$TEMP_DIR" ]]; then rm -rf -- "$TEMP_DIR"; fi
     exit "$exit_code"
@@ -249,13 +255,13 @@ nvm_installer_ensure_optional "$INSTALL_DIR" "$TARGET"
 if ! nginx -t >/dev/null 2>&1; then
     UPDATE_ROLLBACK_ARMED=false
     rollback_update
-    fail "Verification failed: nginx -t did not succeed. The previous installation (${INSTALLED_VERSION}) was restored."
+    fail "Verification failed: nginx -t did not succeed. The previous installation (${INSTALLED_DISPLAY}) was restored."
 fi
 if ! "$TARGET" --list >/dev/null 2>&1; then
     UPDATE_ROLLBACK_ARMED=false
     rollback_update
-    fail "Verification failed: the updated CLI does not respond to --list. The previous installation (${INSTALLED_VERSION}) was restored."
+    fail "Verification failed: the updated CLI does not respond to --list. The previous installation (${INSTALLED_DISPLAY}) was restored."
 fi
 UPDATE_ROLLBACK_ARMED=false
-success "Nginx VHost Manager updated: ${INSTALLED_VERSION} -> ${NEW_VERSION}."
+success "Nginx VHost Manager updated: ${INSTALLED_DISPLAY} -> ${NEW_DISPLAY}."
 info "Backup of the previous installation: $BACKUP_DIR"

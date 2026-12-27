@@ -39,6 +39,9 @@ done
 
 [[ -f "$ROOT_DIR/VERSION" ]] || fail "VERSION file is missing: $ROOT_DIR/VERSION"
 VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+if [[ "$VERSION" == *-dev ]]; then
+    fail "VERSION is a development version ($VERSION): a release is built only from the tagged bare MAJOR.MINOR.PATCH version. Cut VERSION to the bare release version on the release commit, tag it vX.Y.Z, and bump main to the next MAJOR.MINOR.PATCH-dev afterwards."
+fi
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
     || fail "VERSION is not a plain MAJOR.MINOR.PATCH version: ${VERSION:-none}"
 if [[ -n "$TAG" && "$TAG" != "v$VERSION" ]]; then

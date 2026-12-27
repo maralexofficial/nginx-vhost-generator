@@ -32,7 +32,7 @@ esac
 # (fail-closed). Whenever a bootstrap/release-*.sh file changes,
 # update its hash here.
 NVM_RELEASE_CHANNEL_SHA256="5aaf56cd4fc2cfc60c1a20adc6402936a7499cca93246a12eac5e9d19784cac3"
-NVM_RELEASE_FETCH_SHA256="9c940bfd8a6bb2145c1f95972bc170dd70276b769813449ae77ab1c9f96d74e5"
+NVM_RELEASE_FETCH_SHA256="dfa350c6d7030adeadcb3610358aa87db10aa2be46c97a3a60db90e8723f64d8"
 NVM_RELEASE_DEV_CLONE_SHA256="042079ed74bd192b90c19d35587968e29b46c5801e59f77d6aa6a4e256750c93"
 nvm_script="${BASH_SOURCE[0]:-}"
 nvm_dir=""

@@ -62,6 +62,14 @@ to the latest stable GitHub Release and fail closed without one.
 
 ### Changed
 
+- Dev version identity: `main` carries `0.4.0-dev` in `VERSION` and
+  every dev build/install reports `0.4.0-dev+<short-commit>`
+  (`--version`, help, installer messages, install marker), so two
+  different commits never show the same bare version. The bare
+  `0.4.0` exists only on the tagged release: the release build and
+  the stable channel refuse `-dev`, the dev channel refuses a bare
+  version, and `--version v0.4.0-dev` is rejected. Immediately after
+  a release, `main` moves to the next `X.Y.Z-dev`.
 - Comment cleanup: guard warns on header blocks above 10 lines
   (`header_warn_lines`), history comments moved to
   `docs/ARCHITECTURE.md` section 13, essay headers shortened to

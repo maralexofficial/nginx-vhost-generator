@@ -38,6 +38,7 @@ expect_normalize_fail() {
 }
 expect_normalize_fail 'invalid channel' ':' --channel nightly
 expect_normalize_fail 'invalid version' ':' --version v0.4
+expect_normalize_fail 'dev version pin' ':' --version v0.4.0-dev
 expect_normalize_fail 'version with dev channel' ':' --channel dev --version v0.4.0
 expect_normalize_fail 'ref with stable channel' 'export NVM_REF=main' --channel stable
 expect_normalize_fail 'invalid repo' 'export NVM_REPO=not-a-repo'

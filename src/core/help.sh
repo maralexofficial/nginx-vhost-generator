@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CLI help text (split from bootstrap.sh).
 app_print_help() {
-    printf '%s\n' "${APP_NAME} ${APP_VERSION}" "" "${APP_DESCRIPTION}" "" \
+    printf '%s\n' "${APP_NAME} ${APP_DISPLAY_VERSION}" "" "${APP_DESCRIPTION}" "" \
         "Usage:" \
         "  nginx-vhost-generator [--help|--version]" \
         "  nginx-vhost-generator --wizard" \

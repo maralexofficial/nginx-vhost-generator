@@ -16,7 +16,7 @@ main() {
     app_init "$([[ $# -eq 0 ]] && printf true || printf false)"
     case "${1:-}" in
         --help|-h) app_print_help ;;
-        --version|-V) printf '%s\n' "${APP_NAME} ${APP_VERSION}" ;;
+        --version|-V) printf '%s\n' "${APP_NAME} ${APP_DISPLAY_VERSION}" ;;
         --wizard)
             [[ $# -eq 1 ]] || { app_print_help >&2; return 2; }
             app_wizard_create

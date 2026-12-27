@@ -106,5 +106,5 @@ else
     SOURCE_DESCRIPTION="$SOURCE_CHANNEL channel${SOURCE_TAG:+ $SOURCE_TAG}"
 fi
 nginx -t >/dev/null 2>&1 || fail "Healthcheck failed: nginx -t did not succeed. The installation is marked at $INSTALL_DIR; fix the nginx configuration or remove it with bash uninstall.sh."
-success "Nginx VHost Manager $SOURCE_VERSION installed at $INSTALL_DIR ($SOURCE_DESCRIPTION)."
+success "Nginx VHost Manager $(nvm_installer_display_version "$SOURCE_VERSION" "${SOURCE_COMMIT:-}") installed at $INSTALL_DIR ($SOURCE_DESCRIPTION)."
 info "Next steps: edit the stubs under $INSTALL_DIR/src/templates/ to match your VHost standard, drop custom stub types into $CONFIG_DIR/stubs/ (see '$TARGET --list-stubs'), then run '$TARGET --help'."

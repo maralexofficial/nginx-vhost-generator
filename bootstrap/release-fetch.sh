@@ -117,8 +117,14 @@ nvm_channel_download_archive() {
 nvm_channel_verify_source_version() {
     local source_root="$1" found=""
     [[ -f "$source_root/VERSION" ]] && found="$(tr -d '[:space:]' < "$source_root/VERSION")"
-    [[ "$found" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    [[ "$found" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev)?$ ]] \
         || nvm_channel_fail "Downloaded source contains no valid VERSION (found: '${found:-none}'). Refusing to continue (fail-closed)."
+    if [[ "$NVM_RELEASE_CHANNEL" == "stable" && "$found" == *-dev ]]; then
+        nvm_channel_fail "Stable release contains a development version ($found); bare MAJOR.MINOR.PATCH exists only on the tagged release. Refusing to continue (fail-closed)."
+    fi
+    if [[ "$NVM_RELEASE_CHANNEL" == "dev" && "$found" != *-dev ]]; then
+        nvm_channel_fail "Dev channel source contains a bare release version ($found); main must carry MAJOR.MINOR.PATCH-dev. Refusing to continue (fail-closed)."
+    fi
     if [[ "$NVM_RELEASE_CHANNEL" == "stable" && "$found" != "$NVM_RELEASE_RESOLVED_VERSION" ]]; then
         nvm_channel_fail "Downloaded stable release contains version $found, expected $NVM_RELEASE_RESOLVED_VERSION. Refusing to continue (fail-closed)."
     fi

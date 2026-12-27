@@ -87,6 +87,9 @@ nvm_installer_resolve_source() {
         [[ -d "$offline_dir" ]] || fail "Update source directory does not exist: $offline_dir"
         SOURCE_ROOT="$(cd -- "$offline_dir" && pwd -P)"
         [[ "$SOURCE_ROOT" != "$install_dir" ]] || fail "The installed tree cannot be its own update source."
+        # shellcheck disable=SC2034
+        SOURCE_COMMIT="$(git -c safe.directory='*' -C "$SOURCE_ROOT" rev-parse HEAD 2>/dev/null || true)"
+        [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || SOURCE_COMMIT=""
         return 0
     fi
     if [[ -n "${NVM_BOOTSTRAP_SOURCE_ROOT:-}" ]]; then
@@ -109,6 +112,9 @@ nvm_installer_resolve_source() {
     SOURCE_ROOT="$(cd -- "$(dirname -- "$script_path")" && pwd -P)"
     [[ "$SOURCE_ROOT" != "$install_dir" ]] \
         || fail "The installed tree cannot be its own source. Use bash bootstrap.sh update."
+    # shellcheck disable=SC2034
+    SOURCE_COMMIT="$(git -c safe.directory='*' -C "$SOURCE_ROOT" rev-parse HEAD 2>/dev/null || true)"
+    [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || SOURCE_COMMIT=""
     info "$verb from local source tree: $SOURCE_ROOT (development checkout; use bash bootstrap.sh --channel stable or --version vX.Y.Z to download a release instead)."
 }
 
@@ -117,6 +123,12 @@ nvm_installer_resolve_source() {
 nvm_installer_load_validated_source() {
     nvm_installer_require_source_files "$1"
     NVM_INSTALLER_SOURCE_VERSION="$(nvm_installer_source_version "$1")"
+    if [[ "$2" == "stable" && "$NVM_INSTALLER_SOURCE_VERSION" == *-dev ]]; then
+        fail "Stable channel source is a development version ($NVM_INSTALLER_SOURCE_VERSION); bare MAJOR.MINOR.PATCH exists only on the tagged release (fail-closed)."
+    fi
+    if [[ "$2" == "dev" && "$NVM_INSTALLER_SOURCE_VERSION" != *-dev ]]; then
+        fail "Dev channel source is a bare release version ($NVM_INSTALLER_SOURCE_VERSION); main must carry MAJOR.MINOR.PATCH-dev (fail-closed)."
+    fi
     if [[ "$2" != "local" && -n "${NVM_BOOTSTRAP_VERSION:-}" \
         && "$NVM_INSTALLER_SOURCE_VERSION" != "$NVM_BOOTSTRAP_VERSION" ]]; then
         fail "Downloaded source version $NVM_INSTALLER_SOURCE_VERSION does not match the resolved version $NVM_BOOTSTRAP_VERSION (fail-closed)."

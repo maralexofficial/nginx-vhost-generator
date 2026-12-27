@@ -7,11 +7,31 @@ readonly APP_NAME="Nginx VHost Manager"
 # the last released version when the file is unavailable (e.g. config.sh is
 # sourced outside the repository layout).
 if [[ -n "${APP_ROOT:-}" && -s "${APP_ROOT}/VERSION" ]]; then
-    APP_VERSION="$(<"${APP_ROOT}/VERSION")"
+    APP_VERSION="$(tr -d '[:space:]' < "${APP_ROOT}/VERSION")"
 else
-    APP_VERSION="0.4.0"
+    APP_VERSION="0.4.0-dev"
 fi
 readonly APP_VERSION
+# Display identity: a -dev build always carries its short commit, so two
+# main states never present the same bare version. The commit comes from
+# the install marker (parsed as data) or, in a checkout, from git. A bare
+# release version is shown exactly as tagged, without a commit suffix.
+APP_DISPLAY_VERSION="$APP_VERSION"
+if [[ "$APP_VERSION" == *-dev ]]; then
+    _nvm_commit=""
+    if [[ -n "${APP_ROOT:-}" && -f "${APP_ROOT}/.nvm-install" \
+        && ! -L "${APP_ROOT}/.nvm-install" ]]; then
+        _nvm_commit="$(sed -n 's/^commit=//p' "${APP_ROOT}/.nvm-install" | head -n 1)"
+    fi
+    if [[ ! "$_nvm_commit" =~ ^[0-9a-f]{7,40}$ && -n "${APP_ROOT:-}" ]] \
+        && command -v git >/dev/null 2>&1; then
+        _nvm_commit="$(git -c safe.directory='*' -C "$APP_ROOT" rev-parse HEAD 2>/dev/null || true)"
+    fi
+    [[ "$_nvm_commit" =~ ^[0-9a-f]{7,40}$ ]] || _nvm_commit="unknown"
+    APP_DISPLAY_VERSION="${APP_VERSION}+${_nvm_commit:0:8}"
+    unset _nvm_commit
+fi
+readonly APP_DISPLAY_VERSION
 readonly APP_DESCRIPTION="A modular, safe Nginx virtual host management CLI."
 readonly DEFAULT_WEB_ROOT="${WEB_ROOT_BASE:-/var/www}"
 readonly DEFAULT_NGINX_AVAILABLE="${NGINX_SITES_AVAILABLE:-/etc/nginx/sites-available}"

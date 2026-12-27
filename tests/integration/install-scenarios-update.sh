@@ -22,7 +22,7 @@ printf '%s\n' '# upstream change in next version' >> "$SRC_NEXT/src/templates/st
 printf '%s\n' '# upstream change in next version' >> "$SRC_NEXT/src/templates/proxy.http.stub"
 export NVM_UPDATE_SOURCE_DIR="$SRC_NEXT"
 update_output="$(bash "$ROOT_DIR/update.sh")" || fail "update.sh to next version should succeed"
-printf '%s\n' "$update_output" | grep -q "$CURRENT_VERSION -> $NEXT_VERSION" || fail "update.sh should show old -> new version, got: $update_output"
+printf '%s\n' "$update_output" | grep -q "$CURRENT_VERSION\+.* -> $NEXT_VERSION" || fail "update.sh should show old -> new version, got: $update_output"
 [[ "$(<"$INSTALL_DIR/VERSION")" == "$NEXT_VERSION" ]] || fail "installed version should be $NEXT_VERSION after update"
 [[ -d "$INSTALL_DIR/backup" ]] || fail "update.sh should create a backup directory"
 backup_tar="$(find "$INSTALL_DIR/backup" -name install.tar.gz | head -n 1)"
