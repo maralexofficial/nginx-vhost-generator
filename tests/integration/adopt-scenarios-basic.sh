@@ -141,7 +141,7 @@ fi
 # Symlink invocation must work (installer creates a CLI symlink).
 ln -sf -- "$ROOT_DIR/bin/nginx-vhost-generator" "$TEST_ROOT/bin/nginx-vhost-generator"
 cli_version="$("$TEST_ROOT/bin/nginx-vhost-generator" --version)" || fail "CLI --version via symlink should work"
-printf '%s\n' "$cli_version" | grep -Eq "Nginx VHost Manager $(tr -d '[:space:]' < "$ROOT_DIR/VERSION")\+[0-9a-f]{8}$" || fail "CLI --version via symlink should print the version, got: $cli_version"
+printf '%s\n' "$cli_version" | grep -Eq "Nginx VHost Manager $(tr -d '[:space:]' < "$ROOT_DIR/VERSION")(\+[0-9a-f]{8})?$" || fail "CLI --version via symlink should print the version, got: $cli_version"
 
 # Adopt via the CLI (piped confirmation).
 mkdir -p "$TEST_ROOT/www/cli.example.test/htmldocs" "$TEST_ROOT/www/cli.example.test/logs"

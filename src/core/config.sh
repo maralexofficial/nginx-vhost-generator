@@ -9,7 +9,7 @@ readonly APP_NAME="Nginx VHost Manager"
 if [[ -n "${APP_ROOT:-}" && -s "${APP_ROOT}/VERSION" ]]; then
     APP_VERSION="$(tr -d '[:space:]' < "${APP_ROOT}/VERSION")"
 else
-    APP_VERSION="0.4.0-dev"
+    APP_VERSION="0.4.0"
 fi
 readonly APP_VERSION
 # Display identity: a -dev build always carries its short commit, so two

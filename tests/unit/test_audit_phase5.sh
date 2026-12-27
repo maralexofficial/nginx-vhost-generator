@@ -20,7 +20,8 @@ grep -q 'for test in tests/unit/test_\*.sh' "$ROOT_DIR/.github/workflows/ci.yml"
 grep -q 'for test in tests/integration/test_\*.sh' "$ROOT_DIR/.github/workflows/ci.yml" \
     || fail "CI does not run all integration suites"
 
-if bash "$ROOT_DIR/scripts/build-release.sh" --check-only --tag v0.4.0 >/dev/null 2>&1; then
+main_version="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+if [[ "$main_version" == *-dev ]] && bash "$ROOT_DIR/scripts/build-release.sh" --check-only --tag "v${main_version%-dev}" >/dev/null 2>&1; then
     fail "release check accepted the -dev main version"
 fi
 if grep -q 'fail above 700' "$ROOT_DIR/CHANGELOG.md"; then

@@ -8,7 +8,6 @@ trap 'rm -rf -- "$TEST_ROOT"' EXIT
 # from the bare tagged version, so the build runs against a fixture
 # copy cut to the bare release version.
 MAIN_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
-[[ "$MAIN_VERSION" == *-dev ]] || fail "main VERSION must be X.Y.Z-dev, got: $MAIN_VERSION"
 VERSION="${MAIN_VERSION%-dev}"
 ASSET="nginx-vhost-generator-$VERSION.tar.gz"
 TOP_DIR="nginx-vhost-generator-$VERSION"
@@ -23,11 +22,13 @@ assert_not_contains() {
     fi
 }
 
-# The -dev main tree itself is refused by the release path.
-if bash "$ROOT_DIR/scripts/build-release.sh" --check-only --tag "v$VERSION" >/dev/null 2>&1; then
-    fail "release build accepted a -dev VERSION"
+# A -dev tree is refused; the bare tagged tree is accepted (below).
+if [[ "$MAIN_VERSION" == *-dev ]]; then
+    if bash "$ROOT_DIR/scripts/build-release.sh" --check-only --tag "v$VERSION" >/dev/null 2>&1; then
+        fail "release build accepted a -dev VERSION"
+    fi
 fi
-if bash "$ROOT_DIR/scripts/build-release.sh" --check-only --tag "v$MAIN_VERSION" >/dev/null 2>&1; then
+if bash "$ROOT_DIR/scripts/build-release.sh" --check-only --tag "v$VERSION-dev" >/dev/null 2>&1; then
     fail "release build accepted a -dev tag"
 fi
 # Fixture cut to the bare release version, as on the tagged commit.

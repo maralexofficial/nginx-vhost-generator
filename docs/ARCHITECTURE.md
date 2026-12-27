@@ -11,7 +11,7 @@
   user-editable stub templates. The generator only replaces placeholders;
   everything else in a stub stays exactly as the user wrote it, so every
   user can adapt the generated VHosts to their own needs before generating.
-- **Current version:** 0.4.0-dev on `main` (next release 0.4.0, not yet tagged); dev builds report `0.4.0-dev+<short-commit>` (`VERSION` file; `APP_VERSION` is read from it, `APP_DISPLAY_VERSION` adds the commit)
+- **Current version:** 0.4.0 (tagged stable release); on `main` after the release the next version carries `-dev` and dev builds report `X.Y.Z-dev+<short-commit>` (`VERSION` file; `APP_VERSION` is read from it, `APP_DISPLAY_VERSION` adds the commit)
 - **Status:** Rework Phases 0–5 complete (foundations, stubs as the
   single source of truth, node1 standard, `--list`/`--show`/logrotate,
   `--adopt`/`--regenerate`/`--delete` + docker-watchdog-style packaging,
@@ -19,10 +19,8 @@
   hard-requirement gate). Release conversion Phases 0–4 (code guard,
   adopt-module split, integration-test helper, shared
   release-channel core, installer/updater wiring, release workflow,
-  reproducible artifact build and 0.4.0-dev release candidate) are complete
-  locally; the first stable release is 0.4.0 and does not
-  exist yet, so the stable one-liner currently fails closed. The first real
-  `nginx -t` on node1 is still open — see `docs/LIVE-TEST.md`.
+  reproducible artifact build) are complete; the first stable release
+  is 0.4.0.
 - **Primary users / use cases:** Server administrators managing Nginx
   VHosts on a Debian host: create/enable/disable VHosts, request Let's
   Encrypt certificates, enable HTTPS from stubs, adopt existing VHosts,
